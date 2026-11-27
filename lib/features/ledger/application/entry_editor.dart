@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:accounting/core/money/amount_expression.dart';
 import 'package:accounting/core/money/money.dart';
 import 'package:accounting/features/ledger/application/ledger_view_models.dart';
+import 'package:accounting/features/ledger/application/management_view_models.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:flutter/foundation.dart' show ChangeNotifier;
@@ -19,7 +20,13 @@ final class EditorInputException implements Exception {
   final EditorIssue issue;
 }
 
-typedef EditorRequest = ({EditorMode mode, String? id, String language});
+typedef EditorRequest = ({
+  EditorMode mode,
+  String? id,
+  String language,
+  String? from,
+  String? to,
+});
 typedef EditorKey = ({String bookId, String scope});
 
 final draftPersistenceProvider = Provider<DraftPersistence>(
@@ -30,22 +37,24 @@ final editorProvider = FutureProvider.autoDispose
     .family<EntryEditor?, EditorRequest>((ref, request) async {
       final actions = ref.watch(entryActionsProvider);
       final persistence = ref.watch(draftPersistenceProvider);
-      final catalog = await ref.watch(
-        ledgerCatalogProvider(request.language).future,
-      );
       final anchor = request.id == null
           ? null
           : await actions.repository.find(request.id!);
       if (request.mode != EditorMode.create &&
-          (anchor == null ||
-              anchor.bookId != catalog.book.id ||
-              anchor.deletedAt != null)) {
+          (anchor == null || anchor.deletedAt != null)) {
         return null;
       }
       if (request.mode == EditorMode.refund &&
           anchor!.plan.kind != TransactionKind.expense) {
         return null;
       }
+
+      if (!ref.mounted) return null;
+      final catalog = await ref.watch(
+        anchor == null
+            ? ledgerCatalogProvider(request.language).future
+            : catalogForBookProvider(anchor.bookId).future,
+      );
 
       final originalId = request.mode == EditorMode.refund
           ? anchor!.id
@@ -58,9 +67,11 @@ final editorProvider = FutureProvider.autoDispose
             );
       final key = (
         bookId: catalog.book.id,
-        scope: request.id == null
-            ? 'new'
-            : '${request.mode.name}:${request.id}',
+        scope: request.id != null
+            ? '${request.mode.name}:${request.id}'
+            : request.from != null || request.to != null
+            ? 'transfer:${request.from ?? ''}:${request.to ?? ''}'
+            : 'new',
       );
       final saved = await persistence.read(key);
       if (!ref.mounted) return null;
@@ -73,6 +84,8 @@ final editorProvider = FutureProvider.autoDispose
         actions: actions,
         persistence: persistence,
         saved: saved == null ? null : EntryInput.decode(saved),
+        transferFrom: request.from,
+        transferTo: request.to,
       );
       ref.onDispose(editor.dispose);
       return editor;
@@ -223,6 +236,8 @@ final class EntryEditor extends ChangeNotifier {
     required this.actions,
     required this.persistence,
     required EntryInput? saved,
+    this.transferFrom,
+    this.transferTo,
   }) {
     input = saved ?? _fresh();
     hasDraft = saved != null;
@@ -236,6 +251,8 @@ final class EntryEditor extends ChangeNotifier {
   final EditorKey key;
   final EntryActions actions;
   final DraftPersistence persistence;
+  final String? transferFrom;
+  final String? transferTo;
 
   late EntryInput input;
   bool hasDraft = false;
@@ -266,15 +283,34 @@ final class EntryEditor extends ChangeNotifier {
   bool get needsTargetRate =>
       mixedTransfer && target!.currency != catalog.book.currency;
 
+  List<Account> get selectableAccounts => catalog.accounts
+      .where((item) => catalog.walletProfiles[item.id]?.archived != true)
+      .toList();
+
+  bool _selectableCategory(String id) {
+    final item = catalog.categoryProfiles[id];
+    if (item == null) return true;
+    final parent = catalog.categoryProfiles[item.parentId];
+    return !item.hidden &&
+        !item.archived &&
+        parent?.hidden != true &&
+        parent?.archived != true;
+  }
+
   List<Category> get categories => catalog.categories.values.where((item) {
     if (refund) {
       return available.containsKey(item.id) &&
           ((available[item.id] ?? 0) > 0 || item.id == input.categoryId);
     }
-    return item.kind ==
-        (input.kind == TransactionKind.income
-            ? CategoryKind.income
-            : CategoryKind.expense);
+    return (_selectableCategory(item.id) ||
+            anchor?.plan.allocations.any(
+                  (split) => split.categoryId == item.id,
+                ) ==
+                true) &&
+        item.kind ==
+            (input.kind == TransactionKind.income
+                ? CategoryKind.income
+                : CategoryKind.expense);
   }).toList();
 
   Money? get calculated {
@@ -304,13 +340,19 @@ final class EntryEditor extends ChangeNotifier {
   void selectAccount(Account value, {bool receiving = false}) {
     if (receiving) {
       update(
-        input.copyWith(targetId: value.id, targetAmount: '', targetRate: ''),
+        input.copyWith(
+          targetId: value.id,
+          targetAmount: '',
+          targetRate: _rateText(
+            catalog.walletProfiles[value.id]?.valuationRate,
+          ),
+        ),
       );
     } else {
       update(
         input.copyWith(
           accountId: value.id,
-          rate: '',
+          rate: _rateText(catalog.walletProfiles[value.id]?.valuationRate),
           targetId: value.id == input.targetId
               ? _otherAccount(value.id)
               : input.targetId,
@@ -439,7 +481,12 @@ final class EntryEditor extends ChangeNotifier {
 
   LedgerDraft _buildDraft() {
     final first = account;
-    if (first == null) throw const EditorInputException(EditorIssue.selection);
+    if (first == null ||
+        (mode == EditorMode.create &&
+            !refund &&
+            catalog.walletProfiles[first.id]?.archived == true)) {
+      throw const EditorInputException(EditorIssue.selection);
+    }
     if (fixedAmounts) {
       final posting = anchor!.plan.postings.first;
       if (input.kind == TransactionKind.opening ||
@@ -489,7 +536,10 @@ final class EntryEditor extends ChangeNotifier {
           : CashFlow.expense(leg, splits);
     }
     final second = target;
-    if (second == null || first.id == second.id) {
+    if (second == null ||
+        first.id == second.id ||
+        (mode == EditorMode.create &&
+            catalog.walletProfiles[second.id]?.archived == true)) {
       throw const EditorInputException(EditorIssue.selection);
     }
     final received = mixedTransfer
@@ -508,14 +558,26 @@ final class EntryEditor extends ChangeNotifier {
   EntryInput _fresh() {
     final attempt = const Uuid().v4();
     if (mode == EditorMode.create) {
-      final id = catalog.accounts.firstOrNull?.id ?? '';
+      final shortcut = transferFrom != null || transferTo != null;
+      final incoming = selectableAccounts
+          .where((item) => item.id == transferTo)
+          .firstOrNull
+          ?.id;
+      final outgoing = selectableAccounts
+          .where((item) => item.id == transferFrom)
+          .firstOrNull
+          ?.id;
+      final id = outgoing ?? _otherAccount(incoming ?? '');
+      final targetId = incoming ?? _otherAccount(id);
       return EntryInput(
         attempt: attempt,
-        kind: TransactionKind.expense,
+        kind: shortcut ? TransactionKind.transfer : TransactionKind.expense,
         date: DateTime.now(),
         accountId: id,
         categoryId: _defaultCategory(TransactionKind.expense),
-        targetId: _otherAccount(id),
+        targetId: targetId,
+        rate: _rateText(catalog.walletProfiles[id]?.valuationRate),
+        targetRate: _rateText(catalog.walletProfiles[targetId]?.valuationRate),
       );
     }
     final entry = anchor!;
@@ -559,16 +621,17 @@ final class EntryEditor extends ChangeNotifier {
       catalog.accounts.where((item) => item.id == id).firstOrNull;
 
   String _otherAccount(String id) =>
-      catalog.accounts.where((item) => item.id != id).firstOrNull?.id ?? '';
+      selectableAccounts.where((item) => item.id != id).firstOrNull?.id ?? '';
 
   String _defaultCategory(TransactionKind kind) =>
       catalog.categories.values
           .where(
             (item) =>
+                _selectableCategory(item.id) &&
                 item.kind ==
-                (kind == TransactionKind.income
-                    ? CategoryKind.income
-                    : CategoryKind.expense),
+                    (kind == TransactionKind.income
+                        ? CategoryKind.income
+                        : CategoryKind.expense),
           )
           .firstOrNull
           ?.id ??

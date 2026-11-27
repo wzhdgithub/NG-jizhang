@@ -13,7 +13,15 @@ import 'package:prism_ui/icons/glyphs.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 class EntrySheet extends ConsumerWidget {
-  const EntrySheet({super.key, this.mode = EditorMode.create, this.id});
+  const EntrySheet({
+    super.key,
+    this.mode = EditorMode.create,
+    this.id,
+    this.from,
+    this.to,
+  });
+  final String? from;
+  final String? to;
   final EditorMode mode;
   final String? id;
 
@@ -23,6 +31,8 @@ class EntrySheet extends ConsumerWidget {
     final provider = editorProvider((
       mode: mode,
       id: id,
+      from: from,
+      to: to,
       language: strings.localeName,
     ));
     return ref
@@ -389,7 +399,7 @@ class _EntrySelectors extends StatelessWidget {
           : editor.transfer
           ? strings.fromAccount
           : strings.chooseAccount,
-      editor.catalog.accounts
+      editor.selectableAccounts
           .where(
             (account) => !receiving || account.id != editor.input.accountId,
           )

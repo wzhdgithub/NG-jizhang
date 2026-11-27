@@ -1,0 +1,297 @@
+import 'package:accounting/core/money/money.dart';
+import 'package:accounting/design_system/components.dart';
+import 'package:accounting/design_system/ledger_dialog.dart';
+import 'package:accounting/design_system/ledger_glyphs.dart';
+import 'package:accounting/design_system/tokens.dart';
+import 'package:accounting/features/ledger/domain/ledger.dart';
+import 'package:accounting/features/ledger/domain/ledger_management.dart';
+import 'package:accounting/features/ledger/presentation/ledger_format.dart';
+import 'package:accounting/l10n/generated/app_localizations.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/icons/glyph.dart';
+
+const bookDecoration = (symbol: LedgerSymbol.book, tint: LedgerTint.green);
+const expenseDecoration = (
+  symbol: LedgerSymbol.shopping,
+  tint: LedgerTint.green,
+);
+const incomeDecoration = (symbol: LedgerSymbol.income, tint: LedgerTint.green);
+
+String purposeLabel(AppLocalizations strings, BookPurpose purpose) =>
+    switch (purpose) {
+      BookPurpose.personal => strings.personalBook,
+      BookPurpose.family => strings.familyBook,
+      BookPurpose.travel => strings.travelBook,
+      BookPurpose.custom => strings.customBook,
+    };
+
+String walletLabel(AppLocalizations strings, WalletType type) => switch (type) {
+  WalletType.cash => strings.cash,
+  WalletType.bank => strings.bank,
+  WalletType.wechat => strings.wechat,
+  WalletType.alipay => strings.alipay,
+  WalletType.creditCard => strings.creditCard,
+  WalletType.credit => strings.creditWallet,
+  WalletType.investment => strings.investmentWallet,
+  WalletType.virtual => strings.virtualWallet,
+  WalletType.borrowed => strings.borrowedWallet,
+  WalletType.lent => strings.lentWallet,
+  WalletType.custom => strings.customAsset,
+  WalletType.customLiability => strings.customLiability,
+};
+
+String symbolLabel(AppLocalizations strings, LedgerSymbol symbol) =>
+    switch (symbol) {
+      LedgerSymbol.book => strings.symbolBook,
+      LedgerSymbol.wallet => strings.symbolWallet,
+      LedgerSymbol.food => strings.symbolFood,
+      LedgerSymbol.transport => strings.symbolTransport,
+      LedgerSymbol.shopping => strings.symbolShopping,
+      LedgerSymbol.income => strings.symbolIncome,
+      LedgerSymbol.chart => strings.symbolChart,
+      LedgerSymbol.person => strings.symbolPerson,
+    };
+
+Glyph ledgerSymbol(LedgerSymbol symbol) => switch (symbol) {
+  LedgerSymbol.book => LedgerGlyphs.book,
+  LedgerSymbol.wallet => LedgerGlyphs.wallet,
+  LedgerSymbol.food => LedgerGlyphs.coffee,
+  LedgerSymbol.transport => LedgerGlyphs.transit,
+  LedgerSymbol.shopping => LedgerGlyphs.bag,
+  LedgerSymbol.income => LedgerGlyphs.income,
+  LedgerSymbol.chart => LedgerGlyphs.chart,
+  LedgerSymbol.person => LedgerGlyphs.person,
+};
+
+String tintLabel(AppLocalizations strings, LedgerTint tint) => switch (tint) {
+  LedgerTint.green => strings.greenTint,
+  LedgerTint.blue => strings.blueTint,
+  LedgerTint.clay => strings.clayTint,
+  LedgerTint.purple => strings.purpleTint,
+  LedgerTint.gray => strings.grayTint,
+};
+
+Color ledgerTint(BuildContext context, LedgerTint tint) {
+  final dark = context.tones.dark;
+  return switch (tint) {
+    LedgerTint.green => context.tones.highlightInk,
+    LedgerTint.blue => dark ? const Color(0xFFA8CAEE) : const Color(0xFF305B82),
+    LedgerTint.clay => dark ? const Color(0xFFF6AF98) : const Color(0xFF8B4532),
+    LedgerTint.purple =>
+      dark ? const Color(0xFFDDBCF9) : const Color(0xFF6F498B),
+    LedgerTint.gray => context.tones.muted,
+  };
+}
+
+Future<Currency?> pickCurrency(BuildContext context, Currency current) async {
+  final strings = context.strings;
+  final standard = <String, int>{
+    'CNY': 2,
+    'USD': 2,
+    'HKD': 2,
+    'EUR': 2,
+    'JPY': 0,
+    'KRW': 0,
+    'GBP': 2,
+    'CAD': 2,
+    'AUD': 2,
+    'SGD': 2,
+    'TWD': 2,
+  };
+  final result = await selectLedgerOption<String>(
+    context,
+    strings.walletCurrency,
+    [
+      for (final key in standard.keys) (key, key),
+      ('custom', strings.customCurrency),
+    ],
+  );
+  if (result == null || !context.mounted) return null;
+  if (result != 'custom') return Currency(result, standard[result]!);
+  var code = current.code;
+  var scale = current.scale.toString();
+  Currency? value;
+  await showManagementForm(
+    context,
+    strings.customCurrency,
+    (dialog, _) => [
+      LedgerTextField(
+        label: strings.currencyCode,
+        initial: code,
+        onChanged: (next) => code = next,
+      ),
+      LedgerTextField(
+        label: strings.fractionDigits,
+        initial: scale,
+        onChanged: (next) => scale = next,
+        keyboard: TextInputType.number,
+      ),
+    ],
+    () async {
+      value = Currency(code.trim().toUpperCase(), int.parse(scale.trim()));
+    },
+  );
+  return value;
+}
+
+class DecorationFields extends StatelessWidget {
+  const DecorationFields({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+  final LedgerDecoration value;
+  final ValueChanged<LedgerDecoration> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.strings;
+    return Wrap(
+      spacing: LedgerSpace.xs,
+      runSpacing: LedgerSpace.xs,
+      children: [
+        LedgerButton(
+          label:
+              '${strings.symbolLabel} · ${symbolLabel(strings, value.symbol)}',
+          glyph: ledgerSymbol(value.symbol),
+          onPressed: () async {
+            final chosen = await selectLedgerOption(
+              context,
+              strings.symbolLabel,
+              LedgerSymbol.values.map(
+                (symbol) => (symbol, symbolLabel(strings, symbol)),
+              ),
+            );
+            if (context.mounted && chosen != null) {
+              onChanged((symbol: chosen, tint: value.tint));
+            }
+          },
+        ),
+        LedgerButton(
+          label: '${strings.tintLabel} · ${tintLabel(strings, value.tint)}',
+          onPressed: () async {
+            final chosen = await selectLedgerOption(
+              context,
+              strings.tintLabel,
+              LedgerTint.values.map((tint) => (tint, tintLabel(strings, tint))),
+            );
+            if (context.mounted && chosen != null) {
+              onChanged((symbol: value.symbol, tint: chosen));
+            }
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class CheckAction extends StatelessWidget {
+  const CheckAction(
+    this.label, {
+    super.key,
+    required this.selected,
+    required this.onChanged,
+  });
+  final String label;
+  final bool selected;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    checked: selected,
+    child: LedgerButton(
+      label: label,
+      primary: selected,
+      onPressed: () => onChanged(!selected),
+    ),
+  );
+}
+
+Future<bool> showManagementForm(
+  BuildContext context,
+  String title,
+  List<Widget> Function(BuildContext, StateSetter) fields,
+  Future<void> Function() save,
+) async {
+  var busy = false;
+  Object? error;
+  final done = await showLedgerDialog<bool>(
+    context,
+    title: title,
+    body: (dialog) => StatefulBuilder(
+      builder: (context, redraw) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          IgnorePointer(
+            ignoring: busy,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final field in fields(context, redraw))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: LedgerSpace.sm),
+                    child: field,
+                  ),
+              ],
+            ),
+          ),
+          if (error != null)
+            LedgerFormError(managementProblem(context.strings, error!)),
+          LedgerButton(
+            label: busy ? context.strings.sendingEntry : context.strings.apply,
+            primary: true,
+            onPressed: busy
+                ? null
+                : () async {
+                    redraw(() {
+                      busy = true;
+                      error = null;
+                    });
+                    try {
+                      await save();
+                      if (dialog.mounted &&
+                          ModalRoute.of(dialog)?.isCurrent == true) {
+                        Navigator.of(dialog).pop(true);
+                      }
+                    } catch (failure) {
+                      if (context.mounted) redraw(() => error = failure);
+                    } finally {
+                      if (context.mounted) redraw(() => busy = false);
+                    }
+                  },
+          ),
+        ],
+      ),
+    ),
+  );
+  return done == true;
+}
+
+class LedgerFormError extends StatelessWidget {
+  const LedgerFormError(this.message, {super.key});
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: LedgerSpace.xs),
+    child: Semantics(
+      liveRegion: true,
+      child: Text(message, style: LedgerType.label(context.tones.warm)),
+    ),
+  );
+}
+
+String managementProblem(AppLocalizations strings, Object error) =>
+    switch (error) {
+      LedgerException(code: LedgerError.incompatibleMove) =>
+        strings.moveEntriesError,
+      LedgerException(code: LedgerError.linkedTransaction) =>
+        strings.movementProtected,
+      LedgerException(
+        code: LedgerError.invalidManagement ||
+            LedgerError.currencyScaleMismatch,
+      ) ||
+      FormatException() ||
+      ArgumentError() => strings.managementError,
+      _ => ledgerProblem(strings, error),
+    };

@@ -20,7 +20,26 @@ class LiveDashboardPage extends StatelessWidget {
     content: (context, catalog) => [
       _MonthSummary(catalog),
       SectionHeading(context.strings.flow),
-      _Activity(catalog: catalog),
+      Wrap(
+        spacing: LedgerSpace.xs,
+        runSpacing: LedgerSpace.xs,
+        children: [
+          LedgerButton(
+            label: context.strings.search,
+            onPressed: () => context.push('/activity?global=true'),
+          ),
+          LedgerButton(
+            label: context.strings.calendar,
+            glyph: LedgerGlyphs.calendar,
+            onPressed: () => context.push('/activity?calendar=true'),
+          ),
+          LedgerButton(
+            label: context.strings.filtersLabel,
+            onPressed: () => context.push('/activity'),
+          ),
+        ],
+      ),
+      _Activity(key: ValueKey(catalog.book.id), catalog: catalog),
     ],
   );
 }
@@ -35,41 +54,6 @@ class LiveStatisticsPage extends StatelessWidget {
   );
 }
 
-class LiveAssetsPage extends ConsumerWidget {
-  const LiveAssetsPage({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final strings = context.strings;
-    final provider = ledgerBalancesProvider(strings.localeName);
-    return LedgerScroll(
-      bottomSpace: LedgerDock.contentInset(context),
-      children: [
-        PageHeading(title: strings.assets),
-        LedgerResult(
-          value: ref.watch(provider),
-          retry: () => ref.invalidate(provider),
-          builder: (balances) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (balances.isEmpty) Text(strings.noAccounts),
-              for (final balance in balances)
-                DetailValue(
-                  balance.account.name,
-                  ledgerMoney(
-                    balance.account.currency,
-                    balance.minor,
-                    strings.localeName,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class LiveProfilePage extends StatelessWidget {
   const LiveProfilePage({super.key});
 
@@ -79,6 +63,24 @@ class LiveProfilePage extends StatelessWidget {
     return _CatalogPage(
       title: strings.profile,
       content: (context, _) => [
+        LedgerOption(
+          title: strings.manageBooks,
+          glyph: LedgerGlyphs.book,
+          onPressed: () => context.push('/books'),
+        ),
+        const LedgerRule(),
+        LedgerOption(
+          title: strings.manageCategories,
+          glyph: LedgerGlyphs.bag,
+          onPressed: () => context.push('/categories'),
+        ),
+        const LedgerRule(),
+        LedgerOption(
+          title: strings.manageTags,
+          glyph: LedgerGlyphs.chart,
+          onPressed: () => context.push('/tags'),
+        ),
+        const LedgerRule(),
         LedgerOption(
           title: strings.recycleBin,
           glyph: LedgerGlyphs.delete,
@@ -104,7 +106,13 @@ class RecyclePage extends StatelessWidget {
   Widget build(BuildContext context) => _CatalogPage(
     title: context.strings.recycleBin,
     standalone: true,
-    content: (context, catalog) => [_Activity(catalog: catalog, deleted: true)],
+    content: (context, catalog) => [
+      _Activity(
+        key: ValueKey(catalog.book.id),
+        catalog: catalog,
+        deleted: true,
+      ),
+    ],
   );
 }
 
@@ -228,7 +236,7 @@ class _MonthSummary extends ConsumerWidget {
 }
 
 class _Activity extends ConsumerStatefulWidget {
-  const _Activity({required this.catalog, this.deleted = false});
+  const _Activity({super.key, required this.catalog, this.deleted = false});
   final LedgerCatalog catalog;
   final bool deleted;
 
@@ -314,7 +322,9 @@ class _ActivityRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = context.strings;
-    final category = catalog.categories[entry.categoryId];
+    final reference = catalog.categoryProfiles[entry.categoryId];
+    final category =
+        catalog.categories[reference?.mergedId ?? entry.categoryId];
     final account = catalog.accounts
         .where((item) => item.id == entry.accountId)
         .firstOrNull;

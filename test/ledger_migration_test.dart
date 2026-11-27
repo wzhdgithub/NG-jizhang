@@ -45,7 +45,7 @@ void main() {
       expect(await repo.checkIntegrity(), isEmpty);
       expect(
         (await db.one('PRAGMA user_version'))!.read<int>('user_version'),
-        3,
+        4,
       );
       expect(
         (await db.one('PRAGMA foreign_keys'))!.read<int>('foreign_keys'),
@@ -110,7 +110,7 @@ void main() {
       addTearDown(retried.close);
       expect(
         (await retried.one('PRAGMA user_version'))!.read<int>('user_version'),
-        3,
+        4,
       );
       expect(
         (await DriftLedgerRepository(retried).find('v1-bill'))!.plan.kind,
@@ -119,7 +119,7 @@ void main() {
     },
   );
   test(
-    'v2 goes directly to v3 without changing an existing accounting aggregate',
+    'v2 goes directly to v4 without changing an existing accounting aggregate',
     () async {
       final directory = await Directory.systemTemp.createTemp('accounting-v2-');
       addTearDown(() => directory.delete(recursive: true));
@@ -149,13 +149,47 @@ void main() {
       final repo = DriftLedgerRepository(v3);
       expect(
         (await v3.one('PRAGMA user_version'))!.read<int>('user_version'),
-        3,
+        4,
       );
       expect((await repo.find(saved.id))!.version, saved.version);
       expect((await repo.find(saved.id))!.source, saved.source);
       expect((await repo.outbox.pending()).single.transactionId, saved.id);
       await repo.writeEntryDraft(bookId, 'new', '{}');
       expect(await repo.readEntryDraft(bookId, 'new'), '{}');
+      expect(await repo.checkIntegrity(), isEmpty);
+    },
+  );
+
+  test(
+    'v3 preserves its draft while initializing management tables in v4',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('accounting-v3-');
+      addTearDown(() => directory.delete(recursive: true));
+      final file = File.fromUri(directory.uri.resolve('test.sqlite'));
+      final database = _V3Database(file);
+      late LedgerFixture before;
+      try {
+        before = await LedgerFixture.create(database);
+        await before.repo.writeEntryDraft(
+          before.book.id,
+          'new',
+          '{"schema":1}',
+        );
+        await before.post(before.expense(125));
+      } finally {
+        await database.close();
+      }
+      final next = LedgerDatabase.open(file);
+      addTearDown(next.close);
+      final repo = DriftLedgerRepository(next);
+      expect(
+        (await next.one('PRAGMA user_version'))!.read<int>('user_version'),
+        4,
+      );
+      expect(await repo.readEntryDraft(before.book.id, 'new'), '{"schema":1}');
+      expect((await repo.list(before.book.id)).single.amount!.minor, -125);
+      expect((await repo.wallets(before.book.id)).length, 2);
+      expect(await repo.tags(before.book.id), isEmpty);
       expect(await repo.checkIntegrity(), isEmpty);
     },
   );
@@ -177,9 +211,16 @@ void main() {
     expect(devices.toSet(), hasLength(1));
     expect(
       (await first.one('PRAGMA user_version'))!.read<int>('user_version'),
-      3,
+      4,
     );
   });
+}
+
+final class _V3Database extends LedgerDatabase {
+  _V3Database(File file) : super(NativeDatabase(file));
+
+  @override
+  int get schemaVersion => 3;
 }
 
 final class _V2Database extends LedgerDatabase {

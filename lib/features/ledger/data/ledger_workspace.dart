@@ -11,58 +11,93 @@ typedef LedgerCatalog = ({
   Book book,
   List<Account> accounts,
   Map<String, Category> categories,
+  Map<String, CategoryProfile> categoryProfiles,
+  Map<String, WalletProfile> walletProfiles,
 });
 
 extension LedgerWorkspace on DriftLedgerRepository {
   /// Selects the existing ledger or provisions the first usable catalog atomically.
-  Future<LedgerCatalog> openCatalog(CatalogSeed seed) =>
+  Future<LedgerCatalog> openCatalog(
+    CatalogSeed seed, {
+    List<WalletType>? initialWalletTypes,
+  }) => _db.transaction(() async {
+    final existing = await _db.one('''
+          SELECT id FROM books
+          ORDER BY id = (SELECT book_id FROM active_book WHERE slot = 1) DESC, rowid LIMIT 1
+        ''');
+    if (existing != null) return catalogForBook(existing.read<String>('id'));
+    final book = await createBook(seed.name, seed.currency);
+    await seedBook(book, seed, initialWalletTypes);
+    await activateBook(book.id);
+    return catalogForBook(book.id);
+  });
+
+  Future<void> createManagedBook({
+    required String name,
+    required Currency currency,
+    required BookPurpose purpose,
+    required LedgerDecoration decoration,
+    required CatalogSeed seed,
+    required List<WalletType> walletTypes,
+  }) => _db.transaction(() async {
+    final book = await saveBook(
+      name: name,
+      currency: currency,
+      purpose: purpose,
+      decoration: decoration,
+    );
+    await seedBook(book, seed, walletTypes);
+    await activateBook(book.id);
+  });
+
+  Future<void> seedBook(
+    Book book,
+    CatalogSeed seed,
+    List<WalletType>? walletTypes,
+  ) => _db.transaction(() async {
+    for (final (index, initial) in seed.accounts.indexed) {
+      if (walletTypes == null) {
+        await createAccount(
+          bookId: book.id,
+          name: initial.name,
+          currency: book.currency,
+          kind: initial.kind,
+        );
+      } else {
+        await saveWallet(
+          bookId: book.id,
+          currency: book.currency,
+          occurredAt: _clock(),
+          settings: WalletSettings(
+            name: initial.name,
+            type: walletTypes[index],
+          ),
+        );
+      }
+    }
+    for (final category in seed.categories) {
+      await createCategory(
+        bookId: book.id,
+        name: category.name,
+        kind: category.kind,
+      );
+    }
+  });
+
+  Future<LedgerCatalog> catalogForBook(String bookId) =>
       _db.transaction(() async {
-        final existing = await _db.one(
-          'SELECT id FROM books ORDER BY rowid LIMIT 1',
-        );
-        final book = existing == null
-            ? await createBook(seed.name, seed.currency)
-            : await _book(existing.read<String>('id'));
-        if (existing == null) {
-          for (final account in seed.accounts) {
-            await createAccount(
-              bookId: book.id,
-              name: account.name,
-              currency: book.currency,
-              kind: account.kind,
-            );
-          }
-          for (final category in seed.categories) {
-            await createCategory(
-              bookId: book.id,
-              name: category.name,
-              kind: category.kind,
-            );
-          }
-        }
-        final accounts = await _db.rows(
-          '''
-      SELECT a.*, c.scale FROM accounts a JOIN currencies c ON c.code = a.currency_code
-      WHERE a.book_id = ? ORDER BY a.rowid
-      ''',
-          [book.id],
-        );
+        final categories = await categoryProfiles(bookId);
+        final accounts = await wallets(bookId);
         return (
-          book: book,
-          accounts: [
-            for (final row in accounts)
-              (
-                id: row.read<String>('id'),
-                bookId: book.id,
-                name: row.read<String>('name'),
-                currency: Currency(
-                  row.read<String>('currency_code'),
-                  row.read<int>('scale'),
-                ),
-                kind: AccountKind.values.byName(row.read<String>('kind')),
-              ),
-          ],
-          categories: await _store.categories(book.id),
+          book: await _book(bookId),
+          accounts: accounts.map((item) => item.account).toList(),
+          categories: {
+            for (final item in categories) item.category.id: item.category,
+          },
+          categoryProfiles: {
+            for (final item in categories) item.category.id: item,
+          },
+          walletProfiles: {for (final item in accounts) item.account.id: item},
         );
       });
 

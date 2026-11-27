@@ -71,6 +71,19 @@ Debug APK 位于 `build/app/outputs/flutter-apk/app-debug.apk`，SHA-256 为 `0e
 
 APK 位于 `build/app/outputs/flutter-apk/app-debug.apk`，SHA-256 为 `888f53cd045bf20e635289f5e74f58468595a8750d33ca5972843a374b5703e7`。真机截图位于本地 `.phase03/screens/`，包含 `00-ledger.png` 与 `01-entry.png`。工作流测试使用隔离的私有临时库。Profile 性能、跨设备及十万条账单的压力测试将在对应阶段验证。
 
+## 阶段 04
+
+| 验证 | 2026-11-28 结果 |
+| --- | --- |
+| `dart format --output=none --set-exit-if-changed .` | 78 个 Dart 文件，0 项变更。 |
+| `flutter analyze --no-pub` | 0 项问题。 |
+| `flutter test --no-pub --reporter expanded` | 46/46。覆盖精确金额筛选、稳定游标、日汇总、分类合并、历史引用归档、标签版本、余额校准、还款本金、手动估值、批量回滚及 v1/v2/v3→v4 迁移。 |
+| `flutter test --no-pub integration_test/management_android_test.dart integration_test/entry_workflow_android_test.dart integration_test/ledger_android_test.dart -d <设备ID> --reporter expanded` | 4/4。Redmi K20 Pro，Android 14 / API 34。隔离库验证日历、搜索、批量改备注、二级分类、标签、账户期初、校准、信用卡还款及跨账本迁移。阶段 03 核心记账与 Android 私有库持久化回归通过。 |
+| `flutter build apk --debug --no-pub` | 普通入口构建成功，206,208,792 字节。ADB 覆盖安装并冷启动成功。 |
+| `git diff --check` | 通过。 |
+
+APK 位于 `build/app/outputs/flutter-apk/app-debug.apk`，SHA-256 为 `2a08bf764d5a4f8f93fd336da4f8fe83a8132e62b0d03c68b652719779613e85`。普通入口真机截图位于 `.phase04/screens/`，含日历、资产、分类和账本。修正资产列表排版后复跑 46 项主机测试及阶段 04 真机工作流。本阶段使用单台设备，Profile 性能和十万条压力测试留在路线图规定的阶段。
+
 ## 后续策略
 
 | 测试层 | 范围 |

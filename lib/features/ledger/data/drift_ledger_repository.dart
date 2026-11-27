@@ -5,10 +5,15 @@ import 'package:accounting/core/money/money.dart';
 import 'package:accounting/features/ledger/data/ledger_outbox.dart';
 import 'package:accounting/features/ledger/data/ledger_store.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
+import 'package:accounting/features/ledger/domain/ledger_management.dart';
+import 'package:drift/drift.dart' show QueryRow;
 import 'package:accounting/features/ledger/domain/posting_rules.dart';
 import 'package:uuid/uuid.dart';
 
 part 'ledger_workspace.dart';
+part 'ledger_management_store.dart';
+part 'ledger_activity_query.dart';
+part 'ledger_batch.dart';
 
 typedef TransactionCursor = ({DateTime occurredAt, String id});
 typedef TransactionSummary = ({
@@ -63,11 +68,22 @@ final class DriftLedgerRepository {
       currency: currency,
       kind: kind,
     );
+    final hasProfile = _db.schemaVersion >= 4;
     await _db.customStatement(
-      '''
-      INSERT INTO accounts (id, book_id, name, currency_code, kind) VALUES (?, ?, ?, ?, ?)
-      ''',
-      [account.id, bookId, account.name, currency.code, kind.name],
+      'INSERT INTO accounts (id, book_id, name, currency_code, kind${hasProfile ? ', wallet_type' : ''}) '
+      'VALUES (?, ?, ?, ?, ?${hasProfile ? ', ?' : ''})',
+      [
+        account.id,
+        bookId,
+        account.name,
+        currency.code,
+        kind.name,
+        if (hasProfile)
+          (kind == AccountKind.asset
+                  ? WalletType.custom
+                  : WalletType.customLiability)
+              .name,
+      ],
     );
     return account;
   });
@@ -84,9 +100,21 @@ final class DriftLedgerRepository {
       name: _requiredText(name),
       kind: kind,
     );
+    final hasProfile = _db.schemaVersion >= 4;
     await _db.customStatement(
-      'INSERT INTO categories (id, book_id, name, kind) VALUES (?, ?, ?, ?)',
-      [category.id, bookId, category.name, kind.name],
+      'INSERT INTO categories (id, book_id, name, kind${hasProfile ? ', symbol' : ''}) '
+      'VALUES (?, ?, ?, ?${hasProfile ? ', ?' : ''})',
+      [
+        category.id,
+        bookId,
+        category.name,
+        kind.name,
+        if (hasProfile)
+          (kind == CategoryKind.income
+                  ? LedgerSymbol.income
+                  : LedgerSymbol.shopping)
+              .name,
+      ],
     );
     return category;
   });
@@ -215,6 +243,9 @@ final class DriftLedgerRepository {
     required String expectedVersion,
   }) => _db.transaction(() async {
     final current = await _expected(id, expectedVersion, deleted: true);
+    if (_db.schemaVersion >= 4 && await movedFrom(current.id)) {
+      throw const LedgerException(LedgerError.linkedTransaction);
+    }
     final book = await _book(current.bookId);
     PostingPlan? refundPlan;
     if (current.plan.originalId case final originalId?) {
@@ -304,33 +335,7 @@ final class DriftLedgerRepository {
         limit,
       ],
     );
-    return rows
-        .map(
-          (row) => (
-            cursor: (
-              id: row.read<String>('id'),
-              occurredAt: DateTime.fromMillisecondsSinceEpoch(
-                row.read<int>('occurred_at'),
-                isUtc: true,
-              ),
-            ),
-            version: row.read<String>('version_id'),
-            kind: TransactionKind.values.byName(row.read<String>('kind')),
-            memo: row.readNullable<String>('memo'),
-            accountId: row.readNullable<String>('account_id'),
-            categoryId: row.readNullable<String>('category_id'),
-            amount: row.readNullable<int>('minor') == null
-                ? null
-                : Money(
-                    Currency(
-                      row.read<String>('currency_code'),
-                      row.read<int>('scale'),
-                    ),
-                    row.read<int>('minor'),
-                  ),
-          ),
-        )
-        .toList();
+    return rows.map(_summaryRow).toList();
   }
 
   Future<List<String>> checkIntegrity() => _store.checkIntegrity();
@@ -419,6 +424,7 @@ final class DriftLedgerRepository {
       book: book,
       previousVersion: current.version,
       changedAt: _clock(),
+      tags: _db.schemaVersion < 4 ? const [] : await tagsForEntry(current.id),
     );
     return entry;
   }

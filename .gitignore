@@ -64,3 +64,4 @@ app.*.map.json
 *.sqlite-wal
 *.sqlite-shm
 /.phase03/
+/.phase04/

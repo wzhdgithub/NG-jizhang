@@ -1,0 +1,318 @@
+import 'package:accounting/design_system/components.dart';
+import 'package:accounting/design_system/glass/ledger_dock.dart';
+import 'package:accounting/design_system/ledger_dialog.dart';
+import 'package:accounting/design_system/ledger_glyphs.dart';
+import 'package:accounting/design_system/tokens.dart';
+import 'package:accounting/core/money/money.dart';
+import 'package:accounting/features/ledger/application/ledger_view_models.dart';
+import 'package:accounting/features/ledger/application/management_view_models.dart';
+import 'package:accounting/features/ledger/domain/ledger.dart';
+import 'package:accounting/features/ledger/domain/ledger_management.dart';
+import 'package:accounting/features/ledger/presentation/ledger_format.dart';
+import 'package:accounting/features/ledger/presentation/ledger_pages.dart';
+import 'package:accounting/features/ledger/presentation/management_components.dart';
+import 'package:accounting/features/ledger/presentation/wallet_form.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+class LedgerPortfolioPage extends ConsumerWidget {
+  const LedgerPortfolioPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final strings = context.strings;
+    final request = ledgerCatalogProvider(strings.localeName);
+    final catalog = ref.watch(request);
+    final book = catalog.value?.book;
+    final portfolioRequest = book == null ? null : portfolioProvider(book.id);
+    final values = portfolioRequest == null
+        ? null
+        : ref.watch(portfolioRequest);
+    return LedgerScroll(
+      bottomSpace: LedgerDock.contentInset(context),
+      children: [
+        PageHeading(
+          title: strings.assets,
+          eyebrow: book?.name,
+          action: book == null
+              ? null
+              : LedgerIconButton(
+                  glyph: LedgerGlyphs.add,
+                  label: strings.newWallet,
+                  onPressed: () => showWalletForm(context, ref, book),
+                ),
+        ),
+        LedgerResult(
+          value: catalog,
+          retry: () => ref.invalidate(request),
+          builder: (catalog) {
+            return LedgerResult(
+              value: values!,
+              retry: () => ref.invalidate(portfolioRequest!),
+              builder: (portfolio) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (portfolio.valued case final total?)
+                    _Position(total)
+                  else ...[
+                    LedgerFormError(strings.missingValuation),
+                    SectionHeading(strings.portfolioByCurrency),
+                    for (final total in portfolio.native) _Position(total),
+                  ],
+                  if (portfolio.balances.isEmpty) Text(strings.noAccounts),
+                  for (final side in AccountKind.values) ...[
+                    SectionHeading(
+                      side == AccountKind.asset
+                          ? strings.assetAccounts
+                          : strings.liabilityAccounts,
+                    ),
+                    for (final balance in portfolio.balances.where(
+                      (item) => item.wallet.account.kind == side,
+                    )) ...[
+                      LedgerOption(
+                        title: balance.wallet.account.name,
+                        subtitle: _walletSubtitle(context, balance.wallet),
+                        glyph: LedgerGlyphs.wallet,
+                        trailing: Flexible(
+                          child: Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: Text(
+                              ledgerMoney(
+                                balance.wallet.account.currency,
+                                balance.minor,
+                                strings.localeName,
+                              ),
+                              style: LedgerType.amount(context.tones.ink),
+                              textAlign: TextAlign.end,
+                            ),
+                          ),
+                        ),
+                        onPressed: () => context.push(
+                          '/wallet/${balance.wallet.account.id}',
+                        ),
+                      ),
+                      const LedgerRule(),
+                    ],
+                  ],
+                ],
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+String? _walletSubtitle(BuildContext context, WalletProfile wallet) {
+  if (wallet.archived) return context.strings.archivedItem;
+  final type = walletLabel(context.strings, wallet.type);
+  return type == wallet.account.name ? null : type;
+}
+
+class _Position extends StatelessWidget {
+  const _Position(this.value);
+  final AssetPosition value;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.strings;
+    String display(BigInt amount) =>
+        ledgerMoney(value.currency, amount, strings.localeName);
+    return Column(
+      children: [
+        DetailValue(
+          strings.netAssets,
+          display(value.assets - value.liabilities),
+        ),
+        DetailValue(strings.totalAssets, display(value.assets)),
+        DetailValue(strings.totalLiability, display(value.liabilities)),
+      ],
+    );
+  }
+}
+
+class WalletDetailsPage extends ConsumerWidget {
+  const WalletDetailsPage({super.key, required this.id});
+  final String id;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final strings = context.strings;
+    final request = ledgerCatalogProvider(strings.localeName);
+    final catalog = ref.watch(request);
+    final book = catalog.value?.book;
+    final portfolioRequest = book == null ? null : portfolioProvider(book.id);
+    final values = portfolioRequest == null
+        ? null
+        : ref.watch(portfolioRequest);
+    return LedgerScroll(
+      children: [
+        PageHeading(
+          title: strings.accountDetails,
+          onBack: () => ledgerBack(context),
+        ),
+        LedgerResult(
+          value: ref.watch(request),
+          retry: () => ref.invalidate(request),
+          builder: (catalog) {
+            return LedgerResult(
+              value: values!,
+              retry: () => ref.invalidate(portfolioRequest!),
+              builder: (portfolio) {
+                final balance = portfolio.balances
+                    .where((item) => item.wallet.account.id == id)
+                    .firstOrNull;
+                if (balance == null) return Text(strings.noAccounts);
+                return _WalletBody(
+                  book: catalog.book,
+                  balance: balance,
+                  ref: ref,
+                );
+              },
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _WalletBody extends StatelessWidget {
+  const _WalletBody({
+    required this.book,
+    required this.balance,
+    required this.ref,
+  });
+  final Book book;
+  final WalletBalance balance;
+  final WidgetRef ref;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.strings;
+    final wallet = balance.wallet;
+    final account = wallet.account;
+    final id = account.id;
+    void transfer({bool receiving = false}) {
+      context.push(
+        Uri(
+          path: '/entry',
+          queryParameters: {receiving ? 'to' : 'from': id},
+        ).toString(),
+      );
+    }
+
+    final actions = <(String, VoidCallback)>[
+      (
+        strings.editWallet,
+        () => showWalletForm(context, ref, book, existing: wallet),
+      ),
+      (
+        strings.flow,
+        () => context.push(
+          Uri(path: '/activity', queryParameters: {'account': id}).toString(),
+        ),
+      ),
+      if (!wallet.archived) ...[
+        (strings.adjustment, () => _calibrate(context)),
+        if (wallet.type.revolving)
+          (strings.payCredit, () => transfer(receiving: true))
+        else if (wallet.type == WalletType.borrowed) ...[
+          (strings.borrowFunds, () => transfer()),
+          (strings.repayPrincipal, () => transfer(receiving: true)),
+        ] else if (wallet.type == WalletType.lent) ...[
+          (strings.lendFunds, () => transfer(receiving: true)),
+          (strings.receivePrincipal, () => transfer()),
+        ] else
+          (strings.transfer, () => transfer()),
+      ],
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeading(
+          account.name,
+          trailing: wallet.archived
+              ? strings.archivedItem
+              : walletLabel(strings, wallet.type),
+        ),
+        DetailValue(
+          strings.balance,
+          ledgerMoney(account.currency, balance.minor, strings.localeName),
+        ),
+        if (wallet.limitMinor case final limit?) ...[
+          DetailValue(
+            strings.creditLimit,
+            ledgerMoney(
+              account.currency,
+              BigInt.from(limit),
+              strings.localeName,
+            ),
+          ),
+          DetailValue(
+            strings.availableCredit,
+            ledgerMoney(
+              account.currency,
+              BigInt.from(limit) - balance.minor,
+              strings.localeName,
+            ),
+          ),
+        ],
+        if (wallet.statementDay case final day?)
+          DetailValue(strings.statementDay, day.toString()),
+        if (wallet.paymentDay case final day?) ...[
+          DetailValue(strings.paymentDay, day.toString()),
+          DetailValue(
+            strings.nextPayment,
+            ledgerDay(nextMonthlyPayment(DateTime.now(), day)),
+          ),
+        ],
+        const SizedBox(height: LedgerSpace.md),
+        Wrap(
+          spacing: LedgerSpace.xs,
+          runSpacing: LedgerSpace.xs,
+          children: [
+            for (final (label, pressed) in actions)
+              LedgerButton(label: label, onPressed: pressed),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Future<void> _calibrate(BuildContext context) async {
+    final strings = context.strings;
+    final currency = balance.wallet.account.currency;
+    final actions = ref.read(managementActionsProvider);
+    var amount = '';
+    var note = '';
+    await showManagementForm(
+      context,
+      strings.adjustment,
+      (dialog, _) => [
+        LedgerTextField(
+          label: '${strings.targetBalance} · ${currency.code}',
+          initial: amount,
+          onChanged: (value) => amount = value,
+          keyboard: const TextInputType.numberWithOptions(
+            decimal: true,
+            signed: true,
+          ),
+        ),
+        LedgerTextField(
+          label: strings.note,
+          initial: note,
+          onChanged: (value) => note = value,
+          multiline: true,
+        ),
+      ],
+      () => actions.calibrate(
+        balance.wallet.account.id,
+        Money.parse(currency, amount.trim()),
+        note.trim().isEmpty ? null : note.trim(),
+      ),
+    );
+  }
+}

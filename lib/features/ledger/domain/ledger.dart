@@ -31,6 +31,9 @@ enum LedgerError {
   sourceConflict,
   duplicateOpening,
   transactionKindChange,
+  invalidManagement,
+  linkedTransaction,
+  incompatibleMove,
 }
 
 final class LedgerException implements Exception {

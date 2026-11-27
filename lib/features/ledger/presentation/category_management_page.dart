@@ -1,0 +1,245 @@
+import 'package:accounting/design_system/components.dart';
+import 'package:accounting/design_system/ledger_dialog.dart';
+import 'package:accounting/design_system/ledger_glyphs.dart';
+import 'package:accounting/design_system/tokens.dart';
+import 'package:accounting/features/ledger/application/ledger_view_models.dart';
+import 'package:accounting/features/ledger/application/management_view_models.dart';
+import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
+import 'package:accounting/features/ledger/domain/ledger.dart';
+import 'package:accounting/features/ledger/domain/ledger_management.dart';
+import 'package:accounting/features/ledger/presentation/ledger_pages.dart';
+import 'package:accounting/features/ledger/presentation/management_components.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+class CategoryManagementPage extends ConsumerStatefulWidget {
+  const CategoryManagementPage({super.key});
+
+  @override
+  ConsumerState<CategoryManagementPage> createState() =>
+      _CategoryManagementState();
+}
+
+class _CategoryManagementState extends ConsumerState<CategoryManagementPage> {
+  var _kind = CategoryKind.expense;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.strings;
+    final provider = ledgerCatalogProvider(strings.localeName);
+    final value = ref.watch(provider);
+    return LedgerScroll(
+      children: [
+        PageHeading(
+          title: strings.manageCategories,
+          eyebrow: value.value?.book.name,
+          onBack: () => ledgerBack(context),
+          action: value.value == null
+              ? null
+              : LedgerIconButton(
+                  glyph: LedgerGlyphs.add,
+                  label: strings.newCategory,
+                  onPressed: () => _form(value.value!),
+                ),
+        ),
+        LedgerSegments(
+          values: [
+            (CategoryKind.expense, strings.expense),
+            (CategoryKind.income, strings.income),
+          ],
+          value: _kind,
+          onChanged: (kind) => setState(() => _kind = kind),
+        ),
+        const SizedBox(height: LedgerSpace.sm),
+        LedgerResult(
+          value: value,
+          retry: () => ref.invalidate(provider),
+          builder: (catalog) {
+            final profiles = catalog.categoryProfiles.values
+                .where((item) => item.category.kind == _kind)
+                .toList();
+            return Column(
+              children: [
+                for (final root in profiles.where(
+                  (item) => item.parentId == null,
+                )) ...[
+                  _row(catalog, root),
+                  for (final child in profiles.where(
+                    (item) => item.parentId == root.category.id,
+                  ))
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                        start: LedgerSpace.lg,
+                      ),
+                      child: _row(catalog, child),
+                    ),
+                ],
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _row(LedgerCatalog catalog, CategoryProfile item) {
+    final strings = context.strings;
+    final label = [
+      if (item.mergedId != null)
+        '${strings.mergedCategory} · ${catalog.categories[item.mergedId]?.name ?? ''}'
+      else if (item.archived)
+        strings.archivedItem,
+      if (item.hidden) strings.hiddenCategory,
+    ];
+    return Column(
+      children: [
+        LedgerOption(
+          title: item.category.name,
+          subtitle: label.isEmpty ? null : label.join(' · '),
+          glyph: ledgerSymbol(item.decoration.symbol),
+          iconColor: ledgerTint(context, item.decoration.tint),
+          onPressed: item.mergedId != null ? null : () => _form(catalog, item),
+        ),
+        const LedgerRule(),
+      ],
+    );
+  }
+
+  Future<void> _form(LedgerCatalog catalog, [CategoryProfile? item]) async {
+    final strings = context.strings;
+    final actions = ref.read(managementActionsProvider);
+    final kind = item?.category.kind ?? _kind;
+    var name = item?.category.name ?? '';
+    var parent = item?.parentId ?? '';
+    var position = (item?.position ?? 0).toString();
+    var hidden = item?.hidden ?? false;
+    var archived = item?.archived ?? false;
+    var decoration =
+        item?.decoration ??
+        (kind == CategoryKind.expense ? expenseDecoration : incomeDecoration);
+    final profiles = catalog.categoryProfiles.values;
+    final choices = profiles
+        .where(
+          (profile) =>
+              profile.category.id != item?.category.id &&
+              profile.category.kind == kind &&
+              profile.parentId == null &&
+              !profile.archived,
+        )
+        .toList();
+    final canSetParent =
+        item == null ||
+        !profiles.any((profile) => profile.parentId == item.category.id);
+    final targets = item == null
+        ? const <CategoryProfile>[]
+        : profiles
+              .where(
+                (profile) =>
+                    profile.category.id != item.category.id &&
+                    profile.category.kind == kind &&
+                    !profile.archived &&
+                    profile.parentId != item.category.id &&
+                    (canSetParent || profile.parentId == null),
+              )
+              .toList();
+    await showManagementForm(
+      context,
+      item == null ? strings.newCategory : strings.editCategory,
+      (dialog, redraw) => [
+        LedgerTextField(
+          label: strings.nameLabel,
+          initial: name,
+          onChanged: (value) => name = value,
+        ),
+        if (canSetParent)
+          LedgerButton(
+            label:
+                '${strings.parentCategory} · ${catalog.categories[parent]?.name ?? strings.topCategory}',
+            onPressed: () async {
+              final value = await selectLedgerOption<String>(
+                dialog,
+                strings.parentCategory,
+                [
+                  ('', strings.topCategory),
+                  for (final choice in choices)
+                    (choice.category.id, choice.category.name),
+                ],
+              );
+              if (dialog.mounted && value != null) redraw(() => parent = value);
+            },
+          ),
+        LedgerTextField(
+          label: strings.sortPosition,
+          initial: position,
+          onChanged: (value) => position = value,
+          keyboard: const TextInputType.numberWithOptions(signed: true),
+        ),
+        DecorationFields(
+          value: decoration,
+          onChanged: (value) => redraw(() => decoration = value),
+        ),
+        Wrap(
+          spacing: LedgerSpace.xs,
+          runSpacing: LedgerSpace.xs,
+          children: [
+            CheckAction(
+              strings.hiddenCategory,
+              selected: hidden,
+              onChanged: (value) => redraw(() => hidden = value),
+            ),
+            CheckAction(
+              strings.archiveItem,
+              selected: archived,
+              onChanged: (value) => redraw(() => archived = value),
+            ),
+          ],
+        ),
+        if (item != null)
+          LedgerButton(
+            label: strings.deleteCategory,
+            onPressed: () async {
+              final done = await showManagementForm(
+                dialog,
+                strings.deleteCategory,
+                (context, _) => [Text(strings.deleteCatalogPrompt)],
+                () => actions.removeCategory(catalog.book.id, item.category.id),
+              );
+              if (done && dialog.mounted) Navigator.of(dialog).pop();
+            },
+          ),
+        if (item != null && targets.isNotEmpty)
+          LedgerButton(
+            label: strings.mergeCategory,
+            onPressed: () async {
+              final target = await selectLedgerOption(
+                dialog,
+                strings.mergeDestination,
+                targets.map(
+                  (target) => (target.category.id, target.category.name),
+                ),
+              );
+              if (!dialog.mounted || target == null) return;
+              final merged = await showManagementForm(
+                dialog,
+                strings.mergeCategory,
+                (context, _) => [Text(strings.archivePrompt)],
+                () => actions.merge(catalog.book.id, item.category.id, target),
+              );
+              if (merged && dialog.mounted) Navigator.of(dialog).pop();
+            },
+          ),
+      ],
+      () => actions.saveCategory(
+        bookId: catalog.book.id,
+        id: item?.category.id,
+        name: name,
+        kind: kind,
+        parentId: parent.isEmpty ? null : parent,
+        position: int.parse(position.trim()),
+        hidden: hidden,
+        archived: archived,
+        decoration: decoration,
+      ),
+    );
+  }
+}

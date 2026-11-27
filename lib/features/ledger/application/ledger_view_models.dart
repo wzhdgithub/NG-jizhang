@@ -1,17 +1,24 @@
 import 'package:accounting/app/bootstrap/ledger_storage.dart';
 import 'package:accounting/core/money/money.dart';
+import 'package:accounting/features/ledger/application/management_view_models.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
+import 'package:accounting/features/ledger/domain/ledger_management.dart';
 import 'package:accounting/l10n/generated/app_localizations.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-final ledgerCatalogProvider = FutureProvider.family<LedgerCatalog, String>((
-  ref,
-  language,
-) {
+const defaultWalletTypes = [
+  WalletType.cash,
+  WalletType.bank,
+  WalletType.wechat,
+  WalletType.alipay,
+  WalletType.creditCard,
+];
+
+CatalogSeed defaultCatalog(String language) {
   final strings = lookupAppLocalizations(Locale(language));
-  return ref.watch(ledgerRepositoryProvider).openCatalog((
+  return (
     name: strings.bookName,
     currency: Currency('CNY', 2),
     accounts: [
@@ -35,7 +42,20 @@ final ledgerCatalogProvider = FutureProvider.family<LedgerCatalog, String>((
       for (final name in [strings.salary, strings.other])
         (name: name, kind: CategoryKind.income),
     ],
-  ));
+  );
+}
+
+final ledgerCatalogProvider = FutureProvider.family<LedgerCatalog, String>((
+  ref,
+  language,
+) {
+  ref.watch(catalogRevisionProvider);
+  return ref
+      .watch(ledgerRepositoryProvider)
+      .openCatalog(
+        defaultCatalog(language),
+        initialWalletTypes: defaultWalletTypes,
+      );
 });
 
 final ledgerRevisionProvider = NotifierProvider<LedgerRevision, int>(
@@ -87,16 +107,6 @@ final ledgerMonthProvider = FutureProvider.autoDispose
             start: DateTime(now.year, now.month),
             end: DateTime(now.year, now.month + 1),
           );
-    });
-
-final ledgerBalancesProvider = FutureProvider.autoDispose
-    .family<List<AccountBalance>, String>((ref, language) async {
-      ref.watch(ledgerRevisionProvider);
-      final repo = ref.watch(ledgerRepositoryProvider);
-      final catalog = await ref.watch(ledgerCatalogProvider(language).future);
-      return Future.wait(
-        catalog.accounts.map((account) => repo.balance(account.id)),
-      );
     });
 
 final entryActionsProvider = Provider<EntryActions>(

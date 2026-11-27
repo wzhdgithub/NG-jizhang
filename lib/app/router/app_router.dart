@@ -6,6 +6,11 @@ import 'package:accounting/design_system/glass/glass_playground_page.dart';
 import 'package:accounting/design_system/prism/glass_probe_page.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/ledger/application/entry_editor.dart';
+import 'package:accounting/features/ledger/presentation/activity_browse_page.dart';
+import 'package:accounting/features/ledger/presentation/book_management_page.dart';
+import 'package:accounting/features/ledger/presentation/category_management_page.dart';
+import 'package:accounting/features/ledger/presentation/tag_management_page.dart';
+import 'package:accounting/features/ledger/presentation/wallet_management_page.dart';
 import 'package:accounting/features/ledger/presentation/entry_details_page.dart';
 import 'package:accounting/features/ledger/presentation/entry_sheet.dart';
 import 'package:accounting/features/ledger/presentation/ledger_pages.dart';
@@ -45,7 +50,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
           _branch(
             '/assets',
-            preview ? const AccountsPage() : const LiveAssetsPage(),
+            preview ? const AccountsPage() : const LedgerPortfolioPage(),
           ),
           _branch(
             '/profile',
@@ -53,16 +58,48 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
         ],
       ),
-      _route(
-        '/entry',
-        preview ? const QuickEntryPage() : const EntrySheet(),
-        sheet: true,
+      GoRoute(
+        path: '/entry',
+        pageBuilder: (context, state) => _page(
+          context,
+          state,
+          preview
+              ? const QuickEntryPage()
+              : EntrySheet(
+                  from: state.uri.queryParameters['from'],
+                  to: state.uri.queryParameters['to'],
+                ),
+          sheet: true,
+        ),
       ),
       _route('/entry-preview', const QuickEntryPage(), sheet: true),
       _route('/playground', const GlassPlaygroundPage()),
       _route('/glass-check', const GlassProbePage()),
       if (!preview) ...[
         _route('/recycle', const RecyclePage()),
+        _route('/books', const BookManagementPage()),
+        _route('/categories', const CategoryManagementPage()),
+        _route('/tags', const TagManagementPage()),
+        GoRoute(
+          path: '/activity',
+          pageBuilder: (context, state) => _page(
+            context,
+            state,
+            ActivityBrowsePage(
+              accountId: state.uri.queryParameters['account'],
+              showCalendar: state.uri.queryParameters['calendar'] == 'true',
+              global: state.uri.queryParameters['global'] == 'true',
+            ),
+          ),
+        ),
+        GoRoute(
+          path: '/wallet/:id',
+          pageBuilder: (context, state) => _page(
+            context,
+            state,
+            WalletDetailsPage(id: state.pathParameters['id']!),
+          ),
+        ),
         GoRoute(
           path: '/details/:id',
           pageBuilder: (context, state) => _page(

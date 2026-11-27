@@ -1,6 +1,7 @@
 import 'package:accounting/core/database/ledger_database.dart';
 import 'package:accounting/core/money/money.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
+import 'package:accounting/features/ledger/domain/ledger_management.dart';
 import 'package:drift/drift.dart';
 
 final class LedgerStore {
@@ -216,6 +217,45 @@ final class LedgerStore {
       income: _sumValue(row, 'income'),
       expense: _sumValue(row, 'expense'),
     );
+  }
+
+  Future<Map<int, BookTotals>> totalsByDay(
+    String bookId,
+    DateTime month,
+  ) async {
+    final days = DateTime(month.year, month.month + 1, 0).day;
+    final ranges = [
+      for (var day = 1; day <= days; day++)
+        calendarDay(DateTime(month.year, month.month, day)),
+    ];
+    final values = List.filled(days, '(?, ?, ?)').join(', ');
+    final rows = await db.rows(
+      '''
+      WITH days(day, from_time, to_time) AS (VALUES $values)
+      SELECT d.day,
+        ${_sumSql("CASE WHEN e.bucket = 'income' THEN -e.book_minor ELSE 0 END", 'income')},
+        ${_sumSql("CASE WHEN e.bucket = 'expense' THEN e.book_minor ELSE 0 END", 'expense')}
+      FROM days d JOIN transactions t ON t.occurred_at >= d.from_time AND t.occurred_at < d.to_time
+      JOIN transaction_entries e ON t.id = e.transaction_id
+      WHERE t.book_id = ? AND t.deleted_at IS NULL AND e.bucket IN ('income', 'expense')
+      GROUP BY d.day
+    ''',
+      [
+        for (final (index, range) in ranges.indexed) ...[
+          index + 1,
+          range.start.millisecondsSinceEpoch,
+          range.end.millisecondsSinceEpoch,
+        ],
+        bookId,
+      ],
+    );
+    return {
+      for (final row in rows)
+        row.read<int>('day'): (
+          income: _sumValue(row, 'income'),
+          expense: _sumValue(row, 'expense'),
+        ),
+    };
   }
 
   Future<List<String>> checkIntegrity() => db.transaction(() async {

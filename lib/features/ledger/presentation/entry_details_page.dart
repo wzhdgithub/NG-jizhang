@@ -3,10 +3,13 @@ import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/ledger/application/ledger_view_models.dart';
+import 'package:accounting/features/ledger/application/management_view_models.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/features/ledger/presentation/ledger_format.dart';
 import 'package:accounting/features/ledger/presentation/ledger_pages.dart';
+import 'package:accounting/features/ledger/presentation/management_components.dart';
+import 'package:accounting/features/ledger/presentation/tag_management_page.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -53,7 +56,7 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
         _message = restore ? strings.entryRestored : strings.entryDeleted;
       });
     } catch (error) {
-      if (mounted) setState(() => _message = ledgerProblem(strings, error));
+      if (mounted) setState(() => _message = managementProblem(strings, error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -63,7 +66,7 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
   Widget build(BuildContext context) {
     final strings = context.strings;
     final provider = ledgerDetailsProvider(widget.id);
-    final catalogProvider = ledgerCatalogProvider(strings.localeName);
+    final moved = ref.watch(entryMovedProvider(widget.id)).value ?? false;
     return LedgerScroll(
       children: [
         PageHeading(title: strings.details, onBack: () => ledgerBack(context)),
@@ -72,17 +75,29 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
           retry: () => ref.invalidate(provider),
           builder: (entry) => entry == null
               ? Text(strings.entryMissing)
-              : LedgerResult(
-                  value: ref.watch(catalogProvider),
-                  retry: () => ref.invalidate(catalogProvider),
-                  builder: (catalog) => _content(entry, catalog),
+              : Consumer(
+                  builder: (context, ref, _) {
+                    final catalogProvider = catalogForBookProvider(
+                      entry.bookId,
+                    );
+                    return LedgerResult(
+                      value: ref.watch(catalogProvider),
+                      retry: () => ref.invalidate(catalogProvider),
+                      builder: (catalog) =>
+                          _content(entry, catalog, moved: moved),
+                    );
+                  },
                 ),
         ),
       ],
     );
   }
 
-  Widget _content(LedgerTransaction entry, LedgerCatalog catalog) {
+  Widget _content(
+    LedgerTransaction entry,
+    LedgerCatalog catalog, {
+    required bool moved,
+  }) {
     final strings = context.strings;
     final colors = context.tones;
     final kind = entry.plan.kind;
@@ -153,6 +168,7 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
                     strings.localeName,
                   ),
           ),
+        EntryTagSection(entry),
         if (entry.plan.originalId case final String original)
           LedgerOption(
             title: strings.refundOriginal,
@@ -171,7 +187,9 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
           spacing: LedgerSpace.sm,
           runSpacing: LedgerSpace.xs,
           children: [
-            if (deleted)
+            if (moved)
+              Text(strings.movedBill, style: LedgerType.body(colors.muted))
+            else if (deleted)
               LedgerButton(
                 label: _canUndo ? strings.undoDeletion : strings.restoreEntry,
                 primary: true,

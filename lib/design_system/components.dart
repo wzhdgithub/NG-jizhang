@@ -296,6 +296,7 @@ class LedgerOption extends StatelessWidget {
     required this.title,
     this.subtitle,
     required this.glyph,
+    this.iconColor,
     this.trailing,
     this.onPressed,
   });
@@ -303,6 +304,7 @@ class LedgerOption extends StatelessWidget {
   final String title;
   final String? subtitle;
   final Glyph glyph;
+  final Color? iconColor;
   final Widget? trailing;
   final VoidCallback? onPressed;
 
@@ -324,7 +326,11 @@ class LedgerOption extends StatelessWidget {
                 borderRadius: LedgerSpace.tile,
               ),
               child: Center(
-                child: GlyphIcon(glyph, size: 20, color: colors.highlightInk),
+                child: GlyphIcon(
+                  glyph,
+                  size: 20,
+                  color: iconColor ?? colors.highlightInk,
+                ),
               ),
             ),
           ),

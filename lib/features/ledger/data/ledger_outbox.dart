@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:accounting/core/database/ledger_database.dart';
 import 'package:accounting/core/money/money.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
+import 'package:accounting/features/ledger/domain/ledger_management.dart';
 import 'package:uuid/uuid.dart';
 
 typedef OutboxOperation = ({
@@ -43,6 +44,7 @@ final class LedgerOutbox {
     required Book book,
     required String? previousVersion,
     required DateTime changedAt,
+    List<LedgerTag> tags = const [],
   }) async {
     final device = await _ensureDevice();
     await _db.customStatement(
@@ -59,7 +61,7 @@ final class LedgerOutbox {
         previousVersion,
         entry.deletedAt == null ? 'upsert' : 'delete',
         changedAt.millisecondsSinceEpoch,
-        _snapshot(entry, book),
+        _snapshot(entry, book, tags),
       ],
     );
   }
@@ -98,8 +100,15 @@ final class LedgerOutbox {
         [sentAt.millisecondsSinceEpoch, operationId],
       );
 
-  static String _snapshot(LedgerTransaction entry, Book book) => jsonEncode({
+  static String _snapshot(
+    LedgerTransaction entry,
+    Book book,
+    List<LedgerTag> tags,
+  ) => jsonEncode({
     'schema': 1,
+    'tags': [
+      for (final tag in tags) {'id': tag.id, 'name': tag.name},
+    ],
     'id': entry.id,
     'bookId': entry.bookId,
     'version': entry.version,

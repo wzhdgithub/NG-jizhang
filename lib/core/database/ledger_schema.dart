@@ -147,3 +147,62 @@ const ledgerSchemaV3 = [
   ) STRICT
   ''',
 ];
+
+const ledgerSchemaV4 = [
+  "ALTER TABLE books ADD COLUMN purpose TEXT NOT NULL DEFAULT 'personal'",
+  "ALTER TABLE books ADD COLUMN symbol TEXT NOT NULL DEFAULT 'book'",
+  "ALTER TABLE books ADD COLUMN tint TEXT NOT NULL DEFAULT 'green'",
+  "ALTER TABLE accounts ADD COLUMN wallet_type TEXT NOT NULL DEFAULT 'custom'",
+  "UPDATE accounts SET wallet_type = 'customLiability' WHERE kind = 'liability'",
+  """
+  UPDATE accounts SET wallet_type = CASE
+    WHEN kind = 'asset' AND name IN ('现金', 'Cash') THEN 'cash'
+    WHEN kind = 'asset' AND name IN ('储蓄卡', 'Debit card') THEN 'bank'
+    WHEN kind = 'asset' AND name IN ('微信钱包', 'WeChat Wallet') THEN 'wechat'
+    WHEN kind = 'asset' AND name IN ('支付宝', 'Alipay') THEN 'alipay'
+    WHEN kind = 'liability' AND name IN ('信用卡', 'Credit card') THEN 'creditCard'
+    ELSE wallet_type END
+  """,
+  'ALTER TABLE accounts ADD COLUMN archived INTEGER NOT NULL DEFAULT 0 CHECK(archived IN (0, 1))',
+  'ALTER TABLE accounts ADD COLUMN limit_minor INTEGER CHECK(limit_minor > 0)',
+  'ALTER TABLE accounts ADD COLUMN statement_day INTEGER CHECK(statement_day BETWEEN 1 AND 31)',
+  'ALTER TABLE accounts ADD COLUMN payment_day INTEGER CHECK(payment_day BETWEEN 1 AND 31)',
+  'ALTER TABLE accounts ADD COLUMN reminder INTEGER NOT NULL DEFAULT 0 CHECK(reminder IN (0, 1))',
+  'ALTER TABLE accounts ADD COLUMN valuation_rate TEXT',
+  'ALTER TABLE categories ADD COLUMN parent_id TEXT REFERENCES categories(id)',
+  'ALTER TABLE categories ADD COLUMN merged_id TEXT REFERENCES categories(id)',
+  'ALTER TABLE categories ADD COLUMN position INTEGER NOT NULL DEFAULT 0',
+  'ALTER TABLE categories ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0 CHECK(hidden IN (0, 1))',
+  'ALTER TABLE categories ADD COLUMN archived INTEGER NOT NULL DEFAULT 0 CHECK(archived IN (0, 1))',
+  "ALTER TABLE categories ADD COLUMN symbol TEXT NOT NULL DEFAULT 'shopping'",
+  "UPDATE categories SET symbol = CASE kind WHEN 'income' THEN 'income' ELSE 'shopping' END",
+  "ALTER TABLE categories ADD COLUMN tint TEXT NOT NULL DEFAULT 'green'",
+  '''
+  CREATE TABLE active_book (
+    slot INTEGER PRIMARY KEY CHECK(slot = 1),
+    book_id TEXT NOT NULL REFERENCES books(id)
+  ) STRICT
+  ''',
+  '''
+  CREATE TABLE tags (
+    id TEXT PRIMARY KEY,
+    book_id TEXT NOT NULL REFERENCES books(id),
+    name TEXT NOT NULL CHECK(length(trim(name)) > 0),
+    archived INTEGER NOT NULL DEFAULT 0 CHECK(archived IN (0, 1)),
+    UNIQUE(book_id, name), UNIQUE(book_id, id)
+  ) STRICT
+  ''',
+  '''
+  CREATE TABLE transaction_tags (
+    book_id TEXT NOT NULL,
+    transaction_id TEXT NOT NULL,
+    tag_id TEXT NOT NULL,
+    PRIMARY KEY(transaction_id, tag_id),
+    FOREIGN KEY(book_id, transaction_id) REFERENCES transactions(book_id, id),
+    FOREIGN KEY(book_id, tag_id) REFERENCES tags(book_id, id)
+  ) STRICT
+  ''',
+  'CREATE INDEX transaction_tags_by_tag ON transaction_tags(tag_id, transaction_id)',
+  'CREATE INDEX categories_by_group ON categories(book_id, parent_id, position)',
+  'CREATE INDEX active_transactions_all_books ON transactions(occurred_at DESC, id DESC) WHERE deleted_at IS NULL',
+];

@@ -1,0 +1,157 @@
+import 'package:accounting/core/money/money.dart';
+import 'package:accounting/design_system/components.dart';
+import 'package:accounting/design_system/ledger_dialog.dart';
+import 'package:accounting/features/ledger/application/management_view_models.dart';
+import 'package:accounting/features/ledger/domain/ledger.dart';
+import 'package:accounting/features/ledger/domain/ledger_management.dart';
+import 'package:accounting/features/ledger/presentation/management_components.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+Future<void> showWalletForm(
+  BuildContext context,
+  WidgetRef ref,
+  Book book, {
+  WalletProfile? existing,
+}) async {
+  final strings = context.strings;
+  final actions = ref.read(managementActionsProvider);
+  var name = existing?.account.name ?? '';
+  var type = existing?.type ?? WalletType.cash;
+  var currency = existing?.account.currency ?? book.currency;
+  var opening = '';
+  var limit = _moneyText(currency, existing?.limitMinor);
+  var statement = existing?.statementDay?.toString() ?? '';
+  var payment = existing?.paymentDay?.toString() ?? '';
+  var reminder = existing?.reminder ?? false;
+  var archived = existing?.archived ?? false;
+  final oldRate = existing?.valuationRate;
+  var rate = oldRate == null
+      ? ''
+      : '${oldRate.numerator}/${oldRate.denominator}';
+  const amountKeyboard = TextInputType.numberWithOptions(
+    decimal: true,
+    signed: true,
+  );
+  final types = WalletType.values.where(
+    (item) => existing == null || item.side == existing.account.kind,
+  );
+  await showManagementForm(
+    context,
+    existing == null ? strings.newWallet : strings.editWallet,
+    (dialog, redraw) => [
+      LedgerTextField(
+        label: strings.nameLabel,
+        initial: name,
+        onChanged: (next) => name = next,
+      ),
+      LedgerButton(
+        label: '${strings.walletType} · ${walletLabel(strings, type)}',
+        onPressed: () async {
+          final selected = await selectLedgerOption(
+            dialog,
+            strings.walletType,
+            types.map((item) => (item, walletLabel(strings, item))),
+          );
+          if (dialog.mounted && selected != null) redraw(() => type = selected);
+        },
+      ),
+      LedgerButton(
+        label: '${strings.walletCurrency} · ${currency.code}',
+        onPressed: existing == null
+            ? () async {
+                final selected = await pickCurrency(dialog, currency);
+                if (dialog.mounted && selected != null) {
+                  redraw(() => currency = selected);
+                }
+              }
+            : null,
+      ),
+      if (existing == null)
+        LedgerTextField(
+          label: strings.openingAmount,
+          initial: opening,
+          onChanged: (next) => opening = next,
+          keyboard: amountKeyboard,
+        ),
+      if (currency != book.currency)
+        LedgerTextField(
+          label:
+              '${strings.valuationQuote} · ${currency.code} → ${book.currency.code}',
+          initial: rate,
+          onChanged: (next) => rate = next,
+        ),
+      if (type.revolving) ...[
+        LedgerTextField(
+          label: strings.creditLimit,
+          initial: limit,
+          onChanged: (next) => limit = next,
+          keyboard: amountKeyboard,
+        ),
+        LedgerTextField(
+          label: strings.statementDay,
+          initial: statement,
+          onChanged: (next) => statement = next,
+          keyboard: TextInputType.number,
+        ),
+        LedgerTextField(
+          label: strings.paymentDay,
+          initial: payment,
+          onChanged: (next) => payment = next,
+          keyboard: TextInputType.number,
+        ),
+        CheckAction(
+          strings.paymentReminder,
+          selected: reminder,
+          onChanged: (value) => redraw(() => reminder = value),
+        ),
+      ],
+      if (existing != null)
+        CheckAction(
+          strings.archiveItem,
+          selected: archived,
+          onChanged: (value) => redraw(() => archived = value),
+        ),
+    ],
+    () => actions.saveWallet(
+      bookId: book.id,
+      id: existing?.account.id,
+      currency: currency,
+      opening: opening.trim().isEmpty
+          ? null
+          : Money.parse(currency, opening.trim()),
+      settings: WalletSettings(
+        name: name,
+        type: type,
+        archived: archived,
+        limitMinor: !type.revolving || limit.trim().isEmpty
+            ? null
+            : Money.parse(currency, limit.trim()).minor,
+        statementDay: !type.revolving || statement.trim().isEmpty
+            ? null
+            : int.parse(statement.trim()),
+        paymentDay: !type.revolving || payment.trim().isEmpty
+            ? null
+            : int.parse(payment.trim()),
+        reminder: type.revolving && reminder,
+        valuationRate: currency == book.currency || rate.trim().isEmpty
+            ? null
+            : _parseRate(rate.trim()),
+      ),
+    ),
+  );
+}
+
+String _moneyText(Currency currency, int? minor) =>
+    minor == null ? '' : Money(currency, minor).toDecimal();
+
+ExchangeRate _parseRate(String value) {
+  if (value.length > 80) {
+    throw const FormatException('Exchange rate is too long');
+  }
+  final parts = value.split('/');
+  if (parts.length == 2) {
+    return ExchangeRate(BigInt.parse(parts.first), BigInt.parse(parts.last));
+  }
+  return ExchangeRate.parse(value);
+}

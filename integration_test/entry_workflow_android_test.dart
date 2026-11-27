@@ -13,6 +13,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
+import 'support/device_screen.dart';
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -27,7 +29,7 @@ void main() {
       );
       final repo = DriftLedgerRepository(db);
       final semantics = tester.ensureSemantics();
-      final screen = _Screen(tester);
+      final screen = DeviceScreen(tester);
       try {
         await tester.pumpWidget(
           ProviderScope(
@@ -47,7 +49,7 @@ void main() {
         await screen.tap(
           find.descendant(
             of: find.byType(PageHeading).last,
-            matching: _labeled('关闭'),
+            matching: labeled('关闭'),
           ),
         );
         await screen.see(find.text('还没有账单'));
@@ -110,7 +112,7 @@ void main() {
         await screen.tap(find.text('编辑账单'));
         await screen.see(find.text('保存账单'));
         expect(screen.amount, '¥12.50');
-        await screen.tap(_labeled('删除一位'));
+        await screen.tap(labeled('删除一位'));
         await screen.typeAmount('5');
         await screen.tap(find.text('保存账单'));
         await screen.see(find.text('¥12.55'));
@@ -131,7 +133,7 @@ void main() {
         expect((await repo.totals(bookId)).expense, BigInt.from(1055));
         expect((await repo.totals(bookId)).income, BigInt.from(2100));
 
-        await screen.tap(_labeled('返回'));
+        await screen.tap(labeled('返回'));
         await screen.tap(find.byKey(ValueKey(refund.cursor.id)));
         await screen.tap(find.text('删除账单'));
         await screen.tap(find.text('删除账单').last);
@@ -146,7 +148,7 @@ void main() {
           (await repo.list(bookId, deleted: true)).single.cursor.id,
           refund.cursor.id,
         );
-        await screen.tap(_labeled('返回'));
+        await screen.tap(labeled('返回'));
         await screen.tap(
           find.descendant(
             of: find.byType(LedgerDock),
@@ -169,41 +171,4 @@ void main() {
       }
     },
   );
-}
-
-Finder _labeled(String label) => find.byWidgetPredicate(
-  (widget) => widget is Semantics && widget.properties.label == label,
-);
-
-final class _Screen {
-  _Screen(this.tester);
-  final WidgetTester tester;
-
-  Finder get expression => find.byKey(const ValueKey('entry-expression'));
-  String? get amount => tester.widget<Text>(expression).data;
-
-  Future<void> see(Finder match) async {
-    final deadline = Stopwatch()..start();
-    while (match.evaluate().isEmpty &&
-        deadline.elapsed < const Duration(seconds: 8)) {
-      await tester.pump(const Duration(milliseconds: 60));
-      await Future<void>.delayed(const Duration(milliseconds: 35));
-    }
-    expect(match, findsWidgets);
-  }
-
-  Future<void> tap(Finder match) async {
-    await see(match);
-    await tester.ensureVisible(match.first);
-    await tester.pumpAndSettle();
-    await tester.tap(match.first);
-    await tester.pumpAndSettle();
-  }
-
-  Future<void> typeAmount(String amount) async {
-    await see(expression);
-    for (final digit in amount.split('')) {
-      await tap(find.text(digit));
-    }
-  }
 }
