@@ -1,0 +1,27 @@
+name: accounting
+description: Local-first Android accounting development build.
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.0
+  flutter: '>=3.50.1'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  flutter_riverpod: 3.5.0
+  go_router: 18.1.4
+  intl: 0.20.3
+  prism_ui: 0.1.3
+
+dev_dependencies:
+  drift: 2.35.4
+  flutter_lints: 6.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  generate: true

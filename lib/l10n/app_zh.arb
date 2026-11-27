@@ -1,0 +1,9 @@
+{
+  "@@locale": "zh",
+  "appName": "记账（开发版）",
+  "bootstrapStatus": "阶段 00 · 环境验证",
+  "glassCheck": "验证 Prism 玻璃",
+  "glassTitle": "Prism 玻璃验证",
+  "moveBackground": "移动采样背景",
+  "back": "返回"
+}

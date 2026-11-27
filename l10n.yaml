@@ -1,0 +1,7 @@
+arb-dir: lib/l10n
+template-arb-file: app_zh.arb
+output-localization-file: app_localizations.dart
+output-dir: lib/l10n/generated
+header: |
+  // Flutter 3.50.1 gen-l10n still emits deprecated default delegates.
+  // ignore_for_file: deprecated_member_use

@@ -1,0 +1,9 @@
+{
+  "@@locale": "en",
+  "appName": "Accounting (Development)",
+  "bootstrapStatus": "Stage 00 · Environment check",
+  "glassCheck": "Check Prism glass",
+  "glassTitle": "Prism glass check",
+  "moveBackground": "Move sampled background",
+  "back": "Back"
+}
