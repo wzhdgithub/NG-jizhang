@@ -8,3 +8,8 @@
 - `l10n` 管理 ARB 与生成器配置。应用内业务文字通过本地化访问。目前验证中文与英文。
 
 阶段 01 的 `features/prototype` 仅承载屏幕和明确标记的合成示例。阶段 02 起逐步建立正式业务模块。领域对象与分录构建不导入 Flutter 或 Drift。UI 通过用例访问数据，SQLite 为单机数据权威，远端增量在校验后由同一事务入口应用。附件、OCR 和通知权限按需接入。
+
+## 阶段 02 边界
+
+- `core/money` 与 `features/ledger/domain` 为纯 Dart，负责币种、精度、分录、拆分和退款规则。`features/ledger/data` 负责 Drift 映射、Repository 事务及 Outbox。
+- `core/database` 管理后台原生连接、SQLite DDL 与顺序迁移。Android 启动时通过 Riverpod 初始化本地库和设备标识；Playground 独立运行。阶段 01 的页面继续展示明确标记的示例，阶段 03 从已验收界面接入 Repository。

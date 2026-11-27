@@ -1,6 +1,6 @@
 # 记账（开发版）
 
-Android 本地优先个人记账软件。当前工程使用临时应用 ID `dev.localfinance.accounting`。阶段 01 提供四个主页面、快速记账预览和 Prism 玻璃实验室，使用示例数据。
+Android 本地优先个人记账软件。当前工程使用临时应用 ID `dev.localfinance.accounting`。阶段 02 提供 Drift 账务基础，Android 开发版启动时初始化应用私有 SQLite。四个主页面、快记和玻璃实验室仍提供标记清楚的界面原型。
 
 开发基线为 Flutter 3.50.1、Dart 3.14.0、JDK 21 和 Android SDK Platform 36。用现有 SDK，在当前终端配置 `PATH`、`JAVA_HOME` 和 `ANDROID_HOME`。锁文件使用 Flutter 中国镜像，以下环境变量仅作用于当前终端。
 

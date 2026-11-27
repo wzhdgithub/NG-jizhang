@@ -1,0 +1,141 @@
+import 'dart:io';
+
+import 'package:accounting/core/database/ledger_database.dart';
+import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
+import 'package:accounting/features/ledger/domain/ledger.dart';
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/ledger_fixture.dart';
+import 'support/legacy_ledger_fixture.dart';
+
+void main() {
+  test(
+    'v1 migrations retain the ledger, outbox and device across a fresh open',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'accounting-migration-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final file = File.fromUri(directory.uri.resolve('test.sqlite'));
+      final legacy = LegacyLedgerDatabase(file);
+      try {
+        await writeLegacyLedger(legacy);
+      } finally {
+        await legacy.close();
+      }
+
+      final db = LedgerDatabase.open(file);
+      addTearDown(db.close);
+      final repo = DriftLedgerRepository(db);
+      final stored = (await repo.find('v1-bill'))!;
+      expect(stored.version, 'v1-revision');
+      expect(stored.source, isNull);
+      expect(stored.plan.allocations.single.minor, 125);
+      expect((await repo.balance('v1-cash')).minor, -BigInt.from(125));
+      expect(await repo.outbox.localDeviceId(), 'v1-device');
+      expect((await repo.outbox.pending()).single.id, 'v1-operation');
+      final fixture = await LedgerFixture.create(db);
+      const source = (type: 'synthetic-upgrade', key: 'new-row');
+      final first = await fixture.post(fixture.expense(10), source: source);
+      expect(
+        (await fixture.post(fixture.expense(10), source: source)).id,
+        first.id,
+      );
+      expect(await repo.checkIntegrity(), isEmpty);
+      expect(
+        (await db.one('PRAGMA user_version'))!.read<int>('user_version'),
+        2,
+      );
+      expect(
+        (await db.one('PRAGMA foreign_keys'))!.read<int>('foreign_keys'),
+        1,
+      );
+    },
+  );
+
+  test(
+    'a later DDL failure rolls back the earlier table and schema version',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'accounting-migration-failure-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final file = File.fromUri(directory.uri.resolve('test.sqlite'));
+      final legacy = LegacyLedgerDatabase(file);
+      try {
+        await writeLegacyLedger(legacy);
+        await legacy.customStatement(
+          'CREATE INDEX deleted_transactions_by_date ON books(name)',
+        );
+      } finally {
+        await legacy.close();
+      }
+
+      final failed = LedgerDatabase(NativeDatabase(file));
+      try {
+        await expectLater(
+          failed.rows('PRAGMA user_version'),
+          throwsA(anything),
+        );
+      } finally {
+        await failed.close();
+      }
+
+      final inspect = LegacyLedgerDatabase(file);
+      try {
+        expect(
+          (await inspect.one('PRAGMA user_version'))!.read<int>('user_version'),
+          1,
+        );
+        expect(
+          await inspect.one(
+            "SELECT name FROM sqlite_schema WHERE name = 'transaction_sources'",
+          ),
+          isNull,
+        );
+        expect(
+          (await inspect.one(
+            "SELECT version_id FROM transactions WHERE id = 'v1-bill'",
+          ))!.read<String>('version_id'),
+          'v1-revision',
+        );
+        await inspect.customStatement(
+          'DROP INDEX deleted_transactions_by_date',
+        );
+      } finally {
+        await inspect.close();
+      }
+      final retried = LedgerDatabase.open(file);
+      addTearDown(retried.close);
+      expect(
+        (await retried.one('PRAGMA user_version'))!.read<int>('user_version'),
+        2,
+      );
+      expect(
+        (await DriftLedgerRepository(retried).find('v1-bill'))!.plan.kind,
+        TransactionKind.expense,
+      );
+    },
+  );
+  test('concurrent first opens initialize one schema and one device', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'accounting-first-open-',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+    final file = File.fromUri(directory.uri.resolve('test.sqlite'));
+    final first = LedgerDatabase.open(file);
+    final second = LedgerDatabase.open(file);
+    addTearDown(first.close);
+    addTearDown(second.close);
+    final devices = await Future.wait([
+      DriftLedgerRepository(first).outbox.localDeviceId(),
+      DriftLedgerRepository(second).outbox.localDeviceId(),
+    ]);
+    expect(devices.toSet(), hasLength(1));
+    expect(
+      (await first.one('PRAGMA user_version'))!.read<int>('user_version'),
+      2,
+    );
+  });
+}

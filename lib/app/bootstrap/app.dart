@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:accounting/app/bootstrap/ledger_storage.dart';
 import 'package:accounting/app/router/app_router.dart';
 import 'package:accounting/app/theme/app_theme.dart';
 import 'package:accounting/l10n/generated/app_localizations.dart';
@@ -20,18 +21,24 @@ void runAccountingApp({String? initialLocation}) {
         if (initialLocation != null)
           initialLocationProvider.overrideWithValue(initialLocation),
       ],
-      child: const AccountingApp(),
+      child: AccountingApp(
+        initializeStorage:
+            initialLocation == null &&
+            defaultTargetPlatform == TargetPlatform.android,
+      ),
     ),
   );
 }
 
 class AccountingApp extends ConsumerWidget {
-  const AccountingApp({super.key, this.locale});
+  const AccountingApp({super.key, this.locale, this.initializeStorage = false});
 
   final Locale? locale;
+  final bool initializeStorage;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (initializeStorage) ref.watch(ledgerStorageReadyProvider);
     return WidgetsApp.router(
       routerConfig: ref.watch(appRouterProvider),
       onGenerateTitle: (context) => AppLocalizations.of(context)!.appName,

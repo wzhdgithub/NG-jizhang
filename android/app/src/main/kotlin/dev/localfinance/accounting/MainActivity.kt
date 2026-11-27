@@ -8,13 +8,23 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private var appearanceChannel: MethodChannel? = null
+    private var ledgerChannel: MethodChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        appearanceChannel = MethodChannel(
-            flutterEngine.dartExecutor.binaryMessenger,
-            "dev.localfinance.accounting/appearance",
-        ).also { channel ->
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+
+        ledgerChannel = MethodChannel(messenger, "dev.localfinance.accounting/ledger-storage").also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                if (call.method == "privateDirectory") {
+                    result.success(noBackupFilesDir.absolutePath)
+                } else {
+                    result.notImplemented()
+                }
+            }
+        }
+
+        appearanceChannel = MethodChannel(messenger, "dev.localfinance.accounting/appearance").also { channel ->
             channel.setMethodCallHandler { call, result ->
                 if (call.method != "appearance") {
                     result.notImplemented()
@@ -34,6 +44,8 @@ class MainActivity : FlutterActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         appearanceChannel?.setMethodCallHandler(null)
         appearanceChannel = null
+        ledgerChannel?.setMethodCallHandler(null)
+        ledgerChannel = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 }

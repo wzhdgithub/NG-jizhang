@@ -32,3 +32,9 @@ go_router 间接解析到 `material_ui`、`cupertino_ui`，当前界面由 Flutt
 - 自动材质在支持 Shader 且 Android 未标记为低内存的设备上用标准质量。细致档可手动开启。渲染器缺少 Shader 支持时使用实体样式。减弱动效使用固定选中样式和无位移的页面切换。系统配色通过 API 31 起的 Android 公开色彩资源作为 Prism 种子；保持语义提示色与余额对比。
 - 路由动画与预测性返回共用 Flutter 路由动画控制器。IME 有下边距时隐藏悬浮组；搜索单独调整可滚动区域。系统安全区由 ViewPadding 和页面内边距处理。
 - 未加入第三方依赖。动态配色和低内存判定走小型 Kotlin 桥接，设置和快记内容仅在原型会话内存活。 [Flutter 路由文档](https://api.flutter.dev/flutter/widgets/PredictiveBackRoute-class.html) · [Android 动态配色](https://developer.android.com/develop/ui/views/theming/dynamic-colors)。
+
+## 阶段 02
+
+- 将 `drift 2.35.4` 晋升为运行时直接依赖，复用 `sqlite3 3.9.2` 的原生资产，并直接引用其 SQLite 错误码。账务模型用显式版本化 SQLite SQL，通过 Drift 执行事务与查询。SQLite 激活外键加 WAL，原生 Drift 写事务使用 `BEGIN IMMEDIATE`。 [Drift 平台支持](https://drift.simonbinder.eu/platforms/) · [迁移文档](https://drift.simonbinder.eu/migrations/)。
+- 将已解析的 `uuid 4.6.0` 晋升为直接依赖，核对发布包 MIT 许可证及 `Uuid.v4` 接口。账单、版本、操作及本地设备使用独立 UUID。 `integration_test` 由已锁定 Flutter SDK 提供，仅开发依赖。 [UUID 发布包](https://pub.dev/packages/uuid/versions/4.6.0) · [Flutter 集成测试](https://docs.flutter.dev/testing/integration-tests)。
+- 账本采用独立账户。资金分录保持原币与账本币两份整数金额，跨币种估值差使用独立桶。来源键保存规范化原始请求以区分重试与冲突；API 使用版本比较保护并发修改。

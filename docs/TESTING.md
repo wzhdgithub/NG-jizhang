@@ -44,6 +44,19 @@ APK 位于 `build/app/outputs/flutter-apk/`。Debug SHA-256 为 `e9bcadd98d741e8
 
 `.phase01/screens/` 保留账单、统计、资产、我的、快记、Playground、深色实体、系统配色和滚动采样画面，以及三种 Profile 状态和一次复测。截图对应明确标记的示例数据。需人工确认悬浮尺寸、透镜跟手、浅深色可读性和单手快记后再进入阶段 02。
 
+## 阶段 02
+
+| 验证 | 2026-11-27 结果 |
+| --- | --- |
+| `dart format --output=none --set-exit-if-changed .` | 通过，46 个 Dart 文件，0 项变更。 |
+| `flutter analyze --no-pub` | 通过，0 项问题。 |
+| `flutter test --no-pub --reporter expanded` | 29/29，通过。覆盖金额精度和溢出、普通收支桶、跨币种差额、分摊、退款额度与恢复、快照和来源去重、聚合回算、游标、外键及完整性。 |
+| 并发和回滚 | 独立原生连接竞争首次开库、同版本编辑和同原账退款均通过；故障注入验证账单、分录、拆分、来源、设备和 Outbox 一起回滚；迁移失败保持 v1 和原记录，可重试至 v2。 |
+| `flutter test --no-pub integration_test/ledger_android_test.dart -d <设备ID>` | Redmi K20 Pro，Android 14 / API 34，2/2。验证私有磁盘写入、重开、余额回算、Outbox，以及真机 v1→v2 持久迁移。 |
+| `flutter build apk --debug --no-pub` | 通过，206,208,792 字节。普通入口 APK 已通过 ADB 安装启动，确认应用私有 SQLite 文件初始化。 |
+
+Debug APK 位于 `build/app/outputs/flutter-apk/app-debug.apk`，SHA-256 为 `0e4d586203c1ee91403ae3fbfe23b51381bfa40d766de802ced6c6e9ad56ef1d`。并发测试有意为相同文件分别创建独立原生执行器，Drift 会输出多实例调试提示。真机测试数据隔离在临时测试目录。跨设备同步、加密及十万条压力测试属于后续阶段。
+
 ## 后续策略
 
 | 测试层 | 范围 |

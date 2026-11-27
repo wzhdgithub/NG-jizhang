@@ -60,3 +60,6 @@ app.*.map.json
 *.sqlite
 *.sqlite3
 /.phase01/
+/.phase02/
+*.sqlite-wal
+*.sqlite-shm
