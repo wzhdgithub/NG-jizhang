@@ -13,3 +13,9 @@
 
 - `core/money` 与 `features/ledger/domain` 为纯 Dart，负责币种、精度、分录、拆分和退款规则。`features/ledger/data` 负责 Drift 映射、Repository 事务及 Outbox。
 - `core/database` 管理后台原生连接、SQLite DDL 与顺序迁移。Android 启动时通过 Riverpod 初始化本地库和设备标识；Playground 独立运行。阶段 01 的页面继续展示明确标记的示例，阶段 03 从已验收界面接入 Repository。
+
+## 阶段 03 边界
+
+- 正式入口由 `features/ledger/presentation` 呈现。账单页、本月收支与账户余额从应用层读取 SQLite。路由复用阶段 01 的 Prism 导航、转场与控件，合成账单通过独立 Playground 原型入口展示。
+- `features/ledger/application` 的 Riverpod ViewModel 负责编排目录加载、游标分页、草稿与账单提交用例；成功变更通过账务版本信号刷新流水、详情、汇总与账户余额。
+- 事务内写入及来源去重保持在 Repository。快记输入的金额解析为纯 Dart，同一草稿范围内的写入按顺序提交。路线图中的完整检索、账户和账本管理继续由阶段 04 交付。

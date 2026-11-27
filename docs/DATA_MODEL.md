@@ -1,11 +1,12 @@
 # 领域与数据模型
 
-阶段 02 的 SQLite schema 版本为 2。阶段 01 的示例界面没有写入持久数据。版本 1 是保留在迁移代码和测试中的账务基线。
+当前 SQLite schema 版本为 3。阶段 01 的示例界面没有写入持久数据。版本 1 是保留在迁移代码和测试中的账务基线。
 
 | 边界 | 已落地模型 |
 | --- | --- |
 | 所有权 | `currencies`、`books`、`accounts`、`categories`。账户和分类属于单个账本。联合外键保护账单与关联项的账本归属，账户分录币种必须与账户一致。 |
 | 财务 | `transactions`、`transaction_entries`、`transaction_splits`。账单保存版本、UTC 时间、备注、退款原账和删除时间。分录保存原币金额、账本币金额和账户腿的历史汇率。 |
+| 本地草稿 | `entry_drafts` 按账本和编辑范围记录待提交输入。 |
 | 提交与同步 | `transaction_sources`、`sync_devices`、`sync_outbox`。来源键用于重试去重，设备 UUID 固定到本地库，Outbox 保存不可变版本快照。 |
 
 标签、预算、周期、附件、报销、汇率管理、导入和备份的独立实体随对应阶段引入。
@@ -25,3 +26,10 @@
 - 同账本账单 ID、类型和退款原账关系在编辑时固定。账户仅能有一笔有效期初；其余变化走校准。Outbox 错误会回滚账单、分录、拆分、来源以及本次新设备记录。
 - Android 打开应用私有 `noBackupFilesDir/ledger.sqlite`，在原生后台连接启用外键、WAL 和有限锁等待。首次竞争启用 WAL 时仅对 SQLite BUSY 作有界重试；迁移取得写锁后再次确认版本。通过 Drift 的版本化 SQL 迁移及事务性 `user_version` 记录。版本 2 增加来源去重与回收站索引；故障注入验证中途 DDL 回滚。
 - 完整性检查包含 SQLite 完整性、外键、分录平衡、拆分合计、有效退款限额和版本快照引用。设备私有目录限制正常应用访问，本阶段使用普通 SQLite。数据库加密与恢复策略在阶段 07 验证。 [Android 私有备份排除目录](https://developer.android.com/reference/android/content/Context#getNoBackupFilesDir()) · [SQLite 外键](https://www.sqlite.org/foreignkeys.html)。
+
+## 阶段 03 草稿与初始化
+
+- SQLite v3 添加 `entry_drafts`，按 `(book_id, scope)` 保存本地输入。范围包括新账、某笔账单的编辑、某笔原支出的退款；草稿 JSON 带格式版本，编辑草稿保留原账版本。
+- 正式保存时，新增请求使用草稿生成的稳定尝试 UUID，作为 `entry-editor` 来源键。保存、分录、Outbox 与清除相应草稿同事务提交，失败时保留原账和草稿。连续记账成功后生成新的尝试 UUID。
+- 空库首次启动一次性配置 CNY 日常账本、零余额账户与常用分类。默认名称使用首次打开时的应用语言。已有账本使用首个保存的账本与既有目录；账户和分类保留所属账本约束，切换功能在阶段 04 接入。
+- 直接输入遵守币种精度。金额表达式以有理数按运算优先级执行，结果仅在最终换算到账户最小单位时做一次半数远离零舍入。

@@ -8,9 +8,14 @@ import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
 class LedgerShell extends StatefulWidget {
-  const LedgerShell({super.key, required this.navigation});
+  const LedgerShell({
+    super.key,
+    required this.navigation,
+    this.preview = false,
+  });
 
   final StatefulNavigationShell navigation;
+  final bool preview;
 
   @override
   State<LedgerShell> createState() => _LedgerShellState();
@@ -87,7 +92,9 @@ class _LedgerShellState extends State<LedgerShell> {
                         vertical: LedgerSpace.sm,
                       ),
                       child: Text(
-                        context.strings.entryReviewed,
+                        widget.preview
+                            ? context.strings.entryReviewed
+                            : context.strings.entrySaved,
                         style: LedgerType.body(colors.balanceInk),
                       ),
                     ),

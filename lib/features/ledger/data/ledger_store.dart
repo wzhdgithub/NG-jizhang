@@ -41,9 +41,10 @@ final class LedgerStore {
   }
 
   Future<Map<String, Category>> categories(String bookId) async {
-    final rows = await db.rows('SELECT * FROM categories WHERE book_id = ?', [
-      bookId,
-    ]);
+    final rows = await db.rows(
+      'SELECT * FROM categories WHERE book_id = ? ORDER BY rowid',
+      [bookId],
+    );
     return {
       for (final row in rows)
         row.read<String>('id'): (

@@ -8,12 +8,17 @@ import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/features/ledger/domain/posting_rules.dart';
 import 'package:uuid/uuid.dart';
 
+part 'ledger_workspace.dart';
+
 typedef TransactionCursor = ({DateTime occurredAt, String id});
 typedef TransactionSummary = ({
   TransactionCursor cursor,
   String version,
   TransactionKind kind,
   String? memo,
+  String? accountId,
+  String? categoryId,
+  Money? amount,
 });
 
 final class DriftLedgerRepository {
@@ -279,10 +284,16 @@ final class DriftLedgerRepository {
     await _book(bookId);
     final rows = await _db.rows(
       '''
-      SELECT id, version_id, kind, occurred_at, memo FROM transactions
-      WHERE book_id = ? AND deleted_at IS ${deleted ? 'NOT ' : ''}NULL
-        ${before == null ? '' : 'AND (occurred_at, id) < (?, ?)'}
-      ORDER BY occurred_at DESC, id DESC LIMIT ?
+      SELECT t.id, t.version_id, t.kind, t.occurred_at, t.memo,
+        e.account_id, e.minor, e.currency_code, c.scale,
+        (SELECT s.category_id FROM transaction_splits s
+          WHERE s.transaction_id = t.id ORDER BY s.category_id LIMIT 1) AS category_id
+      FROM transactions t
+      LEFT JOIN transaction_entries e ON e.transaction_id = t.id AND e.ordinal = 0
+      LEFT JOIN currencies c ON c.code = e.currency_code
+      WHERE t.book_id = ? AND t.deleted_at IS ${deleted ? 'NOT ' : ''}NULL
+        ${before == null ? '' : 'AND (t.occurred_at, t.id) < (?, ?)'}
+      ORDER BY t.occurred_at DESC, t.id DESC LIMIT ?
       ''',
       [
         bookId,
@@ -306,6 +317,17 @@ final class DriftLedgerRepository {
             version: row.read<String>('version_id'),
             kind: TransactionKind.values.byName(row.read<String>('kind')),
             memo: row.readNullable<String>('memo'),
+            accountId: row.readNullable<String>('account_id'),
+            categoryId: row.readNullable<String>('category_id'),
+            amount: row.readNullable<int>('minor') == null
+                ? null
+                : Money(
+                    Currency(
+                      row.read<String>('currency_code'),
+                      row.read<int>('scale'),
+                    ),
+                    row.read<int>('minor'),
+                  ),
           ),
         )
         .toList();

@@ -38,3 +38,9 @@ go_router 间接解析到 `material_ui`、`cupertino_ui`，当前界面由 Flutt
 - 将 `drift 2.35.4` 晋升为运行时直接依赖，复用 `sqlite3 3.9.2` 的原生资产，并直接引用其 SQLite 错误码。账务模型用显式版本化 SQLite SQL，通过 Drift 执行事务与查询。SQLite 激活外键加 WAL，原生 Drift 写事务使用 `BEGIN IMMEDIATE`。 [Drift 平台支持](https://drift.simonbinder.eu/platforms/) · [迁移文档](https://drift.simonbinder.eu/migrations/)。
 - 将已解析的 `uuid 4.6.0` 晋升为直接依赖，核对发布包 MIT 许可证及 `Uuid.v4` 接口。账单、版本、操作及本地设备使用独立 UUID。 `integration_test` 由已锁定 Flutter SDK 提供，仅开发依赖。 [UUID 发布包](https://pub.dev/packages/uuid/versions/4.6.0) · [Flutter 集成测试](https://docs.flutter.dev/testing/integration-tests)。
 - 账本采用独立账户。资金分录保持原币与账本币两份整数金额，跨币种估值差使用独立桶。来源键保存规范化原始请求以区分重试与冲突；API 使用版本比较保护并发修改。
+
+## 阶段 03
+
+- 复用现有 Prism 组件和已锁定依赖。正常启动读取本地账务，独立 UI Playground 保留可重复的合成场景。流水按发生时间分组，采用 30 条主键游标分页。
+- 快记、编辑和退款分别保存本地草稿。编辑检查原版本；连续记账保留类型与相关账户、分类和汇率，刷新时间和提交 UUID。已保存多分类拆分支持保留金额与分摊后编辑时间、备注；拆分编辑器由阶段 06 交付。
+- 部分退款从原账详情发起。原支出采用多分类拆分时，一次表单选择一个可退分类。删除进入回收站，撤销和恢复重新检查账务规则；彻底删除的保留规则随同步墓碑及隐私清理设计验收。

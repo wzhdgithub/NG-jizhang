@@ -136,3 +136,14 @@ const ledgerSchemaV2 = [
   ''',
   'CREATE INDEX deleted_transactions_by_date ON transactions(book_id, occurred_at DESC, id DESC) WHERE deleted_at IS NOT NULL',
 ];
+
+const ledgerSchemaV3 = [
+  '''
+  CREATE TABLE entry_drafts (
+    book_id TEXT NOT NULL REFERENCES books(id),
+    scope TEXT NOT NULL CHECK(length(scope) > 0),
+    payload TEXT NOT NULL CHECK(json_valid(payload)),
+    PRIMARY KEY(book_id, scope)
+  ) STRICT
+  ''',
+];

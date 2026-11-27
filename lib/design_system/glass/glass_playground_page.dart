@@ -172,7 +172,8 @@ class _GlassPlaygroundPageState extends State<GlassPlaygroundPage>
                                     index: _selected,
                                     onSelected: (index) =>
                                         setState(() => _selected = index),
-                                    onEntry: () => context.push('/entry'),
+                                    onEntry: () =>
+                                        context.push('/entry-preview'),
                                   ),
                                 ),
                               ),

@@ -5,6 +5,10 @@ import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/glass/glass_playground_page.dart';
 import 'package:accounting/design_system/prism/glass_probe_page.dart';
 import 'package:accounting/design_system/tokens.dart';
+import 'package:accounting/features/ledger/application/entry_editor.dart';
+import 'package:accounting/features/ledger/presentation/entry_details_page.dart';
+import 'package:accounting/features/ledger/presentation/entry_sheet.dart';
+import 'package:accounting/features/ledger/presentation/ledger_pages.dart';
 import 'package:accounting/features/prototype/accounts/accounts_page.dart';
 import 'package:accounting/features/prototype/entry/quick_entry_page.dart';
 import 'package:accounting/features/prototype/insights/insights_page.dart';
@@ -18,7 +22,10 @@ import 'package:go_router/go_router.dart';
 
 final initialLocationProvider = Provider<String>((ref) => '/');
 
+final prototypeModeProvider = Provider<bool>((ref) => false);
+
 final appRouterProvider = Provider<GoRouter>((ref) {
+  final preview = ref.watch(prototypeModeProvider);
   final router = GoRouter(
     initialLocation: ref.watch(initialLocationProvider),
     routes: [
@@ -26,63 +33,105 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         navigatorContainerBuilder: (context, navigation, branches) =>
             LedgerBranches(index: navigation.currentIndex, branches: branches),
         builder: (context, state, navigation) =>
-            LedgerShell(navigation: navigation),
+            LedgerShell(navigation: navigation, preview: preview),
         branches: [
-          _branch('/', const DashboardPage()),
-          _branch('/statistics', const InsightsPage()),
-          _branch('/assets', const AccountsPage()),
-          _branch('/profile', const ProfilePage()),
+          _branch(
+            '/',
+            preview ? const DashboardPage() : const LiveDashboardPage(),
+          ),
+          _branch(
+            '/statistics',
+            preview ? const InsightsPage() : const LiveStatisticsPage(),
+          ),
+          _branch(
+            '/assets',
+            preview ? const AccountsPage() : const LiveAssetsPage(),
+          ),
+          _branch(
+            '/profile',
+            preview ? const ProfilePage() : const LiveProfilePage(),
+          ),
         ],
       ),
-      _route('/entry', const QuickEntryPage(), sheet: true),
-      _route('/budget', const BudgetPage()),
-      _route('/search', const SearchEntriesPage()),
+      _route(
+        '/entry',
+        preview ? const QuickEntryPage() : const EntrySheet(),
+        sheet: true,
+      ),
+      _route('/entry-preview', const QuickEntryPage(), sheet: true),
       _route('/playground', const GlassPlaygroundPage()),
       _route('/glass-check', const GlassProbePage()),
-      GoRoute(
-        path: '/details/:id',
-        redirect: (context, state) =>
-            SampleEntry.values.any(
-              (entry) => entry.name == state.pathParameters['id'],
-            )
-            ? null
-            : '/',
-        pageBuilder: (context, state) => _page(
-          context,
-          state,
-          EntryDetailsPage(
-            entry: SampleEntry.values.byName(state.pathParameters['id']!),
+      if (!preview) ...[
+        _route('/recycle', const RecyclePage()),
+        GoRoute(
+          path: '/details/:id',
+          pageBuilder: (context, state) => _page(
+            context,
+            state,
+            LiveEntryDetailsPage(id: state.pathParameters['id']!),
           ),
         ),
-      ),
-      GoRoute(
-        path: '/activity/:day',
-        redirect: (context, state) {
-          final day = int.tryParse(state.pathParameters['day']!);
-          return day != null && day >= 1 && day <= 30 ? null : '/';
-        },
-        pageBuilder: (context, state) => _page(
-          context,
-          state,
-          DayActivityPage(day: int.parse(state.pathParameters['day']!)),
-        ),
-      ),
-      GoRoute(
-        path: '/accounts/:id',
-        redirect: (context, state) =>
-            SampleAccount.values.any(
-              (account) => account.name == state.pathParameters['id'],
-            )
-            ? null
-            : '/',
-        pageBuilder: (context, state) => _page(
-          context,
-          state,
-          AccountDetailsPage(
-            account: SampleAccount.values.byName(state.pathParameters['id']!),
+        for (final (path, mode) in [
+          ('/edit/:id', EditorMode.edit),
+          ('/refund/:id', EditorMode.refund),
+        ])
+          GoRoute(
+            path: path,
+            pageBuilder: (context, state) => _page(
+              context,
+              state,
+              EntrySheet(mode: mode, id: state.pathParameters['id']),
+              sheet: true,
+            ),
+          ),
+      ] else ...[
+        _route('/budget', const BudgetPage()),
+        _route('/search', const SearchEntriesPage()),
+        GoRoute(
+          path: '/details/:id',
+          redirect: (context, state) =>
+              SampleEntry.values.any(
+                (entry) => entry.name == state.pathParameters['id'],
+              )
+              ? null
+              : '/',
+          pageBuilder: (context, state) => _page(
+            context,
+            state,
+            EntryDetailsPage(
+              entry: SampleEntry.values.byName(state.pathParameters['id']!),
+            ),
           ),
         ),
-      ),
+        GoRoute(
+          path: '/activity/:day',
+          redirect: (context, state) {
+            final day = int.tryParse(state.pathParameters['day']!);
+            return day != null && day >= 1 && day <= 30 ? null : '/';
+          },
+          pageBuilder: (context, state) => _page(
+            context,
+            state,
+            DayActivityPage(day: int.parse(state.pathParameters['day']!)),
+          ),
+        ),
+        GoRoute(
+          path: '/accounts/:id',
+          redirect: (context, state) =>
+              SampleAccount.values.any(
+                (account) => account.name == state.pathParameters['id'],
+              )
+              ? null
+              : '/',
+          pageBuilder: (context, state) => _page(
+            context,
+            state,
+            AccountDetailsPage(
+              account: SampleAccount.values.byName(state.pathParameters['id']!),
+            ),
+          ),
+        ),
+      ],
     ],
   );
   ref.onDispose(router.dispose);

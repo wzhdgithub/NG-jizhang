@@ -19,6 +19,8 @@ void runAccountingApp({String? initialLocation}) {
     ProviderScope(
       overrides: [
         if (initialLocation != null)
+          prototypeModeProvider.overrideWithValue(true),
+        if (initialLocation != null)
           initialLocationProvider.overrideWithValue(initialLocation),
       ],
       child: AccountingApp(

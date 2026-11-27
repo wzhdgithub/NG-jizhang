@@ -1,0 +1,131 @@
+import 'package:accounting/app/bootstrap/ledger_storage.dart';
+import 'package:accounting/core/money/money.dart';
+import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
+import 'package:accounting/features/ledger/domain/ledger.dart';
+import 'package:accounting/l10n/generated/app_localizations.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+final ledgerCatalogProvider = FutureProvider.family<LedgerCatalog, String>((
+  ref,
+  language,
+) {
+  final strings = lookupAppLocalizations(Locale(language));
+  return ref.watch(ledgerRepositoryProvider).openCatalog((
+    name: strings.bookName,
+    currency: Currency('CNY', 2),
+    accounts: [
+      for (final name in [
+        strings.cash,
+        strings.bank,
+        strings.wechat,
+        strings.alipay,
+      ])
+        (name: name, kind: AccountKind.asset),
+      (name: strings.creditCard, kind: AccountKind.liability),
+    ],
+    categories: [
+      for (final name in [
+        strings.food,
+        strings.transport,
+        strings.shopping,
+        strings.other,
+      ])
+        (name: name, kind: CategoryKind.expense),
+      for (final name in [strings.salary, strings.other])
+        (name: name, kind: CategoryKind.income),
+    ],
+  ));
+});
+
+final ledgerRevisionProvider = NotifierProvider<LedgerRevision, int>(
+  LedgerRevision.new,
+);
+
+class LedgerRevision extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void changed() => state++;
+}
+
+typedef ActivityQuery = ({
+  String bookId,
+  TransactionCursor? before,
+  bool deleted,
+});
+
+const ledgerPageSize = 30;
+
+final ledgerActivityProvider = FutureProvider.autoDispose
+    .family<List<TransactionSummary>, ActivityQuery>((ref, query) {
+      ref.watch(ledgerRevisionProvider);
+      return ref
+          .watch(ledgerRepositoryProvider)
+          .list(
+            query.bookId,
+            before: query.before,
+            limit: ledgerPageSize + 1,
+            deleted: query.deleted,
+          );
+    });
+
+final ledgerDetailsProvider = FutureProvider.autoDispose
+    .family<LedgerTransaction?, String>((ref, id) {
+      ref.watch(ledgerRevisionProvider);
+      return ref.watch(ledgerRepositoryProvider).find(id);
+    });
+
+final ledgerMonthProvider = FutureProvider.autoDispose
+    .family<BookTotals, String>((ref, bookId) {
+      ref.watch(ledgerRevisionProvider);
+      final now = DateTime.now();
+      return ref
+          .watch(ledgerRepositoryProvider)
+          .totals(
+            bookId,
+            start: DateTime(now.year, now.month),
+            end: DateTime(now.year, now.month + 1),
+          );
+    });
+
+final ledgerBalancesProvider = FutureProvider.autoDispose
+    .family<List<AccountBalance>, String>((ref, language) async {
+      ref.watch(ledgerRevisionProvider);
+      final repo = ref.watch(ledgerRepositoryProvider);
+      final catalog = await ref.watch(ledgerCatalogProvider(language).future);
+      return Future.wait(
+        catalog.accounts.map((account) => repo.balance(account.id)),
+      );
+    });
+
+final entryActionsProvider = Provider<EntryActions>(
+  (ref) => EntryActions(
+    ref.watch(ledgerRepositoryProvider),
+    () => ref.read(ledgerRevisionProvider.notifier).changed(),
+  ),
+);
+
+final class EntryActions {
+  const EntryActions(this.repository, this.changed);
+  final DriftLedgerRepository repository;
+  final VoidCallback changed;
+
+  Future<LedgerTransaction> remove(LedgerTransaction entry) async {
+    final result = await repository.delete(
+      entry.id,
+      expectedVersion: entry.version,
+    );
+    changed();
+    return result;
+  }
+
+  Future<LedgerTransaction> restore(LedgerTransaction entry) async {
+    final result = await repository.restore(
+      entry.id,
+      expectedVersion: entry.version,
+    );
+    changed();
+    return result;
+  }
+}

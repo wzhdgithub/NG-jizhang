@@ -45,7 +45,7 @@ void main() {
       expect(await repo.checkIntegrity(), isEmpty);
       expect(
         (await db.one('PRAGMA user_version'))!.read<int>('user_version'),
-        2,
+        3,
       );
       expect(
         (await db.one('PRAGMA foreign_keys'))!.read<int>('foreign_keys'),
@@ -110,7 +110,7 @@ void main() {
       addTearDown(retried.close);
       expect(
         (await retried.one('PRAGMA user_version'))!.read<int>('user_version'),
-        2,
+        3,
       );
       expect(
         (await DriftLedgerRepository(retried).find('v1-bill'))!.plan.kind,
@@ -118,6 +118,48 @@ void main() {
       );
     },
   );
+  test(
+    'v2 goes directly to v3 without changing an existing accounting aggregate',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('accounting-v2-');
+      addTearDown(() => directory.delete(recursive: true));
+      final file = File.fromUri(directory.uri.resolve('test.sqlite'));
+      final v2 = _V2Database(file);
+      late LedgerTransaction saved;
+      late String bookId;
+      try {
+        final fixture = await LedgerFixture.create(v2);
+        bookId = fixture.book.id;
+        saved = await fixture.post(
+          fixture.expense(125),
+          source: (type: 'qa', key: 'existing'),
+        );
+        expect(
+          await v2.one(
+            "SELECT name FROM sqlite_schema WHERE name = 'entry_drafts'",
+          ),
+          isNull,
+        );
+      } finally {
+        await v2.close();
+      }
+
+      final v3 = LedgerDatabase.open(file);
+      addTearDown(v3.close);
+      final repo = DriftLedgerRepository(v3);
+      expect(
+        (await v3.one('PRAGMA user_version'))!.read<int>('user_version'),
+        3,
+      );
+      expect((await repo.find(saved.id))!.version, saved.version);
+      expect((await repo.find(saved.id))!.source, saved.source);
+      expect((await repo.outbox.pending()).single.transactionId, saved.id);
+      await repo.writeEntryDraft(bookId, 'new', '{}');
+      expect(await repo.readEntryDraft(bookId, 'new'), '{}');
+      expect(await repo.checkIntegrity(), isEmpty);
+    },
+  );
+
   test('concurrent first opens initialize one schema and one device', () async {
     final directory = await Directory.systemTemp.createTemp(
       'accounting-first-open-',
@@ -135,7 +177,14 @@ void main() {
     expect(devices.toSet(), hasLength(1));
     expect(
       (await first.one('PRAGMA user_version'))!.read<int>('user_version'),
-      2,
+      3,
     );
   });
+}
+
+final class _V2Database extends LedgerDatabase {
+  _V2Database(File file) : super(NativeDatabase(file));
+
+  @override
+  int get schemaVersion => 2;
 }

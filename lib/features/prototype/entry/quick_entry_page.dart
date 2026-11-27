@@ -1,10 +1,10 @@
+import 'package:accounting/design_system/amount_keypad.dart';
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/prototype/sample_ledger.dart';
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
-import 'package:prism_ui/icons/glyph_icon.dart';
 import 'package:prism_ui/icons/glyphs.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
@@ -245,7 +245,7 @@ class _QuickEntryPageState extends State<QuickEntryPage> {
                         ],
                       ),
                       const SizedBox(height: LedgerSpace.sm),
-                      _EntryKeypad(onKey: _key),
+                      AmountKeypad(onKey: _key),
                       const SizedBox(height: LedgerSpace.sm),
                       LedgerButton(
                         label: strings.done,
@@ -263,78 +263,4 @@ class _QuickEntryPageState extends State<QuickEntryPage> {
       ),
     );
   }
-}
-
-class _EntryKeypad extends StatelessWidget {
-  const _EntryKeypad({required this.onKey});
-  final ValueChanged<String> onKey;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.tones;
-    const keys = [
-      '1',
-      '2',
-      '3',
-      '4',
-      '5',
-      '6',
-      '7',
-      '8',
-      '9',
-      '.',
-      '0',
-      'delete',
-    ];
-    return Column(
-      children: [
-        for (var row = 0; row < 4; row++) ...[
-          if (row != 0) const SizedBox(height: LedgerSpace.xxs),
-          Row(
-            children: [
-              for (var column = 0; column < 3; column++) ...[
-                if (column > 0) const SizedBox(width: LedgerSpace.xxs),
-                Expanded(
-                  child: _KeyButton(
-                    keyValue: keys[row * 3 + column],
-                    colors: colors,
-                    onKey: onKey,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _KeyButton extends StatelessWidget {
-  const _KeyButton({
-    required this.keyValue,
-    required this.colors,
-    required this.onKey,
-  });
-
-  final String keyValue;
-  final LedgerColors colors;
-  final ValueChanged<String> onKey;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    label: keyValue == 'delete' ? context.strings.deleteDigit : null,
-    child: prism.PressSurface(
-      fill: colors.background,
-      shape: RoundedRectangleBorder(borderRadius: LedgerSpace.tile),
-      minimum: const BoxConstraints(minHeight: LedgerSpace.controlHeight),
-      onPressed: () => onKey(keyValue),
-      child: Align(
-        heightFactor: 1,
-        child: keyValue == 'delete'
-            ? GlyphIcon(LedgerGlyphs.delete, color: colors.ink, size: 22)
-            : Text(keyValue, style: LedgerType.amount(colors.ink, size: 24)),
-      ),
-    ),
-  );
 }

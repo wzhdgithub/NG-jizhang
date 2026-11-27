@@ -22,6 +22,7 @@ Future<void> _start(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        prototypeModeProvider.overrideWithValue(true),
         initialLocationProvider.overrideWithValue(location),
         deviceAppearanceProvider.overrideWith(
           (ref) async => (accent: const Color(0xFF527D98), lowMemory: false),
