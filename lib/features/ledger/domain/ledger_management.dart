@@ -133,6 +133,9 @@ final class ActivityFilter {
     this.maximum,
     this.valuationCurrency,
     this.order = EntryOrder.newest,
+    this.flow,
+    this.includeCategoryChildren = true,
+    this.rawCategory = false,
   });
 
   final String? bookId;
@@ -146,6 +149,9 @@ final class ActivityFilter {
   final int? maximum;
   final String? valuationCurrency;
   final EntryOrder order;
+  final CategoryKind? flow;
+  final bool includeCategoryChildren;
+  final bool rawCategory;
 
   ActivityFilter change({required DateRange? range, required String text}) =>
       ActivityFilter(
@@ -160,6 +166,9 @@ final class ActivityFilter {
         maximum: maximum,
         valuationCurrency: valuationCurrency,
         order: order,
+        flow: flow,
+        includeCategoryChildren: includeCategoryChildren,
+        rawCategory: rawCategory,
       );
 }
 

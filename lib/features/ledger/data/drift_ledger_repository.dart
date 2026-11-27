@@ -6,6 +6,7 @@ import 'package:accounting/features/ledger/data/ledger_outbox.dart';
 import 'package:accounting/features/ledger/data/ledger_store.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/features/ledger/domain/ledger_management.dart';
+import 'package:accounting/features/ledger/domain/insight_models.dart';
 import 'package:drift/drift.dart' show QueryRow;
 import 'package:accounting/features/ledger/domain/posting_rules.dart';
 import 'package:uuid/uuid.dart';
@@ -14,6 +15,8 @@ part 'ledger_workspace.dart';
 part 'ledger_management_store.dart';
 part 'ledger_activity_query.dart';
 part 'ledger_batch.dart';
+part 'ledger_reports.dart';
+part 'ledger_budgets.dart';
 
 typedef TransactionCursor = ({DateTime occurredAt, String id});
 typedef TransactionSummary = ({

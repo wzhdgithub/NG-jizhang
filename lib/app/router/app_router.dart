@@ -6,6 +6,9 @@ import 'package:accounting/design_system/glass/glass_playground_page.dart';
 import 'package:accounting/design_system/prism/glass_probe_page.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/ledger/application/entry_editor.dart';
+import 'package:accounting/features/ledger/domain/ledger_management.dart';
+import 'package:accounting/features/ledger/presentation/statistics_page.dart';
+import 'package:accounting/features/ledger/presentation/budget_page.dart';
 import 'package:accounting/features/ledger/presentation/activity_browse_page.dart';
 import 'package:accounting/features/ledger/presentation/book_management_page.dart';
 import 'package:accounting/features/ledger/presentation/category_management_page.dart';
@@ -46,7 +49,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
           _branch(
             '/statistics',
-            preview ? const InsightsPage() : const LiveStatisticsPage(),
+            preview ? const InsightsPage() : const StatisticsPage(),
           ),
           _branch(
             '/assets',
@@ -77,6 +80,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       _route('/glass-check', const GlassProbePage()),
       if (!preview) ...[
         _route('/recycle', const RecyclePage()),
+        _route('/budget', const LedgerBudgetPage()),
         _route('/books', const BookManagementPage()),
         _route('/categories', const CategoryManagementPage()),
         _route('/tags', const TagManagementPage()),
@@ -86,6 +90,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             context,
             state,
             ActivityBrowsePage(
+              initialFilter: state.extra is ActivityFilter
+                  ? state.extra as ActivityFilter
+                  : null,
               accountId: state.uri.queryParameters['account'],
               showCalendar: state.uri.queryParameters['calendar'] == 'true',
               global: state.uri.queryParameters['global'] == 'true',

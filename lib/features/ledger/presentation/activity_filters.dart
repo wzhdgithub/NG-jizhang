@@ -13,11 +13,12 @@ enum _Period { all, day, week, month, year, custom }
 
 Future<DateRangeChoice?> choosePeriod(
   BuildContext context,
-  DateRange? current,
-) async {
+  DateRange? current, {
+  bool allowAll = true,
+}) async {
   final strings = context.strings;
   final choice = await selectLedgerOption(context, strings.date, [
-    (_Period.all, strings.allDates),
+    if (allowAll) (_Period.all, strings.allDates),
     (_Period.day, strings.todayRange),
     (_Period.week, strings.week),
     (_Period.month, strings.thisMonth),
@@ -106,6 +107,7 @@ Future<ActivityFilter?> showActivityFilters(
   var category = current.categoryId ?? '';
   var tag = current.tagId ?? '';
   var kind = current.kind?.name ?? '';
+  var flow = current.flow;
   var order = current.order;
   final currencies = <String, Currency>{
     for (final profile in books)
@@ -190,7 +192,11 @@ Future<ActivityFilter?> showActivityFilters(
       ),
       LedgerButton(
         label:
-            '${strings.transactionType} · ${kind.isEmpty ? strings.allOptions : ledgerKind(strings, TransactionKind.values.byName(kind))}',
+            '${strings.transactionType} · ${kind.isEmpty ? (flow == CategoryKind.expense
+                      ? strings.expense
+                      : flow == CategoryKind.income
+                      ? strings.income
+                      : strings.allOptions) : ledgerKind(strings, TransactionKind.values.byName(kind))}',
         onPressed: () => choose(
           dialog,
           redraw,
@@ -198,7 +204,10 @@ Future<ActivityFilter?> showActivityFilters(
           TransactionKind.values.map(
             (item) => (item.name, ledgerKind(strings, item)),
           ),
-          (value) => kind = value,
+          (value) {
+            kind = value;
+            flow = null;
+          },
         ),
       ),
       if (global)
@@ -271,6 +280,10 @@ Future<ActivityFilter?> showActivityFilters(
         categoryId: _optional(category),
         tagId: _optional(tag),
         kind: kind.isEmpty ? null : TransactionKind.values.byName(kind),
+        flow: flow,
+        includeCategoryChildren:
+            category != current.categoryId || current.includeCategoryChildren,
+        rawCategory: category == current.categoryId && current.rawCategory,
         valuationCurrency: global ? _optional(valuation) : null,
         minimum: low,
         maximum: high,

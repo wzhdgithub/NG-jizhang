@@ -7,6 +7,7 @@ import 'package:accounting/features/ledger/application/ledger_view_models.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/features/ledger/presentation/ledger_format.dart';
+import 'package:accounting/features/ledger/presentation/budget_page.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -19,6 +20,7 @@ class LiveDashboardPage extends StatelessWidget {
     title: context.strings.ledger,
     content: (context, catalog) => [
       _MonthSummary(catalog),
+      BudgetShortcut(book: catalog.book),
       SectionHeading(context.strings.flow),
       Wrap(
         spacing: LedgerSpace.xs,
@@ -44,16 +46,6 @@ class LiveDashboardPage extends StatelessWidget {
   );
 }
 
-class LiveStatisticsPage extends StatelessWidget {
-  const LiveStatisticsPage({super.key});
-
-  @override
-  Widget build(BuildContext context) => _CatalogPage(
-    title: context.strings.statistics,
-    content: (context, catalog) => [_MonthSummary(catalog)],
-  );
-}
-
 class LiveProfilePage extends StatelessWidget {
   const LiveProfilePage({super.key});
 
@@ -62,7 +54,9 @@ class LiveProfilePage extends StatelessWidget {
     final strings = context.strings;
     return _CatalogPage(
       title: strings.profile,
-      content: (context, _) => [
+      content: (context, catalog) => [
+        BudgetShortcut(book: catalog.book),
+        const LedgerRule(),
         LedgerOption(
           title: strings.manageBooks,
           glyph: LedgerGlyphs.book,

@@ -34,6 +34,8 @@ enum LedgerError {
   invalidManagement,
   linkedTransaction,
   incompatibleMove,
+  invalidBudget,
+  overlappingBudget,
 }
 
 final class LedgerException implements Exception {

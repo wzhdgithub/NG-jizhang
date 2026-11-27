@@ -22,17 +22,19 @@ class ActivityBrowsePage extends ConsumerStatefulWidget {
     this.accountId,
     this.showCalendar = false,
     this.global = false,
+    this.initialFilter,
   });
   final String? accountId;
   final bool showCalendar;
   final bool global;
+  final ActivityFilter? initialFilter;
 
   @override
   ConsumerState<ActivityBrowsePage> createState() => _BrowseState();
 }
 
 class _BrowseState extends ConsumerState<ActivityBrowsePage> {
-  ActivityFilter? _filter;
+  late ActivityFilter? _filter = widget.initialFilter;
   final _pages = <ActivityCursor?>[null];
   final _selected = <String, ActivityHit>{};
   late var _calendar = widget.showCalendar;
@@ -53,7 +55,10 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
   @override
   Widget build(BuildContext context) {
     final strings = context.strings;
-    final request = ledgerCatalogProvider(strings.localeName);
+    final scopedBook = widget.initialFilter?.bookId;
+    final request = scopedBook == null
+        ? ledgerCatalogProvider(strings.localeName)
+        : catalogForBookProvider(scopedBook);
     final catalog = ref.watch(request);
     return LedgerScroll(
       children: [
@@ -161,7 +166,7 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
                 _update(filter.change(text: filter.text, range: range)),
           ),
         ],
-        if (range != null)
+        if (range != null && widget.initialFilter == null)
           _PeriodSummary(
             catalog: catalog,
             range: range,

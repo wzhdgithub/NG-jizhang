@@ -283,6 +283,9 @@ class LedgerFormError extends StatelessWidget {
 
 String managementProblem(AppLocalizations strings, Object error) =>
     switch (error) {
+      LedgerException(code: LedgerError.invalidBudget) => strings.budgetInvalid,
+      LedgerException(code: LedgerError.overlappingBudget) =>
+        strings.budgetConflict,
       LedgerException(code: LedgerError.incompatibleMove) =>
         strings.moveEntriesError,
       LedgerException(code: LedgerError.linkedTransaction) =>

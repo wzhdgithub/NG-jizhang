@@ -40,6 +40,8 @@ extension LedgerActivitySearch on DriftLedgerRepository {
       if (filter.valuationCurrency != null) 'b.currency_code = ?',
       if (ranged != null) 't.occurred_at >= ? AND t.occurred_at < ?',
       if (filter.kind != null) 't.kind = ?',
+      if (filter.flow == CategoryKind.expense) "t.kind IN ('expense','refund')",
+      if (filter.flow == CategoryKind.income) "t.kind = 'income'",
       if (filter.accountId != null)
         '''
         EXISTS (SELECT 1 FROM transaction_entries a
@@ -52,7 +54,7 @@ extension LedgerActivitySearch on DriftLedgerRepository {
           JOIN categories k ON s.category_id = k.id
           LEFT JOIN categories target ON k.merged_id = target.id
           WHERE s.transaction_id = t.id AND (
-            COALESCE(k.merged_id, k.id) = ? OR (CASE WHEN k.merged_id IS NULL THEN k.parent_id ELSE target.parent_id END) = ?
+            ${filter.rawCategory ? 'k.id' : 'COALESCE(k.merged_id, k.id)'} = ? OR ${filter.includeCategoryChildren && !filter.rawCategory ? '(CASE WHEN k.merged_id IS NULL THEN k.parent_id ELSE target.parent_id END) = ?' : '0'}
           )
         )
       ''',
@@ -107,7 +109,8 @@ extension LedgerActivitySearch on DriftLedgerRepository {
         if (filter.accountId != null) filter.accountId!,
         if (filter.categoryId != null) ...[
           filter.categoryId!,
-          filter.categoryId!,
+          if (filter.includeCategoryChildren && !filter.rawCategory)
+            filter.categoryId!,
         ],
         if (filter.tagId != null) filter.tagId!,
         if (text.isNotEmpty)

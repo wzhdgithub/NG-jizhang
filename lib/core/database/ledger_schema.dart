@@ -206,3 +206,22 @@ const ledgerSchemaV4 = [
   'CREATE INDEX categories_by_group ON categories(book_id, parent_id, position)',
   'CREATE INDEX active_transactions_all_books ON transactions(occurred_at DESC, id DESC) WHERE deleted_at IS NULL',
 ];
+
+const ledgerSchemaV5 = [
+  '''
+  CREATE TABLE budgets (
+    id TEXT PRIMARY KEY,
+    book_id TEXT NOT NULL REFERENCES books(id),
+    category_id TEXT,
+    starts_at INTEGER NOT NULL,
+    ends_at INTEGER NOT NULL CHECK(ends_at > starts_at),
+    limit_minor INTEGER NOT NULL CHECK(limit_minor > 0),
+    monthly INTEGER NOT NULL CHECK(monthly IN (0, 1)),
+    rollover INTEGER NOT NULL CHECK(rollover IN (0, 1) AND (monthly = 1 OR rollover = 0)),
+    revision INTEGER NOT NULL CHECK(revision >= 1),
+    FOREIGN KEY(book_id, category_id) REFERENCES categories(book_id, id)
+  ) STRICT
+  ''',
+  'CREATE INDEX budgets_by_book_period ON budgets(book_id, starts_at, ends_at)',
+  "CREATE UNIQUE INDEX budget_period_scope ON budgets(book_id, IFNULL(category_id, ''), monthly, starts_at)",
+];

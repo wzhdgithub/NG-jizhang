@@ -1,0 +1,348 @@
+import 'package:accounting/core/money/money.dart';
+import 'package:accounting/design_system/components.dart';
+import 'package:accounting/design_system/ledger_dialog.dart';
+import 'package:accounting/design_system/ledger_glyphs.dart';
+import 'package:accounting/design_system/tokens.dart';
+import 'package:accounting/features/ledger/application/insight_view_models.dart';
+import 'package:accounting/features/ledger/application/ledger_view_models.dart';
+import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
+import 'package:accounting/features/ledger/domain/insight_models.dart';
+import 'package:accounting/features/ledger/domain/ledger.dart';
+import 'package:accounting/features/ledger/domain/ledger_management.dart';
+import 'package:accounting/features/ledger/presentation/ledger_format.dart';
+import 'package:accounting/features/ledger/presentation/ledger_pages.dart';
+import 'package:accounting/features/ledger/presentation/management_components.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+class LedgerBudgetPage extends ConsumerWidget {
+  const LedgerBudgetPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final strings = context.strings;
+    final request = ledgerCatalogProvider(strings.localeName);
+    final catalog = ref.watch(request);
+    return LedgerScroll(
+      children: [
+        PageHeading(
+          title: strings.ledgerBudget,
+          eyebrow: catalog.value?.book.name,
+          onBack: () => ledgerBack(context),
+          action: catalog.value == null
+              ? null
+              : LedgerIconButton(
+                  label: strings.newBudget,
+                  glyph: LedgerGlyphs.add,
+                  onPressed: () => _edit(context, ref, catalog.value!),
+                ),
+        ),
+        LedgerResult(
+          value: catalog,
+          retry: () => ref.invalidate(request),
+          builder: (catalog) => _BudgetList(catalog: catalog),
+        ),
+      ],
+    );
+  }
+}
+
+class _BudgetList extends ConsumerWidget {
+  const _BudgetList({required this.catalog});
+  final LedgerCatalog catalog;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final strings = context.strings;
+    final provider = budgetsProvider(catalog.book.id);
+    final now = DateTime.now();
+    return LedgerResult(
+      value: ref.watch(provider),
+      retry: () => ref.invalidate(provider),
+      builder: (budgets) {
+        final sections = {
+          strings.budgetActive: budgets.where(
+            (item) => isBudgetActive(item, now),
+          ),
+          strings.budgetScheduled: budgets.where(
+            (item) => now.isBefore(item.plan.range.start),
+          ),
+          strings.budgetHistory: budgets.where(
+            (item) => !now.isBefore(item.plan.range.end),
+          ),
+        };
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (budgets.isEmpty) Text(strings.budgetEmpty),
+            for (final section in sections.entries)
+              if (section.value.isNotEmpty) ...[
+                SectionHeading(section.key),
+                for (final item in section.value) ...[
+                  _BudgetDetails(
+                    item: item,
+                    catalog: catalog,
+                    onEdit: () => _edit(context, ref, catalog, item.plan),
+                  ),
+                  const SizedBox(height: LedgerSpace.lg),
+                ],
+              ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+class BudgetShortcut extends ConsumerWidget {
+  const BudgetShortcut({super.key, required this.book});
+  final Book book;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final strings = context.strings;
+    final data =
+        ref.watch(budgetsProvider(book.id)).value ?? const <BudgetStatus>[];
+    final now = DateTime.now();
+    final active = data.where((item) => isBudgetActive(item, now));
+    final total = active
+        .where((item) => item.plan.monthly && item.plan.categoryId == null)
+        .firstOrNull;
+    final overspent = active.where((item) => item.remaining.isNegative);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LedgerOption(
+          title: strings.ledgerBudget,
+          subtitle: total == null
+              ? null
+              : "${strings.budgetRemaining} · ${ledgerMoney(book.currency, total.remaining, strings.localeName)}",
+          glyph: LedgerGlyphs.chart,
+          onPressed: () => context.push('/budget'),
+        ),
+        if (overspent.isNotEmpty)
+          LedgerFormError(
+            "${strings.budgetOverspent} · ${overspent.map((item) => item.category ?? strings.totalBudget).toSet().join(' · ')}",
+          ),
+      ],
+    );
+  }
+}
+
+bool isBudgetActive(BudgetStatus item, DateTime now) =>
+    !now.isBefore(item.plan.range.start) && now.isBefore(item.plan.range.end);
+
+class _BudgetDetails extends StatelessWidget {
+  const _BudgetDetails({
+    required this.item,
+    required this.catalog,
+    required this.onEdit,
+  });
+  final BudgetStatus item;
+  final LedgerCatalog catalog;
+  final VoidCallback onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.strings;
+    final plan = item.plan;
+    final range = plan.range;
+    final available = BigInt.from(plan.minor) + item.carried;
+    String amount(BigInt minor) =>
+        ledgerMoney(catalog.book.currency, minor, strings.localeName);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeading(item.category ?? strings.totalBudget),
+        Text(
+          "${plan.monthly ? strings.monthlyBudget : strings.customBudget} · ${insightRangeLabel(range)}",
+          style: LedgerType.label(context.tones.muted),
+        ),
+        const SizedBox(height: LedgerSpace.sm),
+        BudgetProgress(
+          spent: item.spent,
+          total: available,
+          overspent: item.remaining.isNegative,
+        ),
+        if (item.remaining.isNegative) LedgerFormError(strings.budgetOverspent),
+        DetailValue(strings.budgetSpent, amount(item.spent)),
+        DetailValue(strings.budgetAvailable, amount(available)),
+        if (plan.rollover)
+          DetailValue(strings.budgetCarry, amount(item.carried)),
+        DetailValue(strings.budgetRemaining, amount(item.remaining)),
+        if (item.daysLeft > 0)
+          DetailValue(strings.budgetDaily, amount(item.daily)),
+        const SizedBox(height: LedgerSpace.sm),
+        Wrap(
+          spacing: LedgerSpace.xs,
+          runSpacing: LedgerSpace.xs,
+          children: [
+            LedgerButton(label: strings.editBudget, onPressed: onEdit),
+            LedgerButton(
+              label: strings.reportSegment,
+              onPressed: () => context.push(
+                '/activity',
+                extra: ActivityFilter(
+                  bookId: plan.bookId,
+                  range: range,
+                  flow: CategoryKind.expense,
+                  categoryId: plan.categoryId,
+                  rawCategory:
+                      catalog.categoryProfiles[plan.categoryId]?.mergedId !=
+                      null,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class BudgetProgress extends StatelessWidget {
+  const BudgetProgress({
+    super.key,
+    required this.spent,
+    required this.total,
+    required this.overspent,
+  });
+  final BigInt spent;
+  final BigInt total;
+  final bool overspent;
+
+  @override
+  Widget build(BuildContext context) {
+    final limit = spent.isNegative
+        ? BigInt.zero
+        : spent > total
+        ? total
+        : spent;
+    final parts = limit * BigInt.from(10000) ~/ total;
+    return Semantics(
+      label: context.strings.budgetExecution,
+      value: "${parts ~/ BigInt.from(100)}%",
+      child: ClipRRect(
+        borderRadius: LedgerSpace.pill,
+        child: ColoredBox(
+          color: context.tones.line,
+          child: SizedBox(
+            height: 7,
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: FractionallySizedBox(
+                widthFactor: parts.toInt() / 10000,
+                heightFactor: 1,
+                child: ColoredBox(
+                  color: overspent ? context.tones.warm : context.tones.accent,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> _edit(
+  BuildContext context,
+  WidgetRef ref,
+  LedgerCatalog catalog, [
+  BudgetPlan? plan,
+]) async {
+  final strings = context.strings;
+  final currency = catalog.book.currency;
+  final actions = ref.read(budgetActionsProvider);
+  final now = DateTime.now();
+  var monthly = plan?.monthly ?? true;
+  var month = ledgerDay(plan?.range.start ?? now).substring(0, 7);
+  var start = ledgerDay(plan?.range.start ?? now);
+  var end = ledgerDay(plan == null ? now : civilShift(plan.range.end, -1));
+  var amount = plan == null ? '' : Money(currency, plan.minor).toDecimal();
+  var category = plan?.categoryId ?? '';
+  var rollover = plan?.rollover ?? false;
+  await showManagementForm(
+    context,
+    plan == null ? strings.newBudget : strings.editBudget,
+    (dialog, redraw) => [
+      LedgerSegments(
+        values: [(true, strings.monthlyBudget), (false, strings.customBudget)],
+        value: monthly,
+        onChanged: (value) => redraw(() => monthly = value),
+      ),
+      LedgerButton(
+        label: catalog.categories[category]?.name ?? strings.totalBudget,
+        onPressed: () async {
+          final result = await selectLedgerOption(
+            dialog,
+            strings.budgetChooseScope,
+            [
+              ('', strings.totalBudget),
+              for (final item in catalog.categoryProfiles.values)
+                if (item.category.kind == CategoryKind.expense &&
+                    (!item.archived || item.category.id == plan?.categoryId))
+                  (item.category.id, item.category.name),
+            ],
+          );
+          if (dialog.mounted && result != null) redraw(() => category = result);
+        },
+      ),
+      LedgerTextField(
+        label: strings.budgetAmount,
+        initial: amount,
+        onChanged: (next) => amount = next,
+        keyboard: const TextInputType.numberWithOptions(decimal: true),
+      ),
+      if (monthly) ...[
+        LedgerTextField(
+          key: const ValueKey('budget-month'),
+          label: strings.budgetMonth,
+          initial: month,
+          onChanged: (next) => month = next,
+        ),
+        CheckAction(
+          strings.budgetRollover,
+          selected: rollover,
+          onChanged: (value) => redraw(() => rollover = value),
+        ),
+      ] else ...[
+        LedgerTextField(
+          key: const ValueKey('budget-start'),
+          label: strings.fromDay,
+          initial: start,
+          onChanged: (next) => start = next,
+        ),
+        LedgerTextField(
+          label: strings.throughDay,
+          initial: end,
+          onChanged: (next) => end = next,
+        ),
+      ],
+    ],
+    () async {
+      final range = monthly
+          ? calendarMonth(parseLedgerDate("${month.trim()}-01 00:00"))
+          : (
+              start: parseLedgerDate("${start.trim()} 00:00"),
+              end: civilShift(parseLedgerDate("${end.trim()} 00:00"), 1),
+            );
+      await actions.save(
+        bookId: catalog.book.id,
+        categoryId: category.isEmpty ? null : category,
+        range: range,
+        minor: Money.parse(currency, amount.trim()).minor,
+        monthly: monthly,
+        rollover: monthly && rollover,
+        previous: plan,
+      );
+    },
+  );
+}
+
+String insightRangeLabel(DateRange range) {
+  final start = ledgerDay(range.start);
+  final end = ledgerDay(civilShift(range.end, -1));
+  return start == end ? start : '$start – $end';
+}

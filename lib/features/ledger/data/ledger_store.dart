@@ -179,13 +179,13 @@ final class LedgerStore {
   Future<AccountBalance> balance(Account account) async {
     final row = (await db.one(
       '''
-      SELECT ${_sumSql('e.minor', 'balance')} FROM transaction_entries e
+      SELECT ${sumSql('e.minor', 'balance')} FROM transaction_entries e
       JOIN transactions t ON t.id = e.transaction_id
       WHERE e.account_id = ? AND t.deleted_at IS NULL
       ''',
       [account.id],
     ))!;
-    final raw = _sumValue(row, 'balance');
+    final raw = sumValue(row, 'balance');
     return (
       account: account,
       minor: account.kind == AccountKind.asset ? raw : -raw,
@@ -200,8 +200,8 @@ final class LedgerStore {
     final row = (await db.one(
       '''
       SELECT
-        ${_sumSql("CASE WHEN e.bucket = 'income' THEN -e.book_minor ELSE 0 END", 'income')},
-        ${_sumSql("CASE WHEN e.bucket = 'expense' THEN e.book_minor ELSE 0 END", 'expense')}
+        ${sumSql("CASE WHEN e.bucket = 'income' THEN -e.book_minor ELSE 0 END", 'income')},
+        ${sumSql("CASE WHEN e.bucket = 'expense' THEN e.book_minor ELSE 0 END", 'expense')}
       FROM transactions t JOIN transaction_entries e ON e.transaction_id = t.id
       WHERE t.book_id = ? AND t.deleted_at IS NULL AND e.bucket IN ('income', 'expense')
         ${start == null ? '' : 'AND t.occurred_at >= ?'}
@@ -213,10 +213,7 @@ final class LedgerStore {
         if (end != null) end.millisecondsSinceEpoch,
       ],
     ))!;
-    return (
-      income: _sumValue(row, 'income'),
-      expense: _sumValue(row, 'expense'),
-    );
+    return (income: sumValue(row, 'income'), expense: sumValue(row, 'expense'));
   }
 
   Future<Map<int, BookTotals>> totalsByDay(
@@ -233,8 +230,8 @@ final class LedgerStore {
       '''
       WITH days(day, from_time, to_time) AS (VALUES $values)
       SELECT d.day,
-        ${_sumSql("CASE WHEN e.bucket = 'income' THEN -e.book_minor ELSE 0 END", 'income')},
-        ${_sumSql("CASE WHEN e.bucket = 'expense' THEN e.book_minor ELSE 0 END", 'expense')}
+        ${sumSql("CASE WHEN e.bucket = 'income' THEN -e.book_minor ELSE 0 END", 'income')},
+        ${sumSql("CASE WHEN e.bucket = 'expense' THEN e.book_minor ELSE 0 END", 'expense')}
       FROM days d JOIN transactions t ON t.occurred_at >= d.from_time AND t.occurred_at < d.to_time
       JOIN transaction_entries e ON t.id = e.transaction_id
       WHERE t.book_id = ? AND t.deleted_at IS NULL AND e.bucket IN ('income', 'expense')
@@ -252,8 +249,8 @@ final class LedgerStore {
     return {
       for (final row in rows)
         row.read<int>('day'): (
-          income: _sumValue(row, 'income'),
-          expense: _sumValue(row, 'expense'),
+          income: sumValue(row, 'income'),
+          expense: sumValue(row, 'expense'),
         ),
     };
   }
@@ -312,11 +309,11 @@ final class LedgerStore {
   // Each limb stays well within int64 for a realistically sized ledger.
   static const _base = 1000000000;
 
-  static String _sumSql(String expression, String name) =>
+  static String sumSql(String expression, String name) =>
       'COALESCE(SUM(($expression) / $_base), 0) AS ${name}_high, '
       'COALESCE(SUM(($expression) % $_base), 0) AS ${name}_low';
 
-  static BigInt _sumValue(QueryRow row, String name) =>
+  static BigInt sumValue(QueryRow row, String name) =>
       BigInt.from(row.read<int>('${name}_high')) * BigInt.from(_base) +
       BigInt.from(row.read<int>('${name}_low'));
 

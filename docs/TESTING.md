@@ -84,6 +84,22 @@ APK 位于 `build/app/outputs/flutter-apk/app-debug.apk`，SHA-256 为 `888f53cd
 
 APK 位于 `build/app/outputs/flutter-apk/app-debug.apk`，SHA-256 为 `2a08bf764d5a4f8f93fd336da4f8fe83a8132e62b0d03c68b652719779613e85`。普通入口真机截图位于 `.phase04/screens/`，含日历、资产、分类和账本。修正资产列表排版后复跑 46 项主机测试及阶段 04 真机工作流。本阶段使用单台设备，Profile 性能和十万条压力测试留在路线图规定的阶段。
 
+## 阶段 05
+
+| 验证 | 2026-11-28 结果 |
+| --- | --- |
+| `dart format --output=none --set-exit-if-changed .` | 87 个 Dart 文件，0 项变更。 |
+| `flutter analyze --no-pub` | 0 项问题。 |
+| `flutter test --no-pub --reporter expanded` | 51/51。核对退款、合并口径、历史汇率、同币种跨账本比较、闰年、自定义周期、预算结转、版本冲突及 v1/v2/v3/v4→v5 迁移。 |
+| `flutter test --no-pub --no-uninstall --dart-define=INSIGHT_SCREENSHOTS=true integration_test/insights_android_test.dart -d <设备ID> --reporter expanded` | Redmi K20 Pro，Android 14 / API 34，1/1。用隔离的 SQLite 合成账本验证真实图表、点按图表下钻、年度报告、预算写入和快记触发超支。 |
+| `flutter test --no-pub --no-uninstall integration_test/management_android_test.dart integration_test/entry_workflow_android_test.dart integration_test/ledger_android_test.dart -d <设备ID> --reporter expanded` | 同一真机 4/4。回归账单管理、核心记账、私有 SQLite 重开及旧库迁移。 |
+| `flutter build apk --debug --no-pub` | 普通入口构建成功，206,208,792 字节，已在真机安装并启动。 |
+| `git diff --check` | 通过。 |
+
+APK 位于 `build/app/outputs/flutter-apk/app-debug.apk`，SHA-256 为 `e890d3941788093f884f09d5ff101f6612ee66ecf8b628b93ff760aabb476125`。截图位于 `.phase05/screens/`，趋势、分类及超支画面均由真机运行的隔离测试账本生成。阶段 05 仅有单机 Debug 证据，Profile 性能与压力测试按路线图进行。
+
+本阶段最初的设备测试使用了 Flutter 默认卸载行为。测试 APK 与开发版共包名，导致测试完成时移除了应用。本地私有数据可能随卸载移除，未发现可用恢复副本。后续设备测试已验证 `--no-uninstall` 能保留安装及测试截图，开发约定已明确该参数。
+
 ## 后续策略
 
 | 测试层 | 范围 |
