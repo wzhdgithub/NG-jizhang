@@ -1,46 +1,229 @@
 import 'package:accounting/app/bootstrap/app.dart';
+import 'package:accounting/app/router/app_router.dart';
+import 'package:accounting/app/theme/visual_settings.dart';
+import 'package:accounting/design_system/glass/ledger_dock.dart';
+import 'package:accounting/design_system/components.dart';
+import 'package:accounting/design_system/glass/glass_playground_page.dart';
+import 'package:accounting/features/prototype/accounts/accounts_page.dart';
+import 'package:accounting/features/prototype/insights/insights_page.dart';
+import 'package:accounting/features/prototype/ledger/dashboard_page.dart';
+import 'package:accounting/features/prototype/profile/profile_page.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
+Future<void> _start(
+  WidgetTester tester, {
+  Locale locale = const Locale('zh'),
+  String location = '/',
+}) async {
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        initialLocationProvider.overrideWithValue(location),
+        deviceAppearanceProvider.overrideWith(
+          (ref) async => (accent: const Color(0xFF527D98), lowMemory: false),
+        ),
+      ],
+      child: AccountingApp(locale: locale),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Finder _dockText(String label) => find
+    .descendant(
+      of: find.byType(prism.FloatingNavigationBar),
+      matching: find.text(label),
+    )
+    .first;
+
+Future<void> _tap(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
 void main() {
-  testWidgets('opens and returns from the Prism render check in Chinese', (
+  testWidgets('retains branch state and commits a held drag on release', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      const ProviderScope(child: AccountingApp(locale: Locale('zh'))),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('记账（开发版）'), findsOneWidget);
+    await _start(tester);
+    expect(find.byType(DashboardPage), findsOneWidget);
+    await _tap(tester, find.text('日历'));
+    final dock = tester.state(find.byType(prism.FloatingNavigationBar));
 
-    await tester.tap(find.text('验证 Prism 玻璃'));
+    final start = tester.getCenter(_dockText('账单'));
+    final end = tester.getCenter(_dockText('统计'));
+    final gesture = await tester.startGesture(start);
+    await tester.pump(const Duration(milliseconds: 560));
+    await gesture.moveTo(end);
+    await tester.pump(const Duration(milliseconds: 220));
+    expect(find.byType(DashboardPage), findsOneWidget);
+    await gesture.up();
     await tester.pumpAndSettle();
-    expect(find.text('Prism 玻璃验证'), findsOneWidget);
-    expect(find.byType(prism.LiquidGlassHost), findsOneWidget);
-    expect(find.byType(prism.LiquidGlass), findsOneWidget);
 
-    await tester.tap(find.text('移动采样背景'));
+    expect(find.byType(InsightsPage), findsOneWidget);
+    expect(tester.state(find.byType(prism.FloatingNavigationBar)), same(dock));
+    await _tap(tester, _dockText('资产'));
+    expect(find.byType(AccountsPage), findsOneWidget);
+    await _tap(tester, _dockText('我的'));
+    expect(find.byType(ProfilePage), findsOneWidget);
+    await _tap(tester, _dockText('账单'));
+    expect(find.text('11 月'), findsWidgets);
+    expect(find.text('30'), findsOneWidget);
+  });
+
+  testWidgets(
+    'shows quick entry and returns feedback without adding an entry',
+    (tester) async {
+      await _start(tester);
+      await _tap(tester, find.bySemanticsLabel('记一笔'));
+      expect(find.text('原型 · 不保存账单'), findsOneWidget);
+      for (final key in ['7', '.', '2', '5']) {
+        await _tap(tester, find.text(key));
+      }
+      expect(find.text('¥7.25'), findsOneWidget);
+      await _tap(tester, find.text('完成预览'));
+      expect(find.text('已完成原型预览'), findsOneWidget);
+      expect(find.text('−¥7.25'), findsNothing);
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text('已完成原型预览'), findsNothing);
+    },
+  );
+
+  testWidgets('resizes for keyboard and filters localized sample entries', (
+    tester,
+  ) async {
+    await _start(tester, locale: const Locale('en'));
+    expect(find.text('Everyday ledger'), findsOneWidget);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 180);
+    addTearDown(tester.view.resetViewInsets);
     await tester.pumpAndSettle();
-    expect(
+    expect(find.byType(LedgerDock), findsNothing);
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+
+    await _tap(
+      tester,
       find.byWidgetPredicate(
         (widget) =>
-            widget is Align && widget.alignment == const Alignment(0.55, 0),
+            widget is LedgerIconButton && widget.label == 'Search activity',
       ),
-      findsOneWidget,
     );
-
-    await tester.tap(find.text('返回'));
+    await tester.enterText(find.byType(EditableText), 'metro');
     await tester.pumpAndSettle();
-    expect(find.text('阶段 00 · 环境验证'), findsOneWidget);
+    expect(find.text('Metro ride'), findsOneWidget);
+    expect(find.text('Corner Coffee'), findsNothing);
+    await _tap(tester, find.text('Metro ride'));
+    expect(find.text('Entry details'), findsOneWidget);
   });
 
-  testWidgets('loads the English localization', (tester) async {
-    await tester.pumpWidget(
-      const ProviderScope(child: AccountingApp(locale: Locale('en'))),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Accounting (Development)'), findsOneWidget);
-    expect(find.text('Check Prism glass'), findsOneWidget);
-  });
+  testWidgets(
+    'renders fallback and reduced motion at narrow width and large type',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 680);
+      tester.view.viewPadding = const FakeViewPadding(bottom: 22, top: 20);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.65;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetViewPadding);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await _start(tester);
+      final context = tester.element(find.byType(DashboardPage));
+      ProviderScope.containerOf(context)
+          .read(visualSettingsProvider.notifier)
+          .configure(
+            appearance: Appearance.dark,
+            glass: GlassMode.off,
+            reduceMotion: true,
+            dynamicColor: true,
+          );
+      await tester.pumpAndSettle();
+      final dock = tester.element(find.byType(LedgerDock));
+      expect(prism.LiquidGlassScope.of(dock), isFalse);
+      expect(prism.Theme.of(dock).brightness, Brightness.dark);
+      expect(MediaQuery.disableAnimationsOf(dock), isTrue);
+      expect(
+        tester.getRect(find.byType(LedgerDock)).bottom,
+        lessThanOrEqualTo(658),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'loads the independent playground and retains the stage 00 capture probe',
+    (tester) async {
+      await _start(tester, location: '/playground');
+      expect(find.text('玻璃实验室'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('基础采样探针'),
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await _tap(tester, find.text('基础采样探针'));
+      expect(find.text('Prism 玻璃验证'), findsOneWidget);
+      expect(find.byType(prism.LiquidGlassHost), findsOneWidget);
+      expect(find.byType(prism.LiquidGlass), findsOneWidget);
+      await _tap(tester, find.text('移动采样背景'));
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Align && widget.alignment == const Alignment(.55, 0),
+        ),
+        findsOneWidget,
+      );
+      await _tap(tester, find.text('返回'));
+      expect(find.byType(GlassPlaygroundPage), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'lets Android predictive back cancel and commit on an expanded route',
+    (tester) async {
+      await _start(tester);
+      await _tap(tester, find.text('本月预算'));
+      expect(find.text('预算上限'), findsOneWidget);
+      final channel = SystemChannels.backGesture;
+      Future<Object?> gesture(String method, [double? progress]) async {
+        final reply = await tester.binding.defaultBinaryMessenger
+            .handlePlatformMessage(
+              channel.name,
+              channel.codec.encodeMethodCall(
+                MethodCall(
+                  method,
+                  progress == null
+                      ? null
+                      : {
+                          'progress': progress,
+                          'swipeEdge': 0,
+                          'touchOffset': <Object?>[3.0, 200.0],
+                        },
+                ),
+              ),
+              null,
+            );
+        return channel.codec.decodeEnvelope(reply!);
+      }
+
+      expect(await gesture('startBackGesture', 0), isTrue);
+      await gesture('updateBackGestureProgress', .4);
+      await tester.pump();
+      await gesture('cancelBackGesture');
+      await tester.pumpAndSettle();
+      expect(find.text('预算上限'), findsOneWidget);
+
+      expect(await gesture('startBackGesture', 0), isTrue);
+      await gesture('updateBackGestureProgress', .8);
+      await tester.pump();
+      await gesture('commitBackGesture');
+      await tester.pumpAndSettle();
+      expect(find.byType(DashboardPage), findsOneWidget);
+      expect(find.text('预算上限'), findsNothing);
+    },
+  );
 }

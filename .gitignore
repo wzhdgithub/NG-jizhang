@@ -59,3 +59,4 @@ app.*.map.json
 *.db-wal
 *.sqlite
 *.sqlite3
+/.phase01/

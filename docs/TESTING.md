@@ -14,6 +14,36 @@ APK 路径为 `build/app/outputs/flutter-apk/app-debug.apk`，SHA-256 为 `04276
 
 设备截图位于本地 `.phase00/screens/`，包含 `00-start.png`、`00-glass-left.png` 和 `00-glass-right.png`。这次只测单设备 Debug 渲染，完整悬浮导航、低性能回退、跨设备与 Profile 指标待后续验收。
 
+## 阶段 01
+
+| 验证 | 2026-11-27 结果 |
+| --- | --- |
+| `dart format --output=none --set-exit-if-changed .` | 通过，30 个 Dart 文件，0 项变更 |
+| `flutter analyze --no-pub` | 通过，0 项问题 |
+| `flutter test --no-pub --reporter expanded` | 7/7，通过。保留 Drift 兼容性测试，覆盖导航按住拖动和分支状态、快记临时反馈、英文搜索和 IME inset、320dp / 165% 字号、实体与减弱动效、独立 Playground 和平台返回事件的取消与完成。 |
+| `flutter build apk --debug --no-pub` | 通过，196,644,100 字节，三种 ABI。 |
+| `flutter build apk --profile --no-pub --target-platform=android-arm64,android-x64` | 通过，59,017,190 字节。 |
+| Redmi K20 Pro 真机，Android 14 / API 34 | 安装和启动成功，Impeller OpenGLES。ADB 操作覆盖四页切换、底栏横向拖动、快记金额及左缘返回、滚动背景采样、深色实体、动态配色和 Playground。 |
+
+APK 位于 `build/app/outputs/flutter-apk/`。Debug SHA-256 为 `e9bcadd98d741e8c24d2f835e051b1c9ce49a0944eeeeb2718460d9cee1c9c5c`，Profile SHA-256 为 `c5ea612e2fdb0abeeea60fae3131620e9989db2d43568c7dc394ddccbf56b78a`。
+
+### 真机 Profile
+
+实测 90 Hz，单阶段帧预算 11.11 ms。Playground 每次先等待 1 秒让按钮反馈结束，再采集 6 秒。超预算定义为构建或光栅耗时高于该预算。结果只代表这台设备和对应场景。
+
+| 场景 | 帧数 | 构建 P95 | 光栅 P95 | 超预算 |
+| --- | ---: | ---: | ---: | ---: |
+| 动态背景，标准玻璃 | 531 | 1.67 ms | 9.68 ms | 4 |
+| 静止，标准玻璃 | 0 | — | — | 0 |
+| 动态背景，实体 | 547 | 1.54 ms | 12.03 ms | 183 |
+| 动态背景，标准玻璃复测 | 539 | 1.71 ms | 9.30 ms | 0 |
+
+另经 Flutter VM Service 采集六次真实账单滚动的时间线，`GPURasterizer::Draw` 159 个区间，P95 5.41 ms，最大 6.60 ms。时间线为 `.phase01/profile-90-scroll.timeline.json`，Playground 原始结果为 `.phase01/profile-final.txt`。动态实体预览的成本需要再排查，当前无速度优于玻璃的结论。面板 60 Hz 模式存在，测试切换后运行速率仍为 90 Hz，原设置已恢复。设备未报告 120 Hz 模式。真机未覆盖设备级低内存、实体键盘和预测性返回动画逐帧对比。
+
+### 截图与验收
+
+`.phase01/screens/` 保留账单、统计、资产、我的、快记、Playground、深色实体、系统配色和滚动采样画面，以及三种 Profile 状态和一次复测。截图对应明确标记的示例数据。需人工确认悬浮尺寸、透镜跟手、浅深色可读性和单手快记后再进入阶段 02。
+
 ## 后续策略
 
 | 测试层 | 范围 |

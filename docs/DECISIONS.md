@@ -25,3 +25,10 @@ go_router 间接解析到 `material_ui`、`cupertino_ui`，当前界面由 Flutt
 
 - 数据库位于应用私有目录。阶段 07 独立评估设备静态数据、系统备份、调试/ROOT、SQLite 加密、密钥生命周期及迁移。应用锁只约束 UI 访问。
 - 生产发布标识、最低 Android 版本和签名需用户确认。Debug APK 使用调试签名。
+
+## 阶段 01
+
+- 保留 Prism Glass Shader 和 `FloatingNavigationBar` 的原生弹簧、悬停、按住拖动与松手提交。项目只封装固定位置、底部 inset、实体/减弱动效外观和独立快记按钮。滚动内容和底栏位于同一个 Host，原型分支各维护自己的导航栈。
+- 自动材质在支持 Shader 且 Android 未标记为低内存的设备上用标准质量。细致档可手动开启。渲染器缺少 Shader 支持时使用实体样式。减弱动效使用固定选中样式和无位移的页面切换。系统配色通过 API 31 起的 Android 公开色彩资源作为 Prism 种子；保持语义提示色与余额对比。
+- 路由动画与预测性返回共用 Flutter 路由动画控制器。IME 有下边距时隐藏悬浮组；搜索单独调整可滚动区域。系统安全区由 ViewPadding 和页面内边距处理。
+- 未加入第三方依赖。动态配色和低内存判定走小型 Kotlin 桥接，设置和快记内容仅在原型会话内存活。 [Flutter 路由文档](https://api.flutter.dev/flutter/widgets/PredictiveBackRoute-class.html) · [Android 动态配色](https://developer.android.com/develop/ui/views/theming/dynamic-colors)。
