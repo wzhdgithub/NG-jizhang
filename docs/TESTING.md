@@ -100,6 +100,19 @@ APK 位于 `build/app/outputs/flutter-apk/app-debug.apk`，SHA-256 为 `e890d394
 
 本阶段最初的设备测试使用了 Flutter 默认卸载行为。测试 APK 与开发版共包名，导致测试完成时移除了应用。本地私有数据可能随卸载移除，未发现可用恢复副本。后续设备测试已验证 `--no-uninstall` 能保留安装及测试截图，开发约定已明确该参数。
 
+## 阶段 05 验收修订
+
+| 验证 | 2026-11-28 结果 |
+| --- | --- |
+| `dart format --output=none --set-exit-if-changed .` | 96 个 Dart 文件，0 项变更。 |
+| `flutter analyze --no-pub` | 0 项问题。 |
+| `flutter test --no-pub --reporter expanded` | 55/55。新增日小计跨页一致性，以及窄屏大字号、跨月闰日、时间滚轮和可清空日号的测试。 |
+| `flutter test --no-pub --no-uninstall --dart-define=REVIEW_SCREENSHOTS=true integration_test/review_suite.dart -d <设备ID> --reporter expanded -v` | Redmi K20 Pro，Android 14 / API 34，6/6。验证快记二级分类、历史补记和日小计，以及草稿、退款、流水管理、图表下钻、预算联动和旧库迁移。 |
+| `flutter build apk --debug --no-pub` | 普通入口构建成功，206,208,792 字节，真机覆盖安装并启动。 |
+| `git diff --check` | 通过。 |
+
+普通入口 APK 位于 `build/app/outputs/flutter-apk/app-debug.apk`，验收副本位于 `.phase05-review/app-debug.apk`，SHA-256 为 `4f848f14fd7dac9a53a6d6af048a9392f84fcb725a38a646eebd0495cb7596af`。截图位于 `.phase05-review/screens/`，包含首页、快记、浅色及深色日期时间选择。截图使用真机隔离账本与合成数据，首页启用了低内存实体底栏。第一次真机测试时设备锁屏、测试服务断开，解锁后重跑通过。Profile 和其他机型留待后续阶段。
+
 ## 后续策略
 
 | 测试层 | 范围 |

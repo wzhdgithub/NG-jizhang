@@ -237,8 +237,8 @@
   "valuationQuote": "Manual rate for asset totals",
   "missingValuation": "Some accounts lack rates. Balances are shown by original currency.",
   "creditLimit": "Credit limit",
-  "statementDay": "Statement day (1–31)",
-  "paymentDay": "Payment day (1–31)",
+  "statementDay": "Statement day",
+  "paymentDay": "Payment day",
   "paymentReminder": "Save repayment reminder preference",
   "nextPayment": "Next payment date",
   "payCredit": "Repay",
@@ -313,7 +313,7 @@
   "monthlyBudget": "Monthly budget",
   "customBudget": "Custom period",
   "budgetAmount": "Budget amount",
-  "budgetMonth": "Month (YYYY-MM)",
+  "budgetMonth": "Budget month",
   "budgetRollover": "Carry over from last month",
   "budgetCarry": "Carried balance",
   "budgetRemaining": "Budget remaining",
@@ -333,8 +333,8 @@
   "reportRange": "Reporting period",
   "monthlyReport": "Monthly report",
   "annualReport": "Annual report",
-  "reportMonth": "Report month (YYYY-MM)",
-  "reportYear": "Report year (YYYY)",
+  "reportMonth": "Choose month",
+  "reportYear": "Year",
   "reportScope": "Report scope",
   "reportGrain": "Trend interval",
   "reportDaily": "Daily",
@@ -354,5 +354,21 @@
   "assetShare": "Share of positive account values",
   "noComparison": "No comparison baseline",
   "reportCloseValue": "Closing net worth",
-  "reportEmptyChart": "No amounts to chart"
+  "reportEmptyChart": "No amounts to chart",
+  "rangePickStart": "Choose start",
+  "rangePickEnd": "Choose end",
+  "chooseTime": "Set time",
+  "hourLabel": "Hour",
+  "minuteLabel": "Minute",
+  "dateUnset": "Not set",
+  "calendarMonthNumber": "{month}",
+  "monthExpense": "Monthly expenses",
+  "monthIncome": "Monthly income",
+  "@calendarMonthNumber": {
+    "placeholders": {
+      "month": {
+        "type": "int"
+      }
+    }
+  }
 }

@@ -9,6 +9,7 @@ import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
 import 'package:accounting/features/ledger/domain/insight_models.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/features/ledger/domain/ledger_management.dart';
+import 'package:accounting/features/ledger/presentation/ledger_date_picker.dart';
 import 'package:accounting/features/ledger/presentation/ledger_format.dart';
 import 'package:accounting/features/ledger/presentation/ledger_pages.dart';
 import 'package:accounting/features/ledger/presentation/management_components.dart';
@@ -109,7 +110,6 @@ class BudgetShortcut extends ConsumerWidget {
     final total = active
         .where((item) => item.plan.monthly && item.plan.categoryId == null)
         .firstOrNull;
-    final overspent = active.where((item) => item.remaining.isNegative);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -121,12 +121,25 @@ class BudgetShortcut extends ConsumerWidget {
           glyph: LedgerGlyphs.chart,
           onPressed: () => context.push('/budget'),
         ),
-        if (overspent.isNotEmpty)
-          LedgerFormError(
-            "${strings.budgetOverspent} · ${overspent.map((item) => item.category ?? strings.totalBudget).toSet().join(' · ')}",
-          ),
+        BudgetOverrunNotice(active: active),
       ],
     );
+  }
+}
+
+class BudgetOverrunNotice extends StatelessWidget {
+  const BudgetOverrunNotice({super.key, required this.active});
+  final Iterable<BudgetStatus> active;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.strings;
+    final names = active
+        .where((item) => item.remaining.isNegative)
+        .map((item) => item.category ?? strings.totalBudget)
+        .toSet();
+    if (names.isEmpty) return const SizedBox.shrink();
+    return LedgerFormError("${strings.budgetOverspent} · ${names.join(' · ')}");
   }
 }
 
@@ -257,9 +270,8 @@ Future<void> _edit(
   final actions = ref.read(budgetActionsProvider);
   final now = DateTime.now();
   var monthly = plan?.monthly ?? true;
-  var month = ledgerDay(plan?.range.start ?? now).substring(0, 7);
-  var start = ledgerDay(plan?.range.start ?? now);
-  var end = ledgerDay(plan == null ? now : civilShift(plan.range.end, -1));
+  var month = plan?.range.start ?? now;
+  var customRange = plan?.range ?? calendarDay(now);
   var amount = plan == null ? '' : Money(currency, plan.minor).toDecimal();
   var category = plan?.categoryId ?? '';
   var rollover = plan?.rollover ?? false;
@@ -296,11 +308,20 @@ Future<void> _edit(
         keyboard: const TextInputType.numberWithOptions(decimal: true),
       ),
       if (monthly) ...[
-        LedgerTextField(
+        LedgerButton(
           key: const ValueKey('budget-month'),
-          label: strings.budgetMonth,
-          initial: month,
-          onChanged: (next) => month = next,
+          label: ledgerMonthLabel(month),
+          onPressed: () async {
+            final selection = await pickLedgerPeriod(
+              dialog,
+              month,
+              yearly: false,
+              title: strings.budgetMonth,
+            );
+            if (dialog.mounted && selection != null) {
+              redraw(() => month = selection);
+            }
+          },
         ),
         CheckAction(
           strings.budgetRollover,
@@ -308,26 +329,23 @@ Future<void> _edit(
           onChanged: (value) => redraw(() => rollover = value),
         ),
       ] else ...[
-        LedgerTextField(
-          key: const ValueKey('budget-start'),
-          label: strings.fromDay,
-          initial: start,
-          onChanged: (next) => start = next,
-        ),
-        LedgerTextField(
-          label: strings.throughDay,
-          initial: end,
-          onChanged: (next) => end = next,
+        LedgerButton(
+          key: const ValueKey('budget-range'),
+          label: insightRangeLabel(customRange),
+          onPressed: () async {
+            final selection = await pickLedgerRange(
+              dialog,
+              initial: customRange,
+            );
+            if (dialog.mounted && selection != null) {
+              redraw(() => customRange = selection);
+            }
+          },
         ),
       ],
     ],
     () async {
-      final range = monthly
-          ? calendarMonth(parseLedgerDate("${month.trim()}-01 00:00"))
-          : (
-              start: parseLedgerDate("${start.trim()} 00:00"),
-              end: civilShift(parseLedgerDate("${end.trim()} 00:00"), 1),
-            );
+      final range = monthly ? calendarMonth(month) : customRange;
       await actions.save(
         bookId: catalog.book.id,
         categoryId: category.isEmpty ? null : category,

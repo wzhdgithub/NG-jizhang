@@ -6,44 +6,100 @@ import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/ledger/application/ledger_view_models.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
+import 'package:accounting/features/ledger/domain/ledger_management.dart';
+import 'package:accounting/features/ledger/presentation/dashboard_overview.dart';
+import 'package:accounting/features/ledger/presentation/management_components.dart';
 import 'package:accounting/features/ledger/presentation/ledger_format.dart';
 import 'package:accounting/features/ledger/presentation/budget_page.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:prism_ui/icons/glyphs.dart';
+import 'package:prism_ui/icons/glyph_icon.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
-class LiveDashboardPage extends StatelessWidget {
+class LiveDashboardPage extends ConsumerWidget {
   const LiveDashboardPage({super.key});
 
   @override
-  Widget build(BuildContext context) => _CatalogPage(
-    title: context.strings.ledger,
-    content: (context, catalog) => [
-      _MonthSummary(catalog),
-      BudgetShortcut(book: catalog.book),
-      SectionHeading(context.strings.flow),
-      Wrap(
-        spacing: LedgerSpace.xs,
-        runSpacing: LedgerSpace.xs,
-        children: [
-          LedgerButton(
-            label: context.strings.search,
-            onPressed: () => context.push('/activity?global=true'),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final strings = context.strings;
+    final colors = context.tones;
+    final provider = ledgerCatalogProvider(strings.localeName);
+    final catalog = ref.watch(provider);
+    return LedgerScroll(
+      bottomSpace: LedgerDock.contentInset(context),
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: prism.PressSurface(
+                fill: const Color(0x00000000),
+                shape: RoundedRectangleBorder(borderRadius: LedgerSpace.tile),
+                minimum: const BoxConstraints(
+                  minHeight: LedgerSpace.controlHeight,
+                ),
+                onPressed: () => context.push('/books'),
+                child: Row(
+                  children: [
+                    GlyphIcon(
+                      LedgerGlyphs.book,
+                      color: colors.accent,
+                      size: 23,
+                    ),
+                    const SizedBox(width: LedgerSpace.xs),
+                    Expanded(
+                      child: Text(
+                        catalog.value?.book.name ?? strings.ledger,
+                        style: LedgerType.section(colors.ink),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            LedgerIconButton(
+              glyph: Glyphs.search,
+              label: strings.search,
+              onPressed: () => context.push('/activity?global=true'),
+            ),
+            const SizedBox(width: LedgerSpace.xxs),
+            LedgerIconButton(
+              glyph: LedgerGlyphs.calendar,
+              label: strings.calendar,
+              onPressed: () => context.push('/activity?calendar=true'),
+            ),
+          ],
+        ),
+        const SizedBox(height: LedgerSpace.sm),
+        LedgerResult(
+          value: catalog,
+          retry: () => ref.invalidate(provider),
+          builder: (catalog) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              DashboardOverview(book: catalog.book),
+              Padding(
+                padding: const EdgeInsets.only(top: LedgerSpace.md),
+                child: Row(
+                  children: [
+                    Expanded(child: SectionHeading(strings.flow)),
+                    LedgerButton(
+                      label: strings.filtersLabel,
+                      onPressed: () => context.push('/activity'),
+                    ),
+                  ],
+                ),
+              ),
+              _Activity(key: ValueKey(catalog.book.id), catalog: catalog),
+            ],
           ),
-          LedgerButton(
-            label: context.strings.calendar,
-            glyph: LedgerGlyphs.calendar,
-            onPressed: () => context.push('/activity?calendar=true'),
-          ),
-          LedgerButton(
-            label: context.strings.filtersLabel,
-            onPressed: () => context.push('/activity'),
-          ),
-        ],
-      ),
-      _Activity(key: ValueKey(catalog.book.id), catalog: catalog),
-    ],
-  );
+        ),
+      ],
+    );
+  }
 }
 
 class LiveProfilePage extends StatelessWidget {
@@ -181,54 +237,6 @@ class LedgerResult<T> extends StatelessWidget {
   );
 }
 
-class _MonthSummary extends ConsumerWidget {
-  const _MonthSummary(this.catalog);
-  final LedgerCatalog catalog;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final strings = context.strings;
-    final colors = context.tones;
-    final provider = ledgerMonthProvider(catalog.book.id);
-    String amount(BigInt minor) =>
-        ledgerMoney(catalog.book.currency, minor, strings.localeName);
-    return LedgerResult(
-      value: ref.watch(provider),
-      retry: () => ref.invalidate(provider),
-      builder: (totals) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: colors.balance,
-              borderRadius: LedgerSpace.tile,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(LedgerSpace.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    strings.netCash,
-                    style: LedgerType.body(colors.balanceInk),
-                  ),
-                  const SizedBox(height: LedgerSpace.xs),
-                  Text(
-                    amount(totals.income - totals.expense),
-                    style: LedgerType.amount(colors.balanceInk, size: 34),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          DetailValue(strings.income, amount(totals.income)),
-          DetailValue(strings.expense, amount(totals.expense)),
-        ],
-      ),
-    );
-  }
-}
-
 class _Activity extends ConsumerStatefulWidget {
   const _Activity({super.key, required this.catalog, this.deleted = false});
   final LedgerCatalog catalog;
@@ -252,31 +260,49 @@ class _ActivityState extends ConsumerState<_Activity> {
     return LedgerResult(
       value: ref.watch(provider),
       retry: () => ref.invalidate(provider),
-      builder: (entries) {
+      builder: (data) {
+        final entries = data.entries;
         final page = entries.take(ledgerPageSize).toList();
+        final groups = <DateTime, List<TransactionSummary>>{};
+        for (final entry in page) {
+          final day = calendarDay(entry.cursor.occurredAt.toLocal()).start;
+          groups.putIfAbsent(day, () => []).add(entry);
+        }
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (page.isEmpty) ...[
-              Text(
-                widget.deleted ? strings.recycleEmpty : strings.entriesEmpty,
-              ),
-              if (!widget.deleted && _boundaries.length == 1) ...[
-                const SizedBox(height: LedgerSpace.sm),
-                LedgerButton(
-                  label: strings.quickEntry,
-                  primary: true,
-                  onPressed: () => context.push('/entry'),
+            if (page.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: LedgerSpace.sm),
+                child: Text(
+                  widget.deleted ? strings.recycleEmpty : strings.entriesEmpty,
                 ),
-              ],
-            ],
-            for (var index = 0; index < page.length; index++) ...[
-              if (index == 0 ||
-                  ledgerDay(page[index - 1].cursor.occurredAt) !=
-                      ledgerDay(page[index].cursor.occurredAt))
-                SectionHeading(ledgerDay(page[index].cursor.occurredAt)),
-              _ActivityRow(entry: page[index], catalog: widget.catalog),
-              const LedgerRule(),
+              ),
+            for (final group in groups.entries) ...[
+              _ActivityDay(
+                date: group.key,
+                totals: data.totals[group.key],
+                catalog: widget.catalog,
+              ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: context.tones.surface,
+                  borderRadius: LedgerSpace.tile,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: LedgerSpace.xs,
+                  ),
+                  child: Column(
+                    children: [
+                      for (final (index, entry) in group.value.indexed) ...[
+                        if (index > 0) const LedgerRule(),
+                        _ActivityRow(entry: entry, catalog: widget.catalog),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
             ],
             if (_boundaries.length > 1 || entries.length > ledgerPageSize)
               Padding(
@@ -308,6 +334,69 @@ class _ActivityState extends ConsumerState<_Activity> {
   }
 }
 
+class _ActivityDay extends StatelessWidget {
+  const _ActivityDay({
+    required this.date,
+    required this.totals,
+    required this.catalog,
+  });
+  final DateTime date;
+  final BookTotals? totals;
+  final LedgerCatalog catalog;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.strings;
+    final colors = context.tones;
+    final weekdays = [
+      strings.mon,
+      strings.tue,
+      strings.wed,
+      strings.thu,
+      strings.fri,
+      strings.sat,
+      strings.sun,
+    ];
+    final total = totals;
+    String money(BigInt value) =>
+        ledgerMoney(catalog.book.currency, value, strings.localeName);
+    return Padding(
+      padding: const EdgeInsets.only(
+        top: LedgerSpace.sm,
+        bottom: LedgerSpace.xs,
+      ),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        spacing: LedgerSpace.sm,
+        runSpacing: LedgerSpace.xxs,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              "${ledgerDay(date)} · ${weekdays[date.weekday - 1]}",
+              style: LedgerType.label(colors.ink),
+            ),
+          ),
+          if (total != null)
+            Wrap(
+              spacing: LedgerSpace.xs,
+              children: [
+                Text(
+                  "${strings.income} ${money(total.income)}",
+                  style: LedgerType.label(colors.positive),
+                ),
+                Text(
+                  "${strings.expense} ${money(total.expense)}",
+                  style: LedgerType.label(colors.warm),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _ActivityRow extends StatelessWidget {
   const _ActivityRow({required this.entry, required this.catalog});
   final TransactionSummary entry;
@@ -317,11 +406,11 @@ class _ActivityRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = context.strings;
     final reference = catalog.categoryProfiles[entry.categoryId];
-    final category =
-        catalog.categories[reference?.mergedId ?? entry.categoryId];
-    final account = catalog.accounts
-        .where((item) => item.id == entry.accountId)
-        .firstOrNull;
+    final profile =
+        catalog.categoryProfiles[reference?.mergedId ?? entry.categoryId];
+    final category = profile?.category;
+    final parent = catalog.categories[profile?.parentId];
+    final account = catalog.walletProfiles[entry.accountId]?.account;
     final amount = entry.amount;
     final kind = ledgerKind(strings, entry.kind);
     final positive =
@@ -331,34 +420,64 @@ class _ActivityRow extends StatelessWidget {
     final label = (entry.memo ?? '').trim();
     final title = entry.kind == TransactionKind.refund
         ? kind
-        : category?.name ?? kind;
+        : category == null
+        ? kind
+        : parent == null
+        ? category.name
+        : "${parent.name} · ${category.name}";
+    final colors = context.tones;
     return LedgerOption(
       key: ValueKey(entry.cursor.id),
       title: title,
-      subtitle: label.isNotEmpty ? label : account?.name,
-      glyph: positive
+      subtitle: label.isEmpty ? null : label,
+      glyph: profile != null
+          ? ledgerSymbol(profile.decoration.symbol)
+          : positive
           ? LedgerGlyphs.income
           : expense
           ? LedgerGlyphs.bag
           : LedgerGlyphs.wallet,
-      trailing: amount == null
+      iconColor: profile == null
           ? null
-          : Flexible(
-              child: Text(
-                ledgerMoney(
-                  amount.currency,
-                  BigInt.from(
-                    expense ? -amount.minor.abs() : amount.minor.abs(),
+          : ledgerTint(context, profile.decoration.tint),
+      trailing: Flexible(
+        child: Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (amount != null)
+                Text(
+                  ledgerMoney(
+                    amount.currency,
+                    BigInt.from(
+                      expense ? -amount.minor.abs() : amount.minor.abs(),
+                    ),
+                    strings.localeName,
+                    positiveSign: positive,
                   ),
-                  strings.localeName,
-                  positiveSign: positive,
+                  textAlign: TextAlign.end,
+                  style: LedgerType.amount(
+                    positive
+                        ? colors.positive
+                        : expense
+                        ? colors.warm
+                        : colors.ink,
+                  ),
                 ),
-                textAlign: TextAlign.end,
-                style: LedgerType.amount(
-                  positive ? context.tones.accent : context.tones.ink,
+              if (account != null)
+                Text(
+                  account.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
+                  style: LedgerType.label(colors.muted),
                 ),
-              ),
-            ),
+            ],
+          ),
+        ),
+      ),
       onPressed: () => context.push('/details/${entry.cursor.id}'),
     );
   }

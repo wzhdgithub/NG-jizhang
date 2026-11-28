@@ -8,6 +8,7 @@ import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/glass/ledger_dock.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
+import 'package:accounting/features/ledger/presentation/ledger_format.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -72,9 +73,18 @@ void main() {
           9,
           30,
         );
-        final dateText =
-            '${earlier.year}-${earlier.month.toString().padLeft(2, '0')}-${earlier.day.toString().padLeft(2, '0')} 09:30';
-        await tester.enterText(find.byType(EditableText), dateText);
+        final dateText = ledgerDate(earlier);
+        await screen.tap(labeled(ledgerDay(earlier)));
+        await screen.tap(find.textContaining('设置时间'));
+        final wheels = find.byType(ListWheelScrollView);
+        await screen.see(wheels);
+        (tester.widget<ListWheelScrollView>(wheels.first).controller!
+                as FixedExtentScrollController)
+            .jumpToItem(9);
+        (tester.widget<ListWheelScrollView>(wheels.last).controller!
+                as FixedExtentScrollController)
+            .jumpToItem(30);
+        await tester.pumpAndSettle();
         await screen.tap(find.text('确定'));
         await screen.see(find.text(dateText));
         await screen.tap(find.text('保存并继续'));

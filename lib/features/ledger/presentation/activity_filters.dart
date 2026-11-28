@@ -4,6 +4,7 @@ import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/features/ledger/domain/ledger_management.dart';
+import 'package:accounting/features/ledger/presentation/ledger_date_picker.dart';
 import 'package:accounting/features/ledger/presentation/ledger_format.dart';
 import 'package:accounting/features/ledger/presentation/management_components.dart';
 import 'package:accounting/l10n/generated/app_localizations.dart';
@@ -52,38 +53,8 @@ Future<DateRangeChoice?> _customPeriod(
   BuildContext context,
   DateRange? current,
 ) async {
-  final strings = context.strings;
-  final today = DateTime.now();
-  var from = ledgerDay(current?.start ?? today);
-  var through = ledgerDay(
-    current == null
-        ? today
-        : DateTime(current.end.year, current.end.month, current.end.day - 1),
-  );
-  DateRange? result;
-  final applied = await showManagementForm(
-    context,
-    strings.customRange,
-    (dialog, _) => [
-      LedgerTextField(
-        label: strings.fromDay,
-        initial: from,
-        onChanged: (value) => from = value,
-      ),
-      LedgerTextField(
-        label: strings.throughDay,
-        initial: through,
-        onChanged: (value) => through = value,
-      ),
-    ],
-    () async {
-      final start = parseLedgerDate('${from.trim()} 00:00');
-      final last = parseLedgerDate('${through.trim()} 00:00');
-      if (last.isBefore(start)) throw const FormatException('Invalid period');
-      result = (start: start, end: calendarDay(last).end);
-    },
-  );
-  return applied ? (range: result) : null;
+  final range = await pickLedgerRange(context, initial: current);
+  return range == null ? null : (range: range);
 }
 
 String orderLabel(AppLocalizations strings, EntryOrder order) =>

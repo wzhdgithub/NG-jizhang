@@ -78,14 +78,14 @@ typedef ActivityQuery = ({
 const ledgerPageSize = 30;
 
 final ledgerActivityProvider = FutureProvider.autoDispose
-    .family<List<TransactionSummary>, ActivityQuery>((ref, query) {
+    .family<LedgerActivityPage, ActivityQuery>((ref, query) {
       ref.watch(ledgerRevisionProvider);
       return ref
           .watch(ledgerRepositoryProvider)
-          .list(
+          .activityPage(
             query.bookId,
             before: query.before,
-            limit: ledgerPageSize + 1,
+            pageSize: ledgerPageSize,
             deleted: query.deleted,
           );
     });

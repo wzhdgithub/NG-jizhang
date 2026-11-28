@@ -3,6 +3,7 @@ import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/features/ledger/application/management_view_models.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
 import 'package:accounting/features/ledger/domain/ledger_management.dart';
+import 'package:accounting/features/ledger/presentation/ledger_date_picker.dart';
 import 'package:accounting/features/ledger/presentation/ledger_format.dart';
 import 'package:accounting/features/ledger/presentation/management_components.dart';
 import 'package:flutter/widgets.dart';
@@ -67,18 +68,17 @@ Future<bool> applyBulkActivity(
         () => actions.batchEdit(entries, memo: memo),
       );
     case _Bulk.date:
-      var timestamp = ledgerDate(DateTime.now());
+      final selected = await pickLedgerDateTime(
+        context,
+        DateTime.now(),
+        title: strings.bulkDate,
+      );
+      if (selected == null || !context.mounted) return false;
       return showManagementForm(
         context,
         strings.bulkDate,
-        (context, _) => [
-          LedgerTextField(
-            label: strings.entryTimeHint,
-            initial: timestamp,
-            onChanged: (next) => timestamp = next,
-          ),
-        ],
-        () => actions.batchEdit(entries, date: parseLedgerDate(timestamp)),
+        (context, _) => [Text(ledgerDate(selected))],
+        () => actions.batchEdit(entries, date: selected),
       );
     case _Bulk.category:
       final category = await selectLedgerOption(context, strings.bulkCategory, [

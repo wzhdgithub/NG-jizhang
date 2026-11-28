@@ -61,18 +61,22 @@ class PageHeading extends StatelessWidget {
     this.eyebrow,
     this.action,
     this.onBack,
+    this.compact = false,
   });
 
   final String title;
   final String? eyebrow;
   final Widget? action;
   final VoidCallback? onBack;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.tones;
     return Padding(
-      padding: const EdgeInsets.only(bottom: LedgerSpace.lg),
+      padding: EdgeInsets.only(
+        bottom: compact ? LedgerSpace.sm : LedgerSpace.lg,
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -94,7 +98,12 @@ class PageHeading extends StatelessWidget {
                 ],
                 Semantics(
                   header: true,
-                  child: Text(title, style: LedgerType.title(colors.ink)),
+                  child: Text(
+                    title,
+                    style: compact
+                        ? LedgerType.section(colors.ink)
+                        : LedgerType.title(colors.ink),
+                  ),
                 ),
               ],
             ),

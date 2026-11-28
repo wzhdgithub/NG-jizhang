@@ -18,7 +18,45 @@ const _accountValue =
 const _expenseSplit =
     "CASE WHEN t.kind = 'refund' THEN -s.book_minor ELSE s.book_minor END";
 
+typedef LedgerActivityPage = ({
+  List<TransactionSummary> entries,
+  Map<DateTime, BookTotals> totals,
+});
+
 extension LedgerReports on DriftLedgerRepository {
+  Future<LedgerActivityPage> activityPage(
+    String bookId, {
+    TransactionCursor? before,
+    required int pageSize,
+    bool deleted = false,
+  }) => _db.transaction(() async {
+    final entries = await list(
+      bookId,
+      before: before,
+      limit: pageSize + 1,
+      deleted: deleted,
+    );
+    if (entries.isEmpty || deleted) {
+      return (entries: entries, totals: const <DateTime, BookTotals>{});
+    }
+    final days = entries
+        .take(pageSize)
+        .map((entry) => calendarDay(entry.cursor.occurredAt.toLocal()))
+        .toSet()
+        .toList();
+    final book = await _book(bookId);
+    final values = await _reportWindows((
+      bookId: bookId,
+      currency: book.currency,
+    ), days);
+    return (
+      entries: entries,
+      totals: {
+        for (final (index, day) in days.indexed) day.start: values[index].flow,
+      },
+    );
+  });
+
   Future<LedgerReport> report(
     ReportScope scope,
     DateRange range,

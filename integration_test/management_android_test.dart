@@ -78,12 +78,12 @@ void main() {
           ),
         );
 
-        await screen.tap(find.text('日历'));
+        await screen.tap(labeled('日历'));
         await screen.tap(labeled(ledgerDay(date)));
         await screen.see(find.text('所选期间收支'));
         await screen.see(find.text('阶段04原始备注'));
         await screen.tap(labeled('返回'));
-        await screen.tap(find.text('搜索账单'));
+        await screen.tap(labeled('搜索账单'));
         await screen.tap(find.text('搜索账单'));
         await tester.enterText(find.byType(EditableText), '阶段04原始备注');
         await screen.tap(find.text('确定'));
@@ -178,7 +178,7 @@ void main() {
           '阶段04测试账本',
         );
         final destination = (await repo.openCatalog(defaultCatalog('zh'))).book;
-        await screen.tap(find.text('搜索账单'));
+        await screen.tap(labeled('搜索账单'));
         await screen.tap(find.text('批量操作'));
         await screen.tap(find.byKey(ValueKey('browse-${expense.id}')));
         await screen.tap(find.text('已选 1'));

@@ -57,3 +57,8 @@ go_router 间接解析到 `material_ui`、`cupertino_ui`，当前界面由 Flutt
 - 固定 fl_chart 1.3.1 与解析出的 equatable 3.0.0，两者均为 MIT。对照官方 Pub 压缩包 SHA-256 检查中国镜像锁文件，核对发布包内许可证、Flutter ≥3.27.4、Dart ≥3.6.2 及 LineChart、PieChart 触摸 API。 [fl_chart 发布包](https://pub.dev/packages/fl_chart/versions/1.3.1) · [equatable 发布包](https://pub.dev/packages/equatable/versions/3.0.0)。
 - 账本币范围保持可核对。趋势使用历史分录估值，报告同比与环比在旧值为零时显示无比较基数。金额以最小单位及 BigInt 计算，只有绘制坐标和百分比进度被缩放为 Double。
 - 月度预算显式按月创建，自定义周期与月度预算分别执行。超支通过首页和预算执行视图反馈；预算历史可复核和修订。
+
+## 阶段 05 验收修订
+
+- 在现有 Prism 主题上实现共享日历网格和选择器，复用锁定依赖。范围选择按本地日转换为开始日包含、结束日次日零点排除的查询条件，保留历史补记的本地时分。预算周期、信用账单日与还款日继续使用原有财务校验。
+- 流水按页加载账单并按整日查询当天收支，同一次 SQLite 读取事务内组装结果。每日小计与统计共享退款和本金转账口径，跨页展示同一天时金额一致。

@@ -14,10 +14,10 @@ class AmountKeypad extends StatelessWidget {
   Widget build(BuildContext context) {
     final rows = operators
         ? const [
-            ['7', '8', '9', '÷'],
-            ['4', '5', '6', '×'],
-            ['1', '2', '3', '−'],
-            ['.', '0', 'delete', '+'],
+            ['1', '2', '3', '+'],
+            ['4', '5', '6', '−'],
+            ['7', '8', '9', '×'],
+            ['.', '0', 'delete', '÷'],
           ]
         : const [
             ['1', '2', '3'],

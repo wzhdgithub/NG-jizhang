@@ -5,6 +5,8 @@ import 'package:accounting/design_system/ledger_glyphs.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/ledger/application/entry_editor.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
+import 'package:accounting/features/ledger/presentation/entry_categories.dart';
+import 'package:accounting/features/ledger/presentation/ledger_date_picker.dart';
 import 'package:accounting/features/ledger/presentation/ledger_format.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -81,52 +83,40 @@ class _EditorBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = context.strings;
-    final colors = context.tones;
     final input = editor.input;
-    final calculated = editor.calculated;
-    final currency = editor.currency;
     final enabled = !editor.busy && !editor.stale;
     final canSave =
         enabled &&
-        (editor.fixedAmounts || (calculated?.minor ?? 0) > 0) &&
+        (editor.fixedAmounts || (editor.calculated?.minor ?? 0) > 0) &&
         editor.account != null &&
         (editor.transfer
             ? editor.target != null
             : editor.fixedAmounts || input.categoryId.isNotEmpty);
-    final maxRefund = editor.available[input.categoryId];
-
+    final pinKeypad =
+        MediaQuery.sizeOf(context).height >= 610 &&
+        MediaQuery.textScalerOf(context).scale(16) <= 21;
+    final rateFields = editor.needsRate || editor.mixedTransfer;
+    final pinSelectors =
+        pinKeypad && !rateFields && MediaQuery.sizeOf(context).height >= 690;
+    final selectors = _EntrySelectors(editor: editor, enabled: enabled);
+    final amount = _EntryAmount(editor: editor);
+    final keypad = AmountKeypad(
+      operators: true,
+      onKey: enabled ? editor.pressKey : null,
+    );
+    final problem = editor.stale
+        ? strings.draftStale
+        : editor.error != null
+        ? ledgerProblem(strings, editor.error!)
+        : editor.draftError
+        ? strings.draftFailure
+        : null;
     return PopScope<bool>(
       canPop: !editor.busy,
       child: _SheetFrame(
-        footer: Row(
-          children: [
-            if (editor.canContinue) ...[
-              Expanded(
-                child: LedgerButton(
-                  label: strings.saveAndContinue,
-                  onPressed: canSave
-                      ? () => editor.submit(continuous: true)
-                      : null,
-                ),
-              ),
-              const SizedBox(width: LedgerSpace.xs),
-            ],
-            Expanded(
-              child: LedgerButton(
-                label: editor.busy ? strings.sendingEntry : strings.saveEntry,
-                primary: true,
-                glyph: Glyphs.check,
-                onPressed: canSave
-                    ? () async {
-                        final saved = await editor.submit(continuous: false);
-                        if (saved && context.mounted) context.pop(true);
-                      }
-                    : null,
-              ),
-            ),
-          ],
-        ),
+        fullHeight: editor.mode == EditorMode.create,
         header: PageHeading(
+          compact: true,
           title: switch (editor.mode) {
             EditorMode.create => strings.quickEntry,
             EditorMode.edit => strings.editEntry,
@@ -145,6 +135,57 @@ class _EditorBody extends StatelessWidget {
             },
           ),
         ),
+        footer: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (pinSelectors) ...[
+              selectors,
+              const SizedBox(height: LedgerSpace.xs),
+            ],
+            if (pinKeypad) ...[
+              amount,
+              if (!editor.fixedAmounts) ...[
+                const SizedBox(height: LedgerSpace.xs),
+                keypad,
+              ],
+              const SizedBox(height: LedgerSpace.xs),
+            ],
+            if (problem != null) _EntryProblem(problem),
+            Row(
+              children: [
+                if (editor.canContinue) ...[
+                  Expanded(
+                    child: LedgerButton(
+                      label: strings.saveAndContinue,
+                      onPressed: canSave
+                          ? () => editor.submit(continuous: true)
+                          : null,
+                    ),
+                  ),
+                  const SizedBox(width: LedgerSpace.xs),
+                ],
+                Expanded(
+                  child: LedgerButton(
+                    label: editor.busy
+                        ? strings.sendingEntry
+                        : strings.saveEntry,
+                    primary: true,
+                    glyph: Glyphs.check,
+                    onPressed: canSave
+                        ? () async {
+                            final saved = await editor.submit(
+                              continuous: false,
+                            );
+                            if (saved && context.mounted) context.pop(true);
+                          }
+                        : null,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
         children: [
           if (editor.mode == EditorMode.create)
             LedgerSegments<TransactionKind>(
@@ -161,94 +202,124 @@ class _EditorBody extends StatelessWidget {
           else
             Text(
               ledgerKind(strings, input.kind),
-              style: LedgerType.body(colors.accent),
+              style: LedgerType.body(context.tones.accent),
             ),
-          const SizedBox(height: LedgerSpace.md),
-          Semantics(
-            label: strings.amount,
-            value: input.amount,
-            liveRegion: true,
-            child: ExcludeSemantics(
-              child: Text(
-                '${currency.code == 'CNY' ? '¥' : '${currency.code} '}${input.amount}',
-                key: const ValueKey('entry-expression'),
-                textAlign: TextAlign.end,
-                style: LedgerType.amount(
-                  colors.ink,
-                  size: input.amount.length > 14 ? 27 : 40,
-                  emphasized: true,
-                ),
-              ),
+          if (!editor.transfer && !editor.fixedAmounts) ...[
+            const SizedBox(height: LedgerSpace.sm),
+            EntryCategories(
+              key: ValueKey(input.kind),
+              catalog: editor.catalog,
+              options: editor.categories,
+              selected: input.categoryId,
+              onChanged: enabled
+                  ? (id) => editor.update(editor.input.copyWith(categoryId: id))
+                  : null,
             ),
-          ),
-          if (calculated != null && input.amount.contains(RegExp('[+−×÷]')))
-            Text(
-              '${strings.expressionResult}  ${ledgerMoney(currency, BigInt.from(calculated.minor), strings.localeName)}',
-              textAlign: TextAlign.end,
-              style: LedgerType.label(colors.muted),
-            ),
-          if (editor.refund && maxRefund != null)
-            Text(
-              '${strings.refundAvailable}  ${ledgerMoney(currency, BigInt.from(maxRefund), strings.localeName)}',
-              textAlign: TextAlign.end,
-              style: LedgerType.label(colors.muted),
-            ),
-          const SizedBox(height: LedgerSpace.sm),
-          _EntrySelectors(editor: editor, enabled: enabled),
+          ],
           if (editor.fixedAmounts)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: LedgerSpace.xs),
               child: Text(
                 strings.keepSplits,
-                style: LedgerType.label(colors.muted),
-              ),
-            )
-          else ...[
-            const SizedBox(height: LedgerSpace.sm),
-            AmountKeypad(
-              operators: true,
-              onKey: enabled ? editor.pressKey : null,
-            ),
-          ],
-          if (editor.stale || editor.error != null || editor.draftError)
-            Padding(
-              padding: const EdgeInsets.only(top: LedgerSpace.xs),
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  editor.stale
-                      ? strings.draftStale
-                      : editor.error != null
-                      ? ledgerProblem(strings, editor.error!)
-                      : strings.draftFailure,
-                  style: LedgerType.label(colors.warm),
-                ),
+                style: LedgerType.label(context.tones.muted),
               ),
             ),
           if (editor.hasDraft)
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: Padding(
-                padding: const EdgeInsets.only(top: LedgerSpace.xs),
-                child: LedgerButton(
-                  label: strings.clearDraft,
-                  onPressed: editor.busy
-                      ? null
-                      : () async {
-                          if (await confirmLedgerAction(
-                                context,
-                                strings.clearDraftConfirm,
-                                strings.clearDraft,
-                              ) &&
-                              context.mounted) {
-                            await editor.clear();
-                          }
-                        },
-                ),
+              child: LedgerButton(
+                label: strings.clearDraft,
+                onPressed: editor.busy
+                    ? null
+                    : () async {
+                        if (await confirmLedgerAction(
+                              context,
+                              strings.clearDraftConfirm,
+                              strings.clearDraft,
+                            ) &&
+                            context.mounted) {
+                          await editor.clear();
+                        }
+                      },
               ),
             ),
+          if (!pinSelectors) ...[
+            const SizedBox(height: LedgerSpace.sm),
+            selectors,
+          ],
+          if (!pinKeypad) ...[
+            const SizedBox(height: LedgerSpace.sm),
+            amount,
+            if (!editor.fixedAmounts) ...[
+              const SizedBox(height: LedgerSpace.xs),
+              keypad,
+            ],
+          ],
         ],
       ),
+    );
+  }
+}
+
+class _EntryProblem extends StatelessWidget {
+  const _EntryProblem(this.message);
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: LedgerSpace.xs),
+    child: Semantics(
+      liveRegion: true,
+      child: Text(message, style: LedgerType.label(context.tones.warm)),
+    ),
+  );
+}
+
+class _EntryAmount extends StatelessWidget {
+  const _EntryAmount({required this.editor});
+  final EntryEditor editor;
+
+  @override
+  Widget build(BuildContext context) {
+    final input = editor.input;
+    final strings = context.strings;
+    final colors = context.tones;
+    final calculated = editor.calculated;
+    final maxRefund = editor.available[input.categoryId];
+    final currency = editor.currency;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          label: strings.amount,
+          value: input.amount,
+          liveRegion: true,
+          child: ExcludeSemantics(
+            child: Text(
+              "${currency.code == 'CNY' ? '¥' : '${currency.code} '}${input.amount}",
+              key: const ValueKey('entry-expression'),
+              textAlign: TextAlign.end,
+              style: LedgerType.amount(
+                colors.ink,
+                size: input.amount.length > 14 ? 22 : 32,
+                emphasized: true,
+              ),
+            ),
+          ),
+        ),
+        if (calculated != null && input.amount.contains(RegExp('[+−×÷]')))
+          Text(
+            "${strings.expressionResult}  ${ledgerMoney(currency, BigInt.from(calculated.minor), strings.localeName)}",
+            textAlign: TextAlign.end,
+            style: LedgerType.label(colors.muted),
+          ),
+        if (editor.refund && maxRefund != null)
+          Text(
+            "${strings.refundAvailable}  ${ledgerMoney(currency, BigInt.from(maxRefund), strings.localeName)}",
+            textAlign: TextAlign.end,
+            style: LedgerType.label(colors.muted),
+          ),
+      ],
     );
   }
 }
@@ -267,25 +338,6 @@ class _EntrySelectors extends StatelessWidget {
       spacing: LedgerSpace.xs,
       runSpacing: LedgerSpace.xs,
       children: [
-        if (!editor.transfer && !editor.fixedAmounts)
-          LedgerButton(
-            label:
-                editor.catalog.categories[input.categoryId]?.name ??
-                strings.chooseCategory,
-            glyph: LedgerGlyphs.bag,
-            onPressed: !canEditAmounts || editor.categories.isEmpty
-                ? null
-                : () async {
-                    final item = await selectLedgerOption(
-                      context,
-                      strings.chooseCategory,
-                      editor.categories.map((item) => (item, item.name)),
-                    );
-                    if (context.mounted && item != null) {
-                      editor.update(editor.input.copyWith(categoryId: item.id));
-                    }
-                  },
-          ),
         LedgerButton(
           label: editor.account?.name ?? strings.chooseAccount,
           glyph: LedgerGlyphs.wallet,
@@ -338,7 +390,10 @@ class _EntrySelectors extends StatelessWidget {
           glyph: LedgerGlyphs.calendar,
           onPressed: enabled
               ? () async {
-                  final date = await _pickDate(context, editor.input.date);
+                  final date = await pickLedgerDateTime(
+                    context,
+                    editor.input.date,
+                  );
                   if (context.mounted && date != null) {
                     editor.update(editor.input.copyWith(date: date));
                   }
@@ -439,79 +494,14 @@ class _EntrySelectors extends StatelessWidget {
   }
 }
 
-Future<DateTime?> _pickDate(BuildContext context, DateTime initial) {
-  final strings = context.strings;
-  var input = ledgerDate(initial);
-  var invalid = false;
-  final local = initial.toLocal();
-  return showLedgerDialog<DateTime>(
-    context,
-    title: strings.entryTime,
-    body: (dialog) => StatefulBuilder(
-      builder: (context, redraw) {
-        void apply() {
-          try {
-            Navigator.of(dialog).pop(parseLedgerDate(input));
-          } on FormatException {
-            redraw(() => invalid = true);
-          }
-        }
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Wrap(
-              spacing: LedgerSpace.xs,
-              runSpacing: LedgerSpace.xs,
-              children: [
-                LedgerButton(
-                  label: strings.currentTime,
-                  onPressed: () => Navigator.of(dialog).pop(DateTime.now()),
-                ),
-                LedgerButton(
-                  label: strings.previousDay,
-                  onPressed: () {
-                    final now = DateTime.now();
-                    Navigator.of(dialog).pop(
-                      DateTime(
-                        now.year,
-                        now.month,
-                        now.day - 1,
-                        local.hour,
-                        local.minute,
-                      ),
-                    );
-                  },
-                ),
-              ],
-            ),
-            const SizedBox(height: LedgerSpace.sm),
-            LedgerTextField(
-              label: strings.entryTimeHint,
-              initial: input,
-              onChanged: (value) => input = value,
-              onSubmitted: (_) => apply(),
-            ),
-            if (invalid)
-              Text(
-                strings.entryDateError,
-                style: LedgerType.label(context.tones.warm),
-              ),
-            const SizedBox(height: LedgerSpace.sm),
-            LedgerButton(label: strings.apply, primary: true, onPressed: apply),
-          ],
-        );
-      },
-    ),
-  );
-}
-
 class _SheetFrame extends StatelessWidget {
   const _SheetFrame({
     required this.header,
     this.footer,
     required this.children,
+    this.fullHeight = false,
   });
+  final bool fullHeight;
   final List<Widget> children;
   final Widget header;
   final Widget? footer;
@@ -539,7 +529,9 @@ class _SheetFrame extends StatelessWidget {
                 color: context.tones.surface,
                 textStyle: LedgerType.body(context.tones.ink),
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
+                  mainAxisSize: fullHeight
+                      ? MainAxisSize.max
+                      : MainAxisSize.min,
                   children: [
                     Padding(
                       padding: const EdgeInsets.fromLTRB(
@@ -551,6 +543,7 @@ class _SheetFrame extends StatelessWidget {
                       child: header,
                     ),
                     Flexible(
+                      fit: fullHeight ? FlexFit.tight : FlexFit.loose,
                       child: SingleChildScrollView(
                         padding: const EdgeInsets.fromLTRB(
                           LedgerSpace.lg,

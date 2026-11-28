@@ -94,6 +94,38 @@ void main() {
   });
 
   test(
+    'daily totals include transactions that fall outside the requested page',
+    () async {
+      final date = DateTime(2026, 11, 22);
+      for (var index = 0; index < 32; index++) {
+        await fixture.post(
+          fixture.expense(10),
+          occurredAt: date.add(Duration(minutes: index)),
+        );
+      }
+      await fixture.post(
+        CashFlow.income(LedgerFixture.amount(fixture.cash, 400), [
+          LedgerFixture.split(fixture.salary, 400),
+        ]),
+        occurredAt: date,
+      );
+      final first = await repo.activityPage(book.id, pageSize: 30);
+      expect(first.entries, hasLength(31));
+      expect(first.totals[date], (
+        income: BigInt.from(400),
+        expense: BigInt.from(320),
+      ));
+      final second = await repo.activityPage(
+        book.id,
+        pageSize: 30,
+        before: first.entries[29].cursor,
+      );
+      expect(second.entries, hasLength(3));
+      expect(second.totals, first.totals);
+    },
+  );
+
+  test(
     'cross-book reports group by book currency and retain historical FX rates',
     () async {
       final january = calendarMonth(DateTime(2026, 1));

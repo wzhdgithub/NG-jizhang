@@ -13,9 +13,9 @@ import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/features/ledger/domain/ledger_management.dart';
 import 'package:accounting/features/ledger/presentation/activity_filters.dart';
 import 'package:accounting/features/ledger/presentation/budget_page.dart';
+import 'package:accounting/features/ledger/presentation/ledger_date_picker.dart';
 import 'package:accounting/features/ledger/presentation/ledger_format.dart';
 import 'package:accounting/features/ledger/presentation/ledger_pages.dart';
-import 'package:accounting/features/ledger/presentation/management_components.dart';
 import 'package:accounting/features/ledger/presentation/report_charts.dart';
 import 'package:accounting/l10n/generated/app_localizations.dart';
 import 'package:flutter/widgets.dart';
@@ -139,32 +139,16 @@ class _StatisticsState extends ConsumerState<StatisticsPage> {
   }
 
   Future<void> _periodReport({required bool yearly}) async {
-    final strings = context.strings;
-    final current = ledgerDay(_range.start);
-    var text = yearly ? current.substring(0, 4) : current.substring(0, 7);
-    DateRange? result;
-    final approved = await showManagementForm(
+    final selected = await pickLedgerPeriod(
       context,
-      yearly ? strings.annualReport : strings.monthlyReport,
-      (context, _) => [
-        LedgerTextField(
-          label: yearly ? strings.reportYear : strings.reportMonth,
-          initial: text,
-          onChanged: (next) => text = next,
-        ),
-      ],
-      () async {
-        final start = parseLedgerDate(
-          "${text.trim()}${yearly ? '-01-01' : '-01'} 00:00",
-        );
-        result = yearly
-            ? (start: start, end: DateTime(start.year + 1))
-            : calendarMonth(start);
-      },
+      _range.start,
+      yearly: yearly,
     );
-    if (mounted && approved && result != null) {
+    if (mounted && selected != null) {
       setState(() {
-        _range = result!;
+        _range = yearly
+            ? (start: selected, end: DateTime(selected.year + 1))
+            : calendarMonth(selected);
         _grain = yearly ? ReportGrain.month : ReportGrain.day;
       });
     }

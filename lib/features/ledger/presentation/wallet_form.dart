@@ -4,6 +4,7 @@ import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/features/ledger/application/management_view_models.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/features/ledger/domain/ledger_management.dart';
+import 'package:accounting/features/ledger/presentation/ledger_date_picker.dart';
 import 'package:accounting/features/ledger/presentation/management_components.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,8 +22,8 @@ Future<void> showWalletForm(
   var currency = existing?.account.currency ?? book.currency;
   var opening = '';
   var limit = _moneyText(currency, existing?.limitMinor);
-  var statement = existing?.statementDay?.toString() ?? '';
-  var payment = existing?.paymentDay?.toString() ?? '';
+  var statement = existing?.statementDay;
+  var payment = existing?.paymentDay;
   var reminder = existing?.reminder ?? false;
   var archived = existing?.archived ?? false;
   final oldRate = existing?.valuationRate;
@@ -88,17 +89,34 @@ Future<void> showWalletForm(
           onChanged: (next) => limit = next,
           keyboard: amountKeyboard,
         ),
-        LedgerTextField(
-          label: strings.statementDay,
-          initial: statement,
-          onChanged: (next) => statement = next,
-          keyboard: TextInputType.number,
+        LedgerButton(
+          label: "${strings.statementDay} · ${statement ?? strings.dateUnset}",
+          onPressed: () async {
+            final selection = await pickLedgerDayOfMonth(
+              dialog,
+              strings.statementDay,
+              statement,
+            );
+            if (dialog.mounted && selection != null) {
+              redraw(() => statement = selection.day);
+            }
+          },
         ),
-        LedgerTextField(
-          label: strings.paymentDay,
-          initial: payment,
-          onChanged: (next) => payment = next,
-          keyboard: TextInputType.number,
+        LedgerButton(
+          label: "${strings.paymentDay} · ${payment ?? strings.dateUnset}",
+          onPressed: () async {
+            final selection = await pickLedgerDayOfMonth(
+              dialog,
+              strings.paymentDay,
+              payment,
+            );
+            if (dialog.mounted && selection != null) {
+              redraw(() {
+                payment = selection.day;
+                if (payment == null) reminder = false;
+              });
+            }
+          },
         ),
         CheckAction(
           strings.paymentReminder,
@@ -127,12 +145,8 @@ Future<void> showWalletForm(
         limitMinor: !type.revolving || limit.trim().isEmpty
             ? null
             : Money.parse(currency, limit.trim()).minor,
-        statementDay: !type.revolving || statement.trim().isEmpty
-            ? null
-            : int.parse(statement.trim()),
-        paymentDay: !type.revolving || payment.trim().isEmpty
-            ? null
-            : int.parse(payment.trim()),
+        statementDay: type.revolving ? statement : null,
+        paymentDay: type.revolving ? payment : null,
         reminder: type.revolving && reminder,
         valuationRate: currency == book.currency || rate.trim().isEmpty
             ? null

@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:ui' as ui;
 
 import 'package:accounting/app/bootstrap/app.dart';
 import 'package:accounting/app/bootstrap/ledger_storage.dart';
@@ -11,13 +10,13 @@ import 'package:accounting/features/ledger/application/ledger_view_models.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:fl_chart/fl_chart.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
 import 'support/device_screen.dart';
+import 'support/qa_screenshot.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -34,8 +33,13 @@ void main() {
       final repo = DriftLedgerRepository(db);
       final screen = DeviceScreen(tester);
       final surface = GlobalKey();
-      Future<void> screenshot(String name) =>
-          _qaScreenshot(tester, surface, folder.parent, name);
+      Future<void> screenshot(String name) => qaScreenshot(
+        tester,
+        surface,
+        folder.parent,
+        "phase05-$name.png",
+        enabled: const bool.fromEnvironment('INSIGHT_SCREENSHOTS'),
+      );
       Finder dock(String label) => find.descendant(
         of: find.byType(LedgerDock),
         matching: find.text(label),
@@ -138,27 +142,4 @@ void main() {
       }
     },
   );
-}
-
-Future<void> _qaScreenshot(
-  WidgetTester tester,
-  GlobalKey surface,
-  Directory parent,
-  String name,
-) async {
-  if (!const bool.fromEnvironment('INSIGHT_SCREENSHOTS')) return;
-  await tester.pumpAndSettle();
-  final boundary =
-      surface.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-  final image = await boundary.toImage(
-    pixelRatio: tester.view.devicePixelRatio,
-  );
-  try {
-    final data = (await image.toByteData(format: ui.ImageByteFormat.png))!;
-    await File.fromUri(parent.uri.resolve('phase05-$name.png')).writeAsBytes(
-      data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-    );
-  } finally {
-    image.dispose();
-  }
 }
