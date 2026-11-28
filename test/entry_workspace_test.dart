@@ -3,6 +3,7 @@ import 'package:accounting/features/ledger/application/entry_editor.dart';
 import 'package:accounting/features/ledger/application/ledger_view_models.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
+import 'package:accounting/features/ledger/domain/ledger_management.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -15,7 +16,14 @@ void main() {
     name: 'Synthetic workspace',
     currency: LedgerFixture.cny,
     accounts: [(name: 'QA wallet', kind: AccountKind.asset)],
-    categories: [(name: 'QA food', kind: CategoryKind.expense)],
+    categories: <CategoryPreset>[
+      (
+        label: (name: 'QA food', alternate: 'QA food'),
+        kind: CategoryKind.expense,
+        decoration: (symbol: LedgerSymbol.food, tint: LedgerTint.green),
+        children: const [],
+      ),
+    ],
   );
 
   setUp(() {

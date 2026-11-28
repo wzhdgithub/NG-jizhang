@@ -22,6 +22,7 @@ class CategoryManagementPage extends ConsumerStatefulWidget {
 
 class _CategoryManagementState extends ConsumerState<CategoryManagementPage> {
   var _kind = CategoryKind.expense;
+  ({String bookId, int count})? _supplemented;
 
   @override
   Widget build(BuildContext context) {
@@ -58,8 +59,28 @@ class _CategoryManagementState extends ConsumerState<CategoryManagementPage> {
             final profiles = catalog.categoryProfiles.values
                 .where((item) => item.category.kind == _kind)
                 .toList();
+            final result = _supplemented;
             return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                LedgerButton(
+                  label: strings.addCategoryPresets,
+                  onPressed: () => _supplement(catalog),
+                ),
+                if (result != null && result.bookId == catalog.book.id)
+                  Padding(
+                    padding: const EdgeInsets.only(top: LedgerSpace.xs),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        result.count == 0
+                            ? strings.categoryPresetsCurrent
+                            : strings.categoryPresetsAdded(result.count),
+                        style: LedgerType.label(context.tones.muted),
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: LedgerSpace.sm),
                 for (final root in profiles.where(
                   (item) => item.parentId == null,
                 )) ...[
@@ -80,6 +101,26 @@ class _CategoryManagementState extends ConsumerState<CategoryManagementPage> {
         ),
       ],
     );
+  }
+
+  Future<void> _supplement(LedgerCatalog catalog) async {
+    final strings = context.strings;
+    final actions = ref.read(managementActionsProvider);
+    var count = 0;
+    final done = await showManagementForm(
+      context,
+      strings.addCategoryPresets,
+      (_, _) => [Text(strings.addCategoryPresetsPrompt(catalog.book.name))],
+      () async {
+        count = await actions.addCategoryPresets(
+          catalog.book.id,
+          strings.localeName,
+        );
+      },
+    );
+    if (mounted && done) {
+      setState(() => _supplemented = (bookId: catalog.book.id, count: count));
+    }
   }
 
   Widget _row(LedgerCatalog catalog, CategoryProfile item) {

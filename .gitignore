@@ -67,3 +67,4 @@ app.*.map.json
 /.phase04/
 /.phase05/
 /.phase05-review/
+/.phase05-categories/

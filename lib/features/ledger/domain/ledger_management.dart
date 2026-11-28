@@ -37,6 +37,12 @@ enum LedgerSymbol {
   income,
   chart,
   person,
+  home,
+  phone,
+  health,
+  leisure,
+  gift,
+  travel,
 }
 
 enum LedgerTint { green, blue, clay, purple, gray }
@@ -44,6 +50,13 @@ enum LedgerTint { green, blue, clay, purple, gray }
 enum EntryOrder { newest, oldest, highest, lowest }
 
 typedef LedgerDecoration = ({LedgerSymbol symbol, LedgerTint tint});
+typedef PresetCategoryName = ({String name, String alternate});
+typedef CategoryPreset = ({
+  CategoryKind kind,
+  PresetCategoryName label,
+  LedgerDecoration decoration,
+  List<PresetCategoryName> children,
+});
 typedef BookProfile = ({
   Book book,
   BookPurpose purpose,

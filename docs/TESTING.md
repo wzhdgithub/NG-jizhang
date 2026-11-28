@@ -113,6 +113,19 @@ APK 位于 `build/app/outputs/flutter-apk/app-debug.apk`，SHA-256 为 `e890d394
 
 普通入口 APK 位于 `build/app/outputs/flutter-apk/app-debug.apk`，验收副本位于 `.phase05-review/app-debug.apk`，SHA-256 为 `4f848f14fd7dac9a53a6d6af048a9392f84fcb725a38a646eebd0495cb7596af`。截图位于 `.phase05-review/screens/`，包含首页、快记、浅色及深色日期时间选择。截图使用真机隔离账本与合成数据，首页启用了低内存实体底栏。第一次真机测试时设备锁屏、测试服务断开，解锁后重跑通过。Profile 和其他机型留待后续阶段。
 
+## 阶段 05 常用分类补充
+
+| 验证 | 2026-11-28 结果 |
+| --- | --- |
+| `dart format --output=none --set-exit-if-changed .` | 最终 97 个 Dart 文件，0 项变更。 |
+| `flutter analyze --no-pub` | 0 项问题。 |
+| `flutter test --no-pub --reporter expanded` | 58/58。新增核对新账本预设、中英名称别名、防重复、旧分类和分录保留、异常回滚。 |
+| `flutter test --no-pub --no-uninstall --dart-define=REVIEW_SCREENSHOTS=true integration_test/review_suite.dart -d <设备ID> --reporter expanded -v` | Redmi K20 Pro，Android 14 / API 34，6/6。验证旧账本补充并保留原账单、重复补充、二级分类记账、创建新账本，以及现有记账和统计流程。 |
+| `flutter build apk --debug --no-pub` | 普通入口构建成功，206,208,792 字节。真机已覆盖安装并启动。 |
+| `git diff --check` | 通过。 |
+
+验收 APK 位于 `.phase05-categories/app-debug.apk`，SHA-256 为 `546b6e363b95ad27854bfc632c1615afd99f704d0db6f97941bbac344f24a53c`。主分类和二级分类的真机截图分别位于 `.phase05-categories/screens/categories.png` 和 `.phase05-categories/screens/entry.png`，来自隔离的合成账本。锁屏中断后，解锁并临时保持亮屏完成测试，随后恢复设备亮屏设置。
+
 ## 后续策略
 
 | 测试层 | 范围 |

@@ -9,7 +9,6 @@ import 'package:accounting/features/ledger/application/ledger_view_models.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
 import 'package:accounting/features/ledger/domain/insight_models.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
-import 'package:accounting/features/ledger/domain/ledger_management.dart';
 import 'package:accounting/features/ledger/presentation/ledger_format.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -54,15 +53,8 @@ void main() {
         final income = catalog.categories.values.firstWhere(
           (item) => item.kind == CategoryKind.income,
         );
-        final breakfast = await repo.saveCategory(
-          bookId: book.id,
-          name: '早餐',
-          kind: CategoryKind.expense,
-          parentId: food.id,
-          position: 1,
-          hidden: false,
-          archived: false,
-          decoration: (symbol: LedgerSymbol.food, tint: LedgerTint.green),
+        final breakfast = catalog.categoryProfiles.values.singleWhere(
+          (item) => item.parentId == food.id && item.category.name == '早餐',
         );
         final now = DateTime.now();
         final yesterday = civilShift(now, -1);
@@ -108,9 +100,17 @@ void main() {
         await screen.see(find.text('收入 ¥2,450.00'));
         await screenshot('home');
         await screen.tap(find.text('记一笔'));
+        await screen.see(find.text('居住'));
+        await screenshot('categories');
         await screen.tap(find.text('餐饮').last);
         await screen.tap(find.text('早餐').last);
         await screen.typeAmount('8.80');
+        final categoryScroll = find.ancestor(
+          of: find.text('早餐').last,
+          matching: find.byType(Scrollable),
+        );
+        tester.state<ScrollableState>(categoryScroll.first).position.jumpTo(0);
+        await tester.pumpAndSettle();
         await screenshot('entry');
 
         await screen.tap(

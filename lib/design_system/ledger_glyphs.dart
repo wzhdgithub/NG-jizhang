@@ -102,6 +102,79 @@ abstract final class LedgerGlyphs {
     GlyphPolyline([GlyphVertex(7, 17), GlyphVertex(14, 17)]),
   ]);
 
+  static const home = Glyph([
+    GlyphPolyline([
+      GlyphVertex(4, 11),
+      GlyphVertex(12, 4),
+      GlyphVertex(20, 11),
+    ]),
+    GlyphPolyline([
+      GlyphVertex(6, 10),
+      GlyphVertex(6, 20),
+      GlyphVertex(18, 20),
+      GlyphVertex(18, 10),
+    ]),
+    GlyphPolyline([
+      GlyphVertex(10, 20),
+      GlyphVertex(10, 14),
+      GlyphVertex(14, 14),
+      GlyphVertex(14, 20),
+    ]),
+  ]);
+
+  static const phone = Glyph([
+    GlyphBox(7, 3.5, 17, 20.5, 2.5),
+    GlyphPolyline([GlyphVertex(11, 17.5), GlyphVertex(13, 17.5)]),
+  ]);
+
+  static const health = Glyph([
+    GlyphBox(4, 6, 20, 20, 3),
+    GlyphPolyline([
+      GlyphVertex(9, 6),
+      GlyphVertex(9, 4),
+      GlyphVertex(15, 4),
+      GlyphVertex(15, 6),
+    ]),
+    GlyphPolyline([GlyphVertex(12, 10), GlyphVertex(12, 16)]),
+    GlyphPolyline([GlyphVertex(9, 13), GlyphVertex(15, 13)]),
+  ]);
+
+  static const leisure = Glyph([
+    GlyphBox(4, 7, 20, 17, 4),
+    GlyphPolyline([GlyphVertex(9, 10), GlyphVertex(9, 14)]),
+    GlyphPolyline([GlyphVertex(7, 12), GlyphVertex(11, 12)]),
+    GlyphCircle(15.5, 12, 0.9, solid: true),
+  ]);
+
+  static const gift = Glyph([
+    GlyphBox(4.5, 8, 19.5, 20, 2),
+    GlyphPolyline([GlyphVertex(5, 12), GlyphVertex(19, 12)]),
+    GlyphPolyline([GlyphVertex(12, 8), GlyphVertex(12, 20)]),
+    GlyphPolyline([
+      GlyphVertex(12, 8),
+      GlyphVertex(7, 7, 1.5),
+      GlyphVertex(7, 4, 2),
+      GlyphVertex(10, 5, 1.5),
+      GlyphVertex(12, 8),
+      GlyphVertex(14, 5, 1.5),
+      GlyphVertex(17, 4, 2),
+      GlyphVertex(17, 7, 1.5),
+      GlyphVertex(12, 8),
+    ]),
+  ]);
+
+  static const travel = Glyph([
+    GlyphBox(5, 7, 19, 20, 2),
+    GlyphPolyline([
+      GlyphVertex(10, 7),
+      GlyphVertex(10, 4),
+      GlyphVertex(14, 4),
+      GlyphVertex(14, 7),
+    ]),
+    GlyphPolyline([GlyphVertex(9, 10), GlyphVertex(9, 17)]),
+    GlyphPolyline([GlyphVertex(15, 10), GlyphVertex(15, 17)]),
+  ]);
+
   static const delete = Glyph([
     GlyphPolyline([
       GlyphVertex(3, 12),

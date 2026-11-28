@@ -37,9 +37,17 @@ void main() {
         matching: find.text(label),
       );
       try {
-        final catalog = await repo.openCatalog(
-          defaultCatalog('zh'),
-          initialWalletTypes: defaultWalletTypes,
+        final seed = defaultCatalog('zh');
+        final catalog = await repo.openCatalog((
+          name: seed.name,
+          currency: seed.currency,
+          accounts: seed.accounts,
+          categories: [],
+        ), initialWalletTypes: defaultWalletTypes);
+        final food = await repo.createCategory(
+          bookId: catalog.book.id,
+          name: '餐饮',
+          kind: CategoryKind.expense,
         );
         final book = catalog.book;
         final cash = catalog.accounts.first;
@@ -47,9 +55,6 @@ void main() {
             .singleWhere((item) => item.type == WalletType.creditCard)
             .account;
         final date = DateTime.now();
-        final food = catalog.categories.values.firstWhere(
-          (item) => item.kind == CategoryKind.expense,
-        );
         final expense = await repo.post(
           bookId: book.id,
           occurredAt: date,
@@ -99,6 +104,20 @@ void main() {
         await screen.tap(labeled('返回'));
         await screen.tap(dock('我的'));
         await screen.tap(find.text('分类管理'));
+        await screen.tap(find.text('补充常用分类'));
+        await screen.tap(find.text('确定'));
+        await screen.see(find.text('已补充 61 个分类'));
+        await screen.tap(find.text('补充常用分类'));
+        await screen.tap(find.text('确定'));
+        await screen.see(find.text('当前账本已有可补充的全部常用分类'));
+        final recorded = (await repo.list(book.id))
+            .singleWhere((entry) => entry.cursor.id == expense.id);
+        expect(recorded.categoryId, food.id);
+        await tester.scrollUntilVisible(
+          labeled('新建分类'),
+          -220,
+          scrollable: find.byType(Scrollable).last,
+        );
         await screen.tap(labeled('新建分类'));
         await tester.enterText(find.byType(EditableText).first, '阶段04二级分类');
         await screen.tap(find.text('上级分类 · 一级分类'));
@@ -177,7 +196,9 @@ void main() {
           (await repo.openCatalog(defaultCatalog('zh'))).book.name,
           '阶段04测试账本',
         );
-        final destination = (await repo.openCatalog(defaultCatalog('zh'))).book;
+        final target = await repo.openCatalog(defaultCatalog('zh'));
+        expect(target.categories, hasLength(62));
+        final destination = target.book;
         await screen.tap(labeled('搜索账单'));
         await screen.tap(find.text('批量操作'));
         await screen.tap(find.byKey(ValueKey('browse-${expense.id}')));

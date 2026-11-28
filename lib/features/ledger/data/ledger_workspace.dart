@@ -4,7 +4,7 @@ typedef CatalogSeed = ({
   String name,
   Currency currency,
   List<({String name, AccountKind kind})> accounts,
-  List<({String name, CategoryKind kind})> categories,
+  List<CategoryPreset> categories,
 });
 
 typedef LedgerCatalog = ({
@@ -75,13 +75,66 @@ extension LedgerWorkspace on DriftLedgerRepository {
         );
       }
     }
-    for (final category in seed.categories) {
-      await createCategory(
-        bookId: book.id,
-        name: category.name,
-        kind: category.kind,
-      );
+    await addCategoryPresets(book.id, seed.categories);
+  });
+
+  Future<int> addCategoryPresets(
+    String bookId,
+    List<CategoryPreset> presets,
+  ) => _db.transaction(() async {
+    await _book(bookId);
+    final groups = <(CategoryKind, String?), List<CategoryProfile>>{};
+    for (final existing in await categoryProfiles(bookId)) {
+      groups
+          .putIfAbsent((existing.category.kind, existing.parentId), () => [])
+          .add(existing);
     }
+    var added = 0;
+
+    Future<CategoryProfile?> add(
+      CategoryPreset preset,
+      PresetCategoryName label, {
+      String? parentId,
+    }) async {
+      final peers = groups.putIfAbsent((preset.kind, parentId), () => []);
+      final names = {label.name.toLowerCase(), label.alternate.toLowerCase()};
+      final matches = peers
+          .where(
+            (item) => names.contains(item.category.name.trim().toLowerCase()),
+          )
+          .toList();
+      if (matches.isNotEmpty) {
+        // An ambiguous match cannot safely be used as a parent.
+        return matches.length == 1 ? matches.single : null;
+      }
+      final profile = await saveCategory(
+        bookId: bookId,
+        name: label.name,
+        kind: preset.kind,
+        parentId: parentId,
+        position: peers.lastOrNull?.position ?? 0,
+        hidden: false,
+        archived: false,
+        decoration: preset.decoration,
+      );
+      peers.add(profile);
+      added++;
+      return profile;
+    }
+
+    for (final preset in presets) {
+      final root = await add(preset, preset.label);
+      if (root == null ||
+          root.hidden ||
+          root.archived ||
+          root.mergedId != null) {
+        continue;
+      }
+      for (final child in preset.children) {
+        await add(preset, child, parentId: root.category.id);
+      }
+    }
+    return added;
   });
 
   Future<LedgerCatalog> catalogForBook(String bookId) =>

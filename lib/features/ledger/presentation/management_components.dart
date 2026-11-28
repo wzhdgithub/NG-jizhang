@@ -50,6 +50,12 @@ String symbolLabel(AppLocalizations strings, LedgerSymbol symbol) =>
       LedgerSymbol.income => strings.symbolIncome,
       LedgerSymbol.chart => strings.symbolChart,
       LedgerSymbol.person => strings.symbolPerson,
+      LedgerSymbol.home => strings.symbolHome,
+      LedgerSymbol.phone => strings.symbolPhone,
+      LedgerSymbol.health => strings.symbolHealth,
+      LedgerSymbol.leisure => strings.symbolLeisure,
+      LedgerSymbol.gift => strings.symbolGift,
+      LedgerSymbol.travel => strings.symbolTravel,
     };
 
 Glyph ledgerSymbol(LedgerSymbol symbol) => switch (symbol) {
@@ -61,6 +67,12 @@ Glyph ledgerSymbol(LedgerSymbol symbol) => switch (symbol) {
   LedgerSymbol.income => LedgerGlyphs.income,
   LedgerSymbol.chart => LedgerGlyphs.chart,
   LedgerSymbol.person => LedgerGlyphs.person,
+  LedgerSymbol.home => LedgerGlyphs.home,
+  LedgerSymbol.phone => LedgerGlyphs.phone,
+  LedgerSymbol.health => LedgerGlyphs.health,
+  LedgerSymbol.leisure => LedgerGlyphs.leisure,
+  LedgerSymbol.gift => LedgerGlyphs.gift,
+  LedgerSymbol.travel => LedgerGlyphs.travel,
 };
 
 String tintLabel(AppLocalizations strings, LedgerTint tint) => switch (tint) {

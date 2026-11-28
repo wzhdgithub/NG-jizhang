@@ -1,5 +1,6 @@
 import 'package:accounting/app/bootstrap/ledger_storage.dart';
 import 'package:accounting/core/money/money.dart';
+import 'package:accounting/features/ledger/application/category_presets.dart';
 import 'package:accounting/features/ledger/application/ledger_view_models.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
@@ -196,6 +197,15 @@ final class ManagementActions {
       decoration: decoration,
     );
     _catalogChanged();
+  }
+
+  Future<int> addCategoryPresets(String bookId, String language) async {
+    final added = await _repository.addCategoryPresets(
+      bookId,
+      defaultCategoryPresets(language),
+    );
+    if (added > 0) _catalogChanged();
+    return added;
   }
 
   Future<void> removeCategory(String bookId, String id) async {

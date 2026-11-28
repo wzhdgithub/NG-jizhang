@@ -1,5 +1,6 @@
 import 'package:accounting/app/bootstrap/ledger_storage.dart';
 import 'package:accounting/core/money/money.dart';
+import 'package:accounting/features/ledger/application/category_presets.dart';
 import 'package:accounting/features/ledger/application/management_view_models.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
@@ -31,17 +32,7 @@ CatalogSeed defaultCatalog(String language) {
         (name: name, kind: AccountKind.asset),
       (name: strings.creditCard, kind: AccountKind.liability),
     ],
-    categories: [
-      for (final name in [
-        strings.food,
-        strings.transport,
-        strings.shopping,
-        strings.other,
-      ])
-        (name: name, kind: CategoryKind.expense),
-      for (final name in [strings.salary, strings.other])
-        (name: name, kind: CategoryKind.income),
-    ],
+    categories: defaultCategoryPresets(language),
   );
 }
 
