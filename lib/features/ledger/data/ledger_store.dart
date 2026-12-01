@@ -225,11 +225,20 @@ final class LedgerStore {
       for (var day = 1; day <= days; day++)
         calendarDay(DateTime(month.year, month.month, day)),
     ];
-    final values = List.filled(days, '(?, ?, ?)').join(', ');
+    final byDate = await flowWindows(bookId, ranges);
+    return {for (final entry in byDate.entries) entry.key.day: entry.value};
+  }
+
+  Future<Map<DateTime, BookTotals>> flowWindows(
+    String bookId,
+    List<DateRange> ranges,
+  ) async {
+    if (ranges.isEmpty) return const {};
+    final values = List.filled(ranges.length, '(?, ?, ?)').join(', ');
     final rows = await db.rows(
       '''
       WITH days(day, from_time, to_time) AS (VALUES $values)
-      SELECT d.day,
+      SELECT d.day AS position,
         ${sumSql("CASE WHEN e.bucket = 'income' THEN -e.book_minor ELSE 0 END", 'income')},
         ${sumSql("CASE WHEN e.bucket = 'expense' THEN e.book_minor ELSE 0 END", 'expense')}
       FROM days d JOIN transactions t ON t.occurred_at >= d.from_time AND t.occurred_at < d.to_time
@@ -239,7 +248,7 @@ final class LedgerStore {
     ''',
       [
         for (final (index, range) in ranges.indexed) ...[
-          index + 1,
+          index,
           range.start.millisecondsSinceEpoch,
           range.end.millisecondsSinceEpoch,
         ],
@@ -248,7 +257,7 @@ final class LedgerStore {
     );
     return {
       for (final row in rows)
-        row.read<int>('day'): (
+        ranges[row.read<int>('position')].start: (
           income: sumValue(row, 'income'),
           expense: sumValue(row, 'expense'),
         ),

@@ -23,9 +23,9 @@ class _LedgerBranchesState extends State<LedgerBranches>
     duration: LedgerMotion.fast,
     value: 1,
   );
-  late final _opacity = _motion
+  late final _position = _motion
       .drive(CurveTween(curve: LedgerMotion.curve))
-      .drive(Tween<double>(begin: .82, end: 1));
+      .drive(Tween<Offset>(begin: const Offset(0, .008), end: Offset.zero));
 
   @override
   void didUpdateWidget(LedgerBranches oldWidget) {
@@ -45,23 +45,26 @@ class _LedgerBranchesState extends State<LedgerBranches>
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        for (final (index, child) in widget.branches.indexed)
-          Offstage(
-            offstage: index != widget.index,
-            child: TickerMode(
-              enabled: index == widget.index,
-              child: FadeTransition(
-                opacity: reduceMotion
-                    ? const AlwaysStoppedAnimation(1.0)
-                    : _opacity,
-                child: child,
+    return ColoredBox(
+      color: LedgerColors.of(context).background,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          for (final (index, child) in widget.branches.indexed)
+            Offstage(
+              offstage: index != widget.index,
+              child: TickerMode(
+                enabled: index == widget.index,
+                child: SlideTransition(
+                  position: reduceMotion
+                      ? const AlwaysStoppedAnimation(Offset.zero)
+                      : _position,
+                  child: child,
+                ),
               ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }

@@ -12,13 +12,20 @@ extension LedgerContext on BuildContext {
 }
 
 class LedgerScroll extends StatelessWidget {
-  const LedgerScroll({
+  const LedgerScroll({super.key, required this.children, this.bottomSpace = 24})
+    : slivers = null,
+      controller = null;
+
+  const LedgerScroll.slivers({
     super.key,
-    required this.children,
+    required this.slivers,
+    this.controller,
     this.bottomSpace = 24,
-  });
+  }) : children = const [];
 
   final List<Widget> children;
+  final List<Widget>? slivers;
+  final ScrollController? controller;
   final double bottomSpace;
 
   @override
@@ -34,19 +41,27 @@ class LedgerScroll extends StatelessWidget {
             0.0,
             double.infinity,
           );
+          final safeArea = MediaQuery.paddingOf(context);
+          final insets = EdgeInsets.fromLTRB(
+            edge + margin + safeArea.left,
+            safeArea.top + LedgerSpace.md,
+            edge + margin + safeArea.right,
+            bottomSpace,
+          );
+          final sections = slivers;
           return Padding(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.paddingOf(context).bottom,
-            ),
-            child: ListView(
-              padding: EdgeInsets.fromLTRB(
-                edge + margin + MediaQuery.paddingOf(context).left,
-                MediaQuery.paddingOf(context).top + LedgerSpace.md,
-                edge + margin + MediaQuery.paddingOf(context).right,
-                bottomSpace,
-              ),
-              children: children,
-            ),
+            padding: EdgeInsets.only(bottom: safeArea.bottom),
+            child: sections == null
+                ? ListView(padding: insets, children: children)
+                : CustomScrollView(
+                    controller: controller,
+                    slivers: [
+                      SliverPadding(
+                        padding: insets,
+                        sliver: SliverMainAxisGroup(slivers: sections),
+                      ),
+                    ],
+                  ),
           );
         },
       ),

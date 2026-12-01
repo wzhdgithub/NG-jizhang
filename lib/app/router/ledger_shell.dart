@@ -52,6 +52,7 @@ class _LedgerShellState extends State<LedgerShell> {
     final colors = context.tones;
     final navigation = widget.navigation;
     return GlassScene(
+      active: keyboard == 0,
       child: Stack(
         fit: StackFit.expand,
         children: [

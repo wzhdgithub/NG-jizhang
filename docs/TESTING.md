@@ -195,6 +195,41 @@ Android 15 模拟器通过系统授权界面授予通知访问，验证无授权
 
 在系统 Files 分享一张合成小票，普通入口等待用户选择识别，复核页显示 ¥29.80 与 2026-12-01 10:32。确认后待确认列表清空，首页支出更新为 ¥29.80。测试后恢复模拟器 Wi-Fi、移动数据和 Google Play 服务。截图位于 `.phase09/screens/`，包括 `android-settings.png`、`shared-receipt.png`、`shared-ocr-review.png`、`desktop-widget.png`、`launcher-shortcuts.png`。模拟器重新安装普通入口时，Flutter install 重置了测试沙箱。真机测试显式使用 `--no-uninstall`，账务在独立临时库执行。真实微信、支付宝交易通知样式、多厂商后台送达和预测性返回动画体验待进一步验收。
 
+## 阶段 10 体验和性能
+
+### Redmi K20 Pro / Android 14 Profile
+
+基线业务代码为阶段 09 的 `1b218f6`。基线和当前版本均通过 `flutter build apk --profile --no-pub --target-platform android-arm64 -t tool/performance_main.dart` 生成，包名均为 `dev.localfinance.accounting.benchmark`。通过 VM Service 执行 `ext.accounting.profile` 的 `seed`、`query`、`start`、`stop` 操作。同一个私有合成库含 100,000 条人民币支出，种子校验包含 SQLite、外键、分录、拆分及版本引用。金额排序夹具故意使用相同金额。
+
+| 场景 | 基线 | 当前 |
+| --- | ---: | ---: |
+| 首页分页，七次中位耗时 | 3.73 ms | 1.81 ms |
+| 第 75,000 条后的游标分页 | 2.20 ms | 1.32 ms |
+| 最近账单搜索 | 0.88 ms | 0.71 ms |
+| 按金额排序 | 87.85 ms | 89.76 ms |
+| 全局文本搜索无匹配 | 393.82 ms | 38.55 ms |
+| 组合资产查询 | 71.11 ms | 74.05 ms |
+| Android 首次显示，两次进程冷启动 | 872 / 699 ms | 822 / 670 ms |
+| Flutter 首帧光栅结束，以上两次 | 373 / 269 ms | 345 / 249 ms |
+| 滚动 UI P95 | 1.04 ms | 1.63 ms |
+| 滚动光栅 P95 | 9.90 ms | 9.96 ms |
+| 滚动超预算帧 | 3 / 346 | 5 / 373 |
+| 静止六秒新增帧 | 0 | 0 |
+
+使用 Impeller OpenGLES，实际刷新率 90 Hz。进程冷启动每次停止测试包后使用 `flutter run --profile --trace-startup`，分别记录系统 Displayed 事件和 Flutter 首帧。完整账本可交互时刻留待进一步测量。滚动采集同一设备、分辨率和玻璃主题下六次 480 ms 手势，构建或光栅任一线程超过 11.11 ms 计为超预算。分页查询与全局无匹配检索的改善可在该夹具复查，滚动光栅耗时接近基线。
+
+DevTools 2.61.0 Performance 连接真机验证帧图和 Impeller，`.phase10/devtools-performance.png` 记录界面。VM Service 两份滚动时间线和逐帧原始数据位于 `.phase10/*-scroll.timeline.json` 与 `.phase10/*-scroll.json`。Android 内存单次快照基线 PSS 171,619 KiB、交换 PSS 74,900 KiB，当前 PSS 211,629 KiB、交换 PSS 9,131 KiB。两次快照的系统内存状态差异较大，稳态内存和厂商 GPU 计数器需专门复测。
+
+### 构建与界面
+
+- 格式检查及静态分析通过。主机 `flutter test --no-pub` 84/84，包含惰性布局及翻页回顶、分类合并文字查找、已归档标签匹配、整日小计、退款、窄屏大字号和预测性返回取消及完成。
+- `android/gradlew.bat :app:testDebugUnitTest --rerun` 使用 Android Studio JBR 21，5/5。
+- Redmi K20 Pro 使用 `flutter test --no-pub --no-uninstall --no-enable-impeller` 逐项验证九项隔离集成场景。合跑八项通过，日历管理场景随惰性列表改为实际滚动核对账单并返回页首，再单独运行通过。覆盖 OCR、加密恢复、拆分报销、快记、退款、回收站、管理、图表预算和旧库迁移。
+- Debug APK 240,108,605 字节，验收路径 `.phase10/app-debug.apk`，SHA-256 `16f97e96b6c0a551ecec8f946fc8ac3488bae35deedb9afe50e179671a1b4b66`。独立性能包位于 `.phase10/optimized-profile.apk`。
+- 真机使用合成库验证了账单、统计、资产、我的、快记及账单详情，截图位于 `.phase10/screens/`。Android 左缘返回实际显示底下的账单页并完成返回，手势中途画面见 `predictive-back.png`。
+- 初次隔离构建的包名配置被 Gradle 覆盖，首次安装占用了常规开发包位。合成种子仅在核验独立目录后写入，误安装期间未执行种子写入。随后覆盖恢复阶段 09 APK。后续 Profile 构建在安装前通过 APK 元数据核验独立包名。真机开发应用沙箱全程保留。
+- 普通 Debug APK 已覆盖安装并启动，原亮屏设置已恢复。真机结果仅覆盖 90 Hz。60 Hz、120 Hz、完整回归压力矩阵和发布 APK 留待后续验收。外观偏好当前在会话内生效，跨进程持久化列入发布验收。
+
 ## 后续策略
 
 | 测试层 | 范围 |

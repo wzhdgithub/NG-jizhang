@@ -22,6 +22,7 @@ class LedgerTransition extends StatefulWidget {
 class _LedgerTransitionState extends State<LedgerTransition>
     with WidgetsBindingObserver {
   ModalRoute<Object?>? _gestureRoute;
+  SwipeEdge? _gestureEdge;
 
   @override
   void initState() {
@@ -45,6 +46,7 @@ class _LedgerTransitionState extends State<LedgerTransition>
       return false;
     }
     _gestureRoute = route;
+    _gestureEdge = backEvent.swipeEdge;
     route.handleStartBackGesture(progress: 1 - backEvent.progress);
     return true;
   }
@@ -77,9 +79,19 @@ class _LedgerTransitionState extends State<LedgerTransition>
       child: widget.child,
       builder: (context, child) {
         final position = widget.animation.value;
-        final progress = route?.popGestureInProgress == true
+        final interactive = route?.popGestureInProgress == true;
+        final progress = interactive
             ? position
             : LedgerMotion.curve.transform(position);
+        final edge = _gestureEdge;
+        if (interactive && edge != null && !widget.sheet) {
+          final distance = 1 - progress;
+          final direction = edge == SwipeEdge.left ? 1 : -1;
+          return Transform.translate(
+            offset: Offset(44 * direction * distance, 0),
+            child: Transform.scale(scale: 1 - .045 * distance, child: child),
+          );
+        }
         return FractionalTranslation(
           translation: Offset(0, (widget.sheet ? 1.0 : .025) * (1 - progress)),
           child: Opacity(opacity: widget.sheet ? 1 : progress, child: child),

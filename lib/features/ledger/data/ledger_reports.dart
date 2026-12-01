@@ -44,15 +44,13 @@ extension LedgerReports on DriftLedgerRepository {
         .map((entry) => calendarDay(entry.cursor.occurredAt.toLocal()))
         .toSet()
         .toList();
-    final book = await _book(bookId);
-    final values = await _reportWindows((
-      bookId: bookId,
-      currency: book.currency,
-    ), days);
+    final values = await _store.flowWindows(bookId, days);
     return (
       entries: entries,
       totals: {
-        for (final (index, day) in days.indexed) day.start: values[index].flow,
+        for (final day in days)
+          day.start:
+              values[day.start] ?? (income: BigInt.zero, expense: BigInt.zero),
       },
     );
   });

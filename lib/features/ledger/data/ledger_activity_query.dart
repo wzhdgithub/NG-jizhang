@@ -25,6 +25,7 @@ extension LedgerActivitySearch on DriftLedgerRepository {
     final direction = descending ? 'DESC' : 'ASC';
     final cursorOperator = descending ? '<' : '>';
     final text = filter.text.trim();
+    final searching = text.isNotEmpty;
     final book = filter.bookId == null ? null : await _book(filter.bookId!);
     final currency = filter.valuationCurrency ?? book?.currency.code;
     if (ranged != null && !ranged.start.isBefore(ranged.end) ||
@@ -62,17 +63,21 @@ extension LedgerActivitySearch on DriftLedgerRepository {
         '''
         EXISTS (SELECT 1 FROM transaction_tags x WHERE x.transaction_id = t.id AND x.tag_id = ?)
       ''',
-      if (text.isNotEmpty)
+      if (searching)
         '''
-        (instr(lower(COALESCE(t.memo, '')), lower(?)) > 0 OR
-         EXISTS (SELECT 1 FROM transaction_entries a JOIN accounts w ON a.account_id = w.id
-           WHERE a.transaction_id = t.id AND instr(lower(w.name), lower(?)) > 0) OR
-         EXISTS (SELECT 1 FROM transaction_splits s JOIN categories k ON s.category_id = k.id
-           LEFT JOIN categories target ON k.merged_id = target.id
-           WHERE s.transaction_id = t.id AND (instr(lower(k.name), lower(?)) > 0
-             OR instr(lower(COALESCE(target.name, '')), lower(?)) > 0)) OR
-         EXISTS (SELECT 1 FROM transaction_tags x JOIN tags g ON x.tag_id = g.id
-           WHERE x.transaction_id = t.id AND instr(lower(g.name), lower(?)) > 0))
+        (instr(lower(COALESCE(t.memo, '')), (SELECT value FROM needle)) > 0 OR
+         CASE WHEN EXISTS (SELECT 1 FROM named_accounts) THEN EXISTS (
+           SELECT 1 FROM transaction_entries a
+           WHERE a.transaction_id = t.id AND a.account_id IN (SELECT id FROM named_accounts)
+         ) END OR
+         CASE WHEN EXISTS (SELECT 1 FROM named_categories) THEN EXISTS (
+           SELECT 1 FROM transaction_splits s
+           WHERE s.transaction_id = t.id AND s.category_id IN (SELECT id FROM named_categories)
+         ) END OR
+         CASE WHEN EXISTS (SELECT 1 FROM named_tags) THEN EXISTS (
+           SELECT 1 FROM transaction_tags x
+           WHERE x.transaction_id = t.id AND x.tag_id IN (SELECT id FROM named_tags)
+         ) END)
       ''',
       if (filter.minimum != null) '$primary >= ?',
       if (filter.maximum != null) '$primary <= ?',
@@ -83,6 +88,7 @@ extension LedgerActivitySearch on DriftLedgerRepository {
     ];
     final rows = await _db.rows(
       '''
+      ${searching ? _searchNames : ''}
       SELECT t.*, e.account_id, e.minor, e.currency_code, c.scale,
         b.name AS book_name, b.currency_code AS valuation_currency, bc.scale AS valuation_scale,
         $primary AS worth,
@@ -99,6 +105,7 @@ extension LedgerActivitySearch on DriftLedgerRepository {
       LIMIT ?
     ''',
       [
+        if (searching) text,
         if (book != null) book.id,
         if (filter.valuationCurrency != null) filter.valuationCurrency!,
         if (ranged != null) ...[
@@ -113,8 +120,6 @@ extension LedgerActivitySearch on DriftLedgerRepository {
             filter.categoryId!,
         ],
         if (filter.tagId != null) filter.tagId!,
-        if (text.isNotEmpty)
-          for (var index = 0; index < 5; index++) text,
         if (filter.minimum != null) filter.minimum!,
         if (filter.maximum != null) filter.maximum!,
         if (after != null) ...[
@@ -215,6 +220,25 @@ extension LedgerActivitySearch on DriftLedgerRepository {
     return result;
   });
 }
+
+// Resolve names once. A name with no matches skips the correlated
+// transaction lookup even when the memo search scans the full ledger.
+const _searchNames = '''
+  WITH needle(value) AS (VALUES (lower(?))),
+    named_accounts(id) AS MATERIALIZED (
+      SELECT id FROM accounts, needle WHERE instr(lower(name), needle.value) > 0
+    ),
+    named_categories(id) AS MATERIALIZED (
+      SELECT k.id FROM categories k
+      LEFT JOIN categories target ON k.merged_id = target.id
+      CROSS JOIN needle
+      WHERE instr(lower(k.name), needle.value) > 0
+        OR instr(lower(COALESCE(target.name, '')), needle.value) > 0
+    ),
+    named_tags(id) AS MATERIALIZED (
+      SELECT id FROM tags, needle WHERE instr(lower(name), needle.value) > 0
+    )
+''';
 
 TransactionSummary _summaryRow(QueryRow row) => (
   cursor: (

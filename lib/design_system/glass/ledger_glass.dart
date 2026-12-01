@@ -6,9 +6,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 class GlassScene extends ConsumerWidget {
-  const GlassScene({super.key, required this.child});
+  const GlassScene({super.key, required this.child, this.active = true});
 
   final Widget child;
+  final bool active;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -16,11 +17,18 @@ class GlassScene extends ConsumerWidget {
       visualSettingsProvider.select((settings) => settings.glass),
     );
     final lowMemory =
-        ref.watch(deviceAppearanceProvider).value?.lowMemory ?? false;
+        mode == GlassMode.automatic &&
+        ref.watch(
+              deviceAppearanceProvider.select(
+                (state) => state.value?.lowMemory,
+              ),
+            ) ==
+            true;
     final enabled =
+        active &&
         mode != GlassMode.off &&
         ui.ImageFilter.isShaderFilterSupported &&
-        (mode != GlassMode.automatic || !lowMemory);
+        !lowMemory;
     return prism.LiquidGlassScope(
       enabled: enabled,
       quality: mode == GlassMode.ultra

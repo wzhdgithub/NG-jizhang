@@ -28,71 +28,74 @@ class LiveDashboardPage extends ConsumerWidget {
     final colors = context.tones;
     final provider = ledgerCatalogProvider(strings.localeName);
     final catalog = ref.watch(provider);
-    return LedgerScroll(
+    return LedgerScroll.slivers(
       bottomSpace: LedgerDock.contentInset(context),
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: prism.PressSurface(
-                fill: const Color(0x00000000),
-                shape: RoundedRectangleBorder(borderRadius: LedgerSpace.tile),
-                minimum: const BoxConstraints(
-                  minHeight: LedgerSpace.controlHeight,
-                ),
-                onPressed: () => context.push('/books'),
-                child: Row(
-                  children: [
-                    GlyphIcon(
-                      LedgerGlyphs.book,
-                      color: colors.accent,
-                      size: 23,
-                    ),
-                    const SizedBox(width: LedgerSpace.xs),
-                    Expanded(
-                      child: Text(
-                        catalog.value?.book.name ?? strings.ledger,
-                        style: LedgerType.section(colors.ink),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+      slivers: [
+        SliverToBoxAdapter(
+          child: Row(
+            children: [
+              Expanded(
+                child: prism.PressSurface(
+                  fill: const Color(0x00000000),
+                  shape: RoundedRectangleBorder(borderRadius: LedgerSpace.tile),
+                  minimum: const BoxConstraints(
+                    minHeight: LedgerSpace.controlHeight,
+                  ),
+                  onPressed: () => context.push('/books'),
+                  child: Row(
+                    children: [
+                      GlyphIcon(
+                        LedgerGlyphs.book,
+                        color: colors.accent,
+                        size: 23,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: LedgerSpace.xs),
+                      Expanded(
+                        child: Text(
+                          catalog.value?.book.name ?? strings.ledger,
+                          style: LedgerType.section(colors.ink),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            LedgerIconButton(
-              glyph: Glyphs.search,
-              label: strings.search,
-              onPressed: () => context.push('/activity?global=true'),
-            ),
-            const SizedBox(width: LedgerSpace.xxs),
-            LedgerIconButton(
-              glyph: LedgerGlyphs.calendar,
-              label: strings.calendar,
-              onPressed: () => context.push('/activity?calendar=true'),
-            ),
-            const QuickAmountPrivacy(),
-          ],
+              LedgerIconButton(
+                glyph: Glyphs.search,
+                label: strings.search,
+                onPressed: () => context.push('/activity?global=true'),
+              ),
+              const SizedBox(width: LedgerSpace.xxs),
+              LedgerIconButton(
+                glyph: LedgerGlyphs.calendar,
+                label: strings.calendar,
+                onPressed: () => context.push('/activity?calendar=true'),
+              ),
+              const QuickAmountPrivacy(),
+            ],
+          ),
         ),
-        const SizedBox(height: LedgerSpace.sm),
-        LedgerResult(
+        const SliverToBoxAdapter(child: SizedBox(height: LedgerSpace.sm)),
+        LedgerResult.sliver(
           value: catalog,
           retry: () => ref.invalidate(provider),
-          builder: (catalog) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              DashboardOverview(book: catalog.book),
-              Padding(
-                padding: const EdgeInsets.only(top: LedgerSpace.md),
-                child: Row(
-                  children: [
-                    Expanded(child: SectionHeading(strings.flow)),
-                    LedgerButton(
-                      label: strings.filtersLabel,
-                      onPressed: () => context.push('/activity'),
-                    ),
-                  ],
+          builder: (catalog) => SliverMainAxisGroup(
+            slivers: [
+              SliverToBoxAdapter(child: DashboardOverview(book: catalog.book)),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: LedgerSpace.md),
+                  child: Row(
+                    children: [
+                      Expanded(child: SectionHeading(strings.flow)),
+                      LedgerButton(
+                        label: strings.filtersLabel,
+                        onPressed: () => context.push('/activity'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               _Activity(key: ValueKey(catalog.book.id), catalog: catalog),
@@ -186,47 +189,51 @@ class LiveProfilePage extends StatelessWidget {
   }
 }
 
-class RecyclePage extends StatelessWidget {
+class RecyclePage extends ConsumerWidget {
   const RecyclePage({super.key});
 
   @override
-  Widget build(BuildContext context) => _CatalogPage(
-    title: context.strings.recycleBin,
-    standalone: true,
-    content: (context, catalog) => [
-      _Activity(
-        key: ValueKey(catalog.book.id),
-        catalog: catalog,
-        deleted: true,
-      ),
-    ],
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final strings = context.strings;
+    final provider = ledgerCatalogProvider(strings.localeName);
+    final catalog = ref.watch(provider);
+    return LedgerScroll.slivers(
+      bottomSpace: LedgerSpace.lg,
+      slivers: [
+        SliverToBoxAdapter(
+          child: PageHeading(
+            title: strings.recycleBin,
+            eyebrow: catalog.value?.book.name,
+            onBack: () => ledgerBack(context),
+          ),
+        ),
+        LedgerResult.sliver(
+          value: catalog,
+          retry: () => ref.invalidate(provider),
+          builder: (value) => _Activity(
+            key: ValueKey(value.book.id),
+            catalog: value,
+            deleted: true,
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _CatalogPage extends ConsumerWidget {
-  const _CatalogPage({
-    required this.title,
-    required this.content,
-    this.standalone = false,
-  });
+  const _CatalogPage({required this.title, required this.content});
   final String title;
   final List<Widget> Function(BuildContext, LedgerCatalog) content;
-  final bool standalone;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final provider = ledgerCatalogProvider(context.strings.localeName);
     final catalog = ref.watch(provider);
     return LedgerScroll(
-      bottomSpace: standalone
-          ? LedgerSpace.lg
-          : LedgerDock.contentInset(context),
+      bottomSpace: LedgerDock.contentInset(context),
       children: [
-        PageHeading(
-          title: title,
-          eyebrow: catalog.value?.book.name,
-          onBack: standalone ? () => ledgerBack(context) : null,
-        ),
+        PageHeading(title: title, eyebrow: catalog.value?.book.name),
         LedgerResult(
           value: catalog,
           retry: () => ref.invalidate(provider),
@@ -254,22 +261,36 @@ class LedgerResult<T> extends StatelessWidget {
     required this.value,
     required this.builder,
     required this.retry,
-  });
+  }) : _sliver = false;
+
+  const LedgerResult.sliver({
+    super.key,
+    required this.value,
+    required this.builder,
+    required this.retry,
+  }) : _sliver = true;
+
   final AsyncValue<T> value;
   final Widget Function(T) builder;
   final VoidCallback retry;
+  final bool _sliver;
+
+  Widget _status(Widget widget) =>
+      _sliver ? SliverToBoxAdapter(child: widget) : widget;
 
   @override
   Widget build(BuildContext context) => value.when(
     data: builder,
-    loading: () => Text(context.strings.pleaseWait),
-    error: (_, _) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(context.strings.loadFailure),
-        const SizedBox(height: LedgerSpace.sm),
-        LedgerButton(label: context.strings.retry, onPressed: retry),
-      ],
+    loading: () => _status(Text(context.strings.pleaseWait)),
+    error: (_, _) => _status(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(context.strings.loadFailure),
+          const SizedBox(height: LedgerSpace.sm),
+          LedgerButton(label: context.strings.retry, onPressed: retry),
+        ],
+      ),
     ),
   );
 }
@@ -294,7 +315,7 @@ class _ActivityState extends ConsumerState<_Activity> {
       before: _boundaries.last,
       deleted: widget.deleted,
     ));
-    return LedgerResult(
+    return LedgerResult.sliver(
       value: ref.watch(provider),
       retry: () => ref.invalidate(provider),
       builder: (data) {
@@ -305,69 +326,101 @@ class _ActivityState extends ConsumerState<_Activity> {
           final day = calendarDay(entry.cursor.occurredAt.toLocal()).start;
           groups.putIfAbsent(day, () => []).add(entry);
         }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+        final rows = [
+          for (final group in groups.entries) ...[
+            (day: group.key, entry: null, first: false, last: false),
+            for (final (index, entry) in group.value.indexed)
+              (
+                day: group.key,
+                entry: entry,
+                first: index == 0,
+                last: index == group.value.length - 1,
+              ),
+          ],
+        ];
+        return SliverMainAxisGroup(
+          slivers: [
             if (page.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: LedgerSpace.sm),
-                child: Text(
-                  widget.deleted ? strings.recycleEmpty : strings.entriesEmpty,
-                ),
-              ),
-            for (final group in groups.entries) ...[
-              _ActivityDay(
-                date: group.key,
-                totals: data.totals[group.key],
-                catalog: widget.catalog,
-              ),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: context.tones.surface,
-                  borderRadius: LedgerSpace.tile,
-                ),
+              SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: LedgerSpace.xs,
+                  padding: const EdgeInsets.symmetric(vertical: LedgerSpace.sm),
+                  child: Text(
+                    widget.deleted
+                        ? strings.recycleEmpty
+                        : strings.entriesEmpty,
                   ),
-                  child: Column(
-                    children: [
-                      for (final (index, entry) in group.value.indexed) ...[
-                        if (index > 0) const LedgerRule(),
+                ),
+              ),
+            SliverList.builder(
+              itemCount: rows.length,
+              itemBuilder: (context, index) {
+                final row = rows[index];
+                final entry = row.entry;
+                if (entry == null) {
+                  return _ActivityDay(
+                    date: row.day,
+                    totals: data.totals[row.day],
+                    catalog: widget.catalog,
+                  );
+                }
+                return DecoratedBox(
+                  key: ValueKey('activity-row-${entry.cursor.id}'),
+                  decoration: BoxDecoration(
+                    color: context.tones.surface,
+                    borderRadius: BorderRadius.vertical(
+                      top: row.first ? LedgerSpace.tile.topLeft : Radius.zero,
+                      bottom: row.last
+                          ? LedgerSpace.tile.bottomLeft
+                          : Radius.zero,
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: LedgerSpace.xs,
+                    ),
+                    child: Column(
+                      children: [
+                        if (!row.first) const LedgerRule(),
                         _ActivityRow(entry: entry, catalog: widget.catalog),
                       ],
+                    ),
+                  ),
+                );
+              },
+            ),
+            if (_boundaries.length > 1 || entries.length > ledgerPageSize)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: LedgerSpace.sm),
+                  child: Wrap(
+                    spacing: LedgerSpace.sm,
+                    runSpacing: LedgerSpace.xs,
+                    children: [
+                      if (_boundaries.length > 1)
+                        LedgerButton(
+                          label: strings.previousPage,
+                          onPressed: () => _changePage(_boundaries.removeLast),
+                        ),
+                      if (entries.length > ledgerPageSize)
+                        LedgerButton(
+                          label: strings.nextPage,
+                          onPressed: () => _changePage(
+                            () => _boundaries.add(page.last.cursor),
+                          ),
+                        ),
                     ],
                   ),
-                ),
-              ),
-            ],
-            if (_boundaries.length > 1 || entries.length > ledgerPageSize)
-              Padding(
-                padding: const EdgeInsets.only(top: LedgerSpace.sm),
-                child: Wrap(
-                  spacing: LedgerSpace.sm,
-                  runSpacing: LedgerSpace.xs,
-                  children: [
-                    if (_boundaries.length > 1)
-                      LedgerButton(
-                        label: strings.previousPage,
-                        onPressed: () => setState(_boundaries.removeLast),
-                      ),
-                    if (entries.length > ledgerPageSize)
-                      LedgerButton(
-                        label: strings.nextPage,
-                        onPressed: () {
-                          setState(() => _boundaries.add(page.last.cursor));
-                          Scrollable.maybeOf(context)?.position.jumpTo(0);
-                        },
-                      ),
-                  ],
                 ),
               ),
           ],
         );
       },
     );
+  }
+
+  void _changePage(VoidCallback update) {
+    Scrollable.maybeOf(context)?.position.jumpTo(0);
+    setState(update);
   }
 }
 

@@ -37,11 +37,13 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
   late ActivityFilter? _filter = widget.initialFilter;
   final _pages = <ActivityCursor?>[null];
   final _selected = <String, ActivityHit>{};
+  final _scroll = ScrollController();
   late var _calendar = widget.showCalendar;
   bool _bulk = false;
   String? _feedback;
 
   void _update(ActivityFilter filter) {
+    _backToTop();
     setState(() {
       _filter = filter;
       _pages
@@ -52,6 +54,16 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
     });
   }
 
+  void _backToTop() {
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = context.strings;
@@ -60,16 +72,19 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
         ? ledgerCatalogProvider(strings.localeName)
         : catalogForBookProvider(scopedBook);
     final catalog = ref.watch(request);
-    return LedgerScroll(
-      children: [
-        PageHeading(
-          title: strings.browseActivity,
-          onBack: () => ledgerBack(context),
-          eyebrow: (_filter == null ? widget.global : _filter!.bookId == null)
-              ? strings.allBooks
-              : catalog.value?.book.name,
+    return LedgerScroll.slivers(
+      controller: _scroll,
+      slivers: [
+        SliverToBoxAdapter(
+          child: PageHeading(
+            title: strings.browseActivity,
+            onBack: () => ledgerBack(context),
+            eyebrow: (_filter == null ? widget.global : _filter!.bookId == null)
+                ? strings.allBooks
+                : catalog.value?.book.name,
+          ),
         ),
-        LedgerResult(
+        LedgerResult.sliver(
           value: catalog,
           retry: () => ref.invalidate(request),
           builder: (data) =>
@@ -95,135 +110,146 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
         viewRef.watch(bookTagsProvider(catalog.book.id)).value ??
         const <LedgerTag>[];
     final range = filter.range;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Wrap(
-          spacing: LedgerSpace.xs,
-          runSpacing: LedgerSpace.xs,
-          children: [
-            LedgerButton(
-              label: filter.text.isEmpty ? strings.search : filter.text,
-              glyph: LedgerGlyphs.book,
-              onPressed: () async {
-                final text = await askLedgerText(
-                  context,
-                  strings.queryText,
-                  filter.text,
-                );
-                if (text != null && mounted) {
-                  _update(filter.change(text: text.trim(), range: range));
-                }
-              },
-            ),
-            LedgerButton(
-              label: strings.filtersLabel,
-              onPressed: () async {
-                final next = await showActivityFilters(
-                  context,
-                  filter,
-                  catalog,
-                  tags,
-                  books,
-                );
-                if (next != null && mounted) _update(next);
-              },
-            ),
-            LedgerButton(
-              label: range == null ? strings.allDates : _rangeLabel(range),
-              glyph: LedgerGlyphs.calendar,
-              onPressed: () async {
-                final choice = await choosePeriod(context, range);
-                if (choice != null && mounted) {
-                  _update(
-                    filter.change(text: filter.text, range: choice.range),
-                  );
-                }
-              },
-            ),
-            if (filter.bookId != null)
-              CheckAction(
-                strings.calendar,
-                selected: _calendar,
-                onChanged: (value) => setState(() => _calendar = value),
-              ),
-            LedgerButton(
-              label: strings.resetFilters,
-              onPressed: () => _update(
-                ActivityFilter(
-                  bookId: widget.global ? null : catalog.book.id,
-                  accountId: widget.accountId,
-                ),
-              ),
-            ),
-          ],
-        ),
-        if (_calendar && filter.bookId != null) ...[
-          const SizedBox(height: LedgerSpace.sm),
-          ActivityCalendar(
-            book: catalog.book,
-            onDate: (range) =>
-                _update(filter.change(text: filter.text, range: range)),
-          ),
-        ],
-        if (range != null && widget.initialFilter == null)
-          _PeriodSummary(
-            catalog: catalog,
-            range: range,
-            global: filter.bookId == null,
-          ),
-        const SizedBox(height: LedgerSpace.md),
-        Wrap(
-          spacing: LedgerSpace.xs,
-          runSpacing: LedgerSpace.xs,
-          children: [
-            LedgerButton(
-              label: _bulk ? strings.bulkDone : strings.bulkMode,
-              onPressed: () => setState(() {
-                _bulk = !_bulk;
-                _selected.clear();
-                _feedback = null;
-              }),
-            ),
-            if (_bulk)
-              LedgerButton(
-                label: '${strings.selectedPrefix} ${_selected.length}',
-                primary: true,
-                onPressed: _selected.isEmpty
-                    ? null
-                    : () async {
-                        final actions = ref.read(managementActionsProvider);
-                        final saved = await applyBulkActivity(
-                          context,
-                          catalog,
-                          books,
-                          _selected.values,
-                          actions,
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                spacing: LedgerSpace.xs,
+                runSpacing: LedgerSpace.xs,
+                children: [
+                  LedgerButton(
+                    label: filter.text.isEmpty ? strings.search : filter.text,
+                    glyph: LedgerGlyphs.book,
+                    onPressed: () async {
+                      final text = await askLedgerText(
+                        context,
+                        strings.queryText,
+                        filter.text,
+                      );
+                      if (text != null && mounted) {
+                        _update(filter.change(text: text.trim(), range: range));
+                      }
+                    },
+                  ),
+                  LedgerButton(
+                    label: strings.filtersLabel,
+                    onPressed: () async {
+                      final next = await showActivityFilters(
+                        context,
+                        filter,
+                        catalog,
+                        tags,
+                        books,
+                      );
+                      if (next != null && mounted) _update(next);
+                    },
+                  ),
+                  LedgerButton(
+                    label: range == null
+                        ? strings.allDates
+                        : _rangeLabel(range),
+                    glyph: LedgerGlyphs.calendar,
+                    onPressed: () async {
+                      final choice = await choosePeriod(context, range);
+                      if (choice != null && mounted) {
+                        _update(
+                          filter.change(text: filter.text, range: choice.range),
                         );
-                        if (saved && mounted) {
-                          setState(() {
-                            _selected.clear();
-                            _pages
-                              ..clear()
-                              ..add(null);
-                            _bulk = false;
-                            _feedback = strings.savedChanges;
-                          });
-                        }
-                      },
+                      }
+                    },
+                  ),
+                  if (filter.bookId != null)
+                    CheckAction(
+                      strings.calendar,
+                      selected: _calendar,
+                      onChanged: (value) => setState(() => _calendar = value),
+                    ),
+                  LedgerButton(
+                    label: strings.resetFilters,
+                    onPressed: () => _update(
+                      ActivityFilter(
+                        bookId: widget.global ? null : catalog.book.id,
+                        accountId: widget.accountId,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-          ],
-        ),
-        if (_feedback != null)
-          Padding(
-            padding: const EdgeInsets.only(top: LedgerSpace.sm),
-            child: Semantics(liveRegion: true, child: Text(_feedback!)),
+              if (_calendar && filter.bookId != null) ...[
+                const SizedBox(height: LedgerSpace.sm),
+                ActivityCalendar(
+                  book: catalog.book,
+                  onDate: (range) =>
+                      _update(filter.change(text: filter.text, range: range)),
+                ),
+              ],
+              if (range != null && widget.initialFilter == null)
+                _PeriodSummary(
+                  catalog: catalog,
+                  range: range,
+                  global: filter.bookId == null,
+                ),
+              const SizedBox(height: LedgerSpace.md),
+              Wrap(
+                spacing: LedgerSpace.xs,
+                runSpacing: LedgerSpace.xs,
+                children: [
+                  LedgerButton(
+                    label: _bulk ? strings.bulkDone : strings.bulkMode,
+                    onPressed: () => setState(() {
+                      _bulk = !_bulk;
+                      _selected.clear();
+                      _feedback = null;
+                    }),
+                  ),
+                  if (_bulk)
+                    LedgerButton(
+                      label: '${strings.selectedPrefix} ${_selected.length}',
+                      primary: true,
+                      onPressed: _selected.isEmpty
+                          ? null
+                          : () async {
+                              final actions = ref.read(
+                                managementActionsProvider,
+                              );
+                              final saved = await applyBulkActivity(
+                                context,
+                                catalog,
+                                books,
+                                _selected.values,
+                                actions,
+                              );
+                              if (saved && mounted) {
+                                _backToTop();
+                                setState(() {
+                                  _selected.clear();
+                                  _pages
+                                    ..clear()
+                                    ..add(null);
+                                  _bulk = false;
+                                  _feedback = strings.savedChanges;
+                                });
+                              }
+                            },
+                    ),
+                ],
+              ),
+              if (_feedback != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: LedgerSpace.sm),
+                  child: Semantics(liveRegion: true, child: Text(_feedback!)),
+                ),
+              SectionHeading(
+                strings.flow,
+                trailing: orderLabel(strings, filter.order),
+              ),
+            ],
           ),
-        SectionHeading(
-          strings.flow,
-          trailing: orderLabel(strings, filter.order),
         ),
-        LedgerResult(
+        LedgerResult.sliver(
           value: viewRef.watch(request),
           retry: () => viewRef.invalidate(request),
           builder: (matches) => _results(matches, catalog, filter),
@@ -242,46 +268,62 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
     final page = matches.take(ledgerPageSize).toList();
     final byDate =
         filter.order == EntryOrder.newest || filter.order == EntryOrder.oldest;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (page.isEmpty) Text(strings.noResults),
-        for (final (index, hit) in page.indexed) ...[
-          if (byDate &&
-              (index == 0 ||
-                  ledgerDay(page[index - 1].entry.cursor.occurredAt) !=
-                      ledgerDay(hit.entry.cursor.occurredAt)))
-            SectionHeading(ledgerDay(hit.entry.cursor.occurredAt)),
-          _row(hit, catalog, filter.bookId == null, byDate),
-          const LedgerRule(),
-        ],
-        if (hasNext || _pages.length > 1)
-          Padding(
-            padding: const EdgeInsets.only(top: LedgerSpace.sm),
-            child: Wrap(
-              spacing: LedgerSpace.xs,
-              runSpacing: LedgerSpace.xs,
+    return SliverMainAxisGroup(
+      slivers: [
+        if (page.isEmpty) SliverToBoxAdapter(child: Text(strings.noResults)),
+        SliverList.builder(
+          itemCount: page.length,
+          itemBuilder: (context, index) {
+            final hit = page[index];
+            final day = ledgerDay(hit.entry.cursor.occurredAt);
+            final showDay =
+                byDate &&
+                (index == 0 ||
+                    ledgerDay(page[index - 1].entry.cursor.occurredAt) != day);
+            return Column(
+              key: ValueKey(hit.entry.cursor.id),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (_pages.length > 1)
-                  LedgerButton(
-                    label: strings.previousPage,
-                    onPressed: () => setState(_pages.removeLast),
-                  ),
-                if (hasNext)
-                  LedgerButton(
-                    label: strings.nextPage,
-                    onPressed: () {
-                      final last = page.last;
-                      setState(
-                        () => _pages.add((
-                          id: last.entry.cursor.id,
-                          occurredAt: last.entry.cursor.occurredAt,
-                          worth: last.worth,
-                        )),
-                      );
-                    },
-                  ),
+                if (showDay) SectionHeading(day),
+                _row(hit, catalog, filter.bookId == null, byDate),
+                const LedgerRule(),
               ],
+            );
+          },
+        ),
+        if (hasNext || _pages.length > 1)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(top: LedgerSpace.sm),
+              child: Wrap(
+                spacing: LedgerSpace.xs,
+                runSpacing: LedgerSpace.xs,
+                children: [
+                  if (_pages.length > 1)
+                    LedgerButton(
+                      label: strings.previousPage,
+                      onPressed: () {
+                        _backToTop();
+                        setState(_pages.removeLast);
+                      },
+                    ),
+                  if (hasNext)
+                    LedgerButton(
+                      label: strings.nextPage,
+                      onPressed: () {
+                        final last = page.last;
+                        _backToTop();
+                        setState(
+                          () => _pages.add((
+                            id: last.entry.cursor.id,
+                            occurredAt: last.entry.cursor.occurredAt,
+                            worth: last.worth,
+                          )),
+                        );
+                      },
+                    ),
+                ],
+              ),
             ),
           ),
       ],

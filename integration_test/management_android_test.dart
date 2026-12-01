@@ -87,7 +87,24 @@ void main() {
         await screen.tap(labeled('日历'));
         await screen.tap(labeled(ledgerDay(date)));
         await screen.see(find.text('所选期间收支'));
-        await screen.see(find.text('阶段04原始备注'));
+        final calendarBill = find.text('阶段04原始备注');
+        final browseScroll = find
+            .descendant(
+              of: find.byType(CustomScrollView),
+              matching: find.byType(Scrollable),
+            )
+            .last;
+        await tester.scrollUntilVisible(
+          calendarBill,
+          220,
+          scrollable: browseScroll,
+        );
+        await screen.see(calendarBill.hitTestable());
+        await tester.scrollUntilVisible(
+          labeled('返回'),
+          -320,
+          scrollable: browseScroll,
+        );
         await screen.tap(labeled('返回'));
         await screen.tap(labeled('搜索账单'));
         await screen.tap(find.text('搜索账单'));

@@ -107,6 +107,17 @@ void main() {
       expect(canonical.map((hit) => hit.entry.categoryId).toSet(), {
         fixture.travel.id,
       });
+      for (final name in [child.category.name, fixture.travel.name]) {
+        final byName = await repo.searchActivity(ActivityFilter(text: name));
+        expect(
+          byName.map((hit) => hit.entry.cursor.id),
+          unorderedEquals([expense.id, refund.id]),
+        );
+      }
+      final byArchivedTag = await repo.searchActivity(
+        ActivityFilter(text: other.name.toUpperCase()),
+      );
+      expect(byArchivedTag.single.entry.cursor.id, expense.id);
       expect(
         (await repo.searchActivity(
           ActivityFilter(bookId: book, categoryId: fixture.food.id),
