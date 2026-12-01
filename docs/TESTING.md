@@ -178,6 +178,23 @@ Android 15 模拟器使用合成账本从设置关闭内容加密，确认无恢
 
 普通入口验收 APK 位于 `.phase08/app-debug.apk`。SHA-256 为 `9e8de97d008934c0930c58054619d3cdd085c5824965fcd16a8e42676e949b3d`。APK 内已查验 `armeabi-v7a`、`arm64-v8a`、`x86_64`。真实账户权限、目标服务限额状态和多厂商后台时序留待验收。
 
+## 阶段 09 Android 系统集成
+
+| 验证 | 2026-12-01 结果 |
+| --- | --- |
+| `dart format --output=none --set-exit-if-changed .`、`flutter analyze --no-pub`、`git diff --check` | 通过。 |
+| `flutter test --no-pub --reporter expanded` | 83/83，新增中文小票解析、同源去重、人工确认、失败回滚与备份排除。 |
+| `android/gradlew.bat :app:testDebugUnitTest`（Android Studio JBR 21） | 5/5，覆盖支付消息白名单、去重、非普通收支排除、每日跨年和短月还款日。 |
+| `flutter test --no-pub --no-uninstall --no-enable-impeller` 在 Android 15 模拟器执行 `android_capture_test.dart`、`data_security_android_test.dart`、`extensions_android_test.dart` 和 `review_suite.dart` | 9/9，关闭 Wi-Fi 与移动数据并停用 Google Play 服务。使用隔离私有账本。 |
+| 同命令在 Redmi K20 Pro / Android 14 执行 `integration_test/android_capture_test.dart` | 1/1。验证原生中文识别、精确金额和日期、手动确认前无账单及确认后账务完整性。真机首次把合成小票的 10:32 读成 10:52，改用清晰等宽数字后保留精确断言重跑通过。 |
+| `flutter build apk --debug --no-pub --target-platform android-arm,android-arm64,android-x64` | 普通入口 Debug APK 240,101,648 字节，位于 `.phase09/app-debug.apk`。SHA-256 `8a8050588aa34ee52239b9f75875004016da68d26d568f10dd0bddcf46409b30`。 |
+
+普通 APK 已在 Redmi K20 Pro 覆盖安装并启动，测试后恢复原亮屏设置。开发 APK 为 minSdk 24、targetSdk 36。普通 APK 内查验了 armeabi-v7a、arm64-v8a 和 x86_64 的 Flutter、SQLite 与 OCR 库，以及简中、英文模型和许可证。APK 通过 `zipalign -c -P 16 4`，arm64 ELF 装载段对齐至少 16 KiB。16 KiB 内核设备运行仍待测。真机 Debug 启动日志出现掉帧提示，启动与帧耗时留待阶段 10 使用 Profile 实测。
+
+Android 15 模拟器通过系统授权界面授予通知访问，验证无授权和已授权状态，应用拒收模拟器 shell 发送的同文案通知。每日提醒配置为 13:00，信用账户设置每月 1 日还款。调度任务按测试时钟触发或由 ADB 促发，系统通知中心确认 `daily_ledger` 和 `credit_due`，每日任务续排次日。启动器实际添加小组件，「Add entry」打开快记。长按图标列出两个快捷入口。系统边缘返回手势从账户详情回到资产页。
+
+在系统 Files 分享一张合成小票，普通入口等待用户选择识别，复核页显示 ¥29.80 与 2026-12-01 10:32。确认后待确认列表清空，首页支出更新为 ¥29.80。测试后恢复模拟器 Wi-Fi、移动数据和 Google Play 服务。截图位于 `.phase09/screens/`，包括 `android-settings.png`、`shared-receipt.png`、`shared-ocr-review.png`、`desktop-widget.png`、`launcher-shortcuts.png`。模拟器重新安装普通入口时，Flutter install 重置了测试沙箱。真机测试显式使用 `--no-uninstall`，账务在独立临时库执行。真实微信、支付宝交易通知样式、多厂商后台送达和预测性返回动画体验待进一步验收。
+
 ## 后续策略
 
 | 测试层 | 范围 |

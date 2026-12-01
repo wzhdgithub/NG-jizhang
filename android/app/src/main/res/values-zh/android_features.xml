@@ -1,0 +1,10 @@
+<resources>
+    <string name="payment_listener_label">记账支付通知识别</string>
+    <string name="widget_title">桌面快速记账</string>
+    <string name="widget_record">记一笔</string>
+    <string name="widget_capture">识图记账</string>
+    <string name="daily_channel">每日记账提醒</string>
+    <string name="daily_notification">今天的收支可以记一笔了</string>
+    <string name="credit_channel">信用账户还款提醒</string>
+    <string name="credit_notification">今天有信用账户还款日，请核对账户</string>
+</resources>

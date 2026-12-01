@@ -73,3 +73,7 @@ app.*.map.json
 
 # Stage 08 local acceptance artifacts
 .phase08/
+
+# Stage 09 local acceptance artifacts
+.phase09/
+/android/.kotlin/

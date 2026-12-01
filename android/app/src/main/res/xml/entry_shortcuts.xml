@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="quick_entry" android:enabled="true"
+        android:icon="@drawable/ic_quick_record"
+        android:shortcutShortLabel="@string/widget_record">
+        <intent android:action="dev.localfinance.accounting.QUICK_ENTRY"
+            android:targetPackage="dev.localfinance.accounting"
+            android:targetClass="dev.localfinance.accounting.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="receipt_capture" android:enabled="true"
+        android:icon="@drawable/ic_quick_capture"
+        android:shortcutShortLabel="@string/widget_capture">
+        <intent android:action="dev.localfinance.accounting.CAPTURE"
+            android:targetPackage="dev.localfinance.accounting"
+            android:targetClass="dev.localfinance.accounting.MainActivity" />
+    </shortcut>
+</shortcuts>

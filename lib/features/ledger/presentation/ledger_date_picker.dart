@@ -19,6 +19,51 @@ Future<DateTime?> pickLedgerDateTime(
   body: (_) => _DatePicker(initial: initial, rangeMode: false),
 );
 
+Future<int?> pickLedgerClockTime(
+  BuildContext context,
+  int initial, {
+  required String title,
+}) {
+  final strings = context.strings;
+  var hour = initial ~/ 60;
+  var minute = initial % 60;
+  return showLedgerDialog<int>(
+    context,
+    title: title,
+    body: (dialog) => Column(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: _NumberWheel(
+                label: strings.hourLabel,
+                first: 0,
+                last: 23,
+                initial: hour,
+                display: _digits,
+                onChanged: (value) => hour = value,
+              ),
+            ),
+            Expanded(
+              child: _NumberWheel(
+                label: strings.minuteLabel,
+                first: 0,
+                last: 59,
+                initial: minute,
+                display: _digits,
+                onChanged: (value) => minute = value,
+              ),
+            ),
+          ],
+        ),
+        _DateActions(
+          onApply: () => Navigator.of(dialog).pop(hour * 60 + minute),
+        ),
+      ],
+    ),
+  );
+}
+
 Future<DateRange?> pickLedgerRange(
   BuildContext context, {
   DateRange? initial,

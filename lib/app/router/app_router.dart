@@ -1,4 +1,6 @@
 import 'package:accounting/app/router/ledger_branches.dart';
+import 'package:accounting/features/auto_entry/presentation/android_features_page.dart';
+import 'package:accounting/features/auto_entry/presentation/capture_page.dart';
 import 'package:accounting/features/backup/presentation/backup_page.dart';
 import 'package:accounting/features/import_export/presentation/data_exchange_page.dart';
 import 'package:accounting/features/security/presentation/privacy_page.dart';
@@ -86,6 +88,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       if (!preview) ...[
         _route('/recycle', const RecyclePage()),
         _route('/privacy', const PrivacyPage()),
+        _route('/android', const AndroidFeaturesPage()),
+        _route('/capture', const CapturePage()),
         _route('/backups', const BackupPage()),
         _route('/webdav', const CloudPage()),
         _route('/data-exchange', const DataExchangePage()),
@@ -139,6 +143,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         for (final (path, mode) in [
           ('/edit/:id', EditorMode.edit),
           ('/refund/:id', EditorMode.refund),
+          ('/capture/review/:id', EditorMode.capture),
         ])
           GoRoute(
             path: path,

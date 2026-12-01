@@ -212,7 +212,24 @@ extension LedgerWorkspace on DriftLedgerRepository {
     String? memo,
     String? existingId,
     String? expectedVersion,
+    String? captureKey,
   }) => _db.transaction(() async {
+    final inbox = CaptureInbox(_db);
+    if (captureKey != null) {
+      if (existingId != null ||
+          draft is! CashFlow ||
+          draft.account.amount.currency != captureCurrency ||
+          await inbox.pending(captureKey) == null) {
+        throw const LedgerException(LedgerError.staleVersion);
+      }
+      if (await _db.one(
+            'SELECT transaction_id FROM transaction_sources WHERE source_type = ? AND source_key = ? LIMIT 1',
+            [captureSourceType, captureKey],
+          ) !=
+          null) {
+        throw const LedgerException(LedgerError.sourceConflict);
+      }
+    }
     final LedgerTransaction saved;
     if (existingId == null) {
       saved = await post(
@@ -220,7 +237,9 @@ extension LedgerWorkspace on DriftLedgerRepository {
         draft: draft,
         occurredAt: occurredAt,
         memo: memo,
-        source: (type: 'entry-editor', key: attemptId),
+        source: captureKey == null
+            ? (type: 'entry-editor', key: attemptId)
+            : (type: captureSourceType, key: captureKey),
       );
     } else {
       final entry = await _entry(existingId);
@@ -235,6 +254,7 @@ extension LedgerWorkspace on DriftLedgerRepository {
         memo: memo,
       );
     }
+    if (captureKey != null) await inbox.finish(captureKey, confirmed: true);
     await clearEntryDraft(bookId, scope);
     return saved;
   });

@@ -1,0 +1,13 @@
+<resources>
+    <string name="payment_listener_label">Bookkeeping payment notifications</string>
+    <string name="widget_title">Quick bookkeeping</string>
+    <string name="widget_record">Add entry</string>
+    <string name="widget_capture">Scan receipt</string>
+    <string name="daily_channel">Daily bookkeeping reminder</string>
+    <string name="daily_notification">Time to log your expenses</string>
+    <string name="credit_channel">Credit repayment reminder</string>
+    <string name="credit_notification">Check the repayment due today</string>
+    <color name="widget_surface">#EDF4EC</color>
+    <color name="widget_ink">#183D31</color>
+    <color name="widget_border">#B9CBBF</color>
+</resources>

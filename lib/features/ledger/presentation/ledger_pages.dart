@@ -166,6 +166,8 @@ class LiveProfilePage extends StatelessWidget {
         ],
         for (final (label, glyph, route) in [
           (strings.privacyCenter, LedgerGlyphs.eye, '/privacy'),
+          (strings.captureTitle, LedgerGlyphs.book, '/capture'),
+          (strings.androidServices, LedgerGlyphs.phone, '/android'),
           (strings.dataCenter, LedgerGlyphs.book, '/backups'),
           (strings.cloudTitle, LedgerGlyphs.chart, '/webdav'),
           (strings.transferCsv, LedgerGlyphs.wallet, '/data-exchange'),

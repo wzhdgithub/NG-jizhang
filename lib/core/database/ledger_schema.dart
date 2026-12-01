@@ -321,3 +321,18 @@ const ledgerSchemaV7 = [
   ) STRICT
   ''',
 ];
+
+const ledgerSchemaV8 = [
+  '''
+  CREATE TABLE capture_candidates (
+    fingerprint TEXT PRIMARY KEY CHECK(length(fingerprint) = 64),
+    source TEXT NOT NULL CHECK(source IN ('wechat', 'alipay', 'ocr')),
+    kind TEXT CHECK(kind IN ('expense', 'income')),
+    minor INTEGER CHECK(minor > 0),
+    occurred_at INTEGER,
+    captured_at INTEGER NOT NULL,
+    state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN ('pending', 'confirmed', 'dismissed'))
+  ) STRICT
+  ''',
+  "CREATE INDEX capture_recent_pending ON capture_candidates(captured_at DESC, fingerprint) WHERE state = 'pending'",
+];

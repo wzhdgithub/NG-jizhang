@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:accounting/core/database/ledger_database.dart';
+import 'package:accounting/features/auto_entry/data/capture_inbox.dart';
+import 'package:accounting/features/auto_entry/domain/capture_candidate.dart';
 import 'package:accounting/core/money/money.dart';
 import 'package:accounting/features/import_export/domain/import_sheet.dart';
 import 'package:accounting/features/ledger/data/ledger_outbox.dart';

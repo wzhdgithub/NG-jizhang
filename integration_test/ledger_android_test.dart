@@ -88,7 +88,7 @@ void main() {
           expect(
             (await database.one('PRAGMA user_version'))!
                 .read<int>('user_version'),
-            7,
+            8,
           );
           expect((await repo.find('v1-bill'))!.version, 'v1-revision');
           expect((await repo.balance('v1-cash')).minor, -BigInt.from(125));

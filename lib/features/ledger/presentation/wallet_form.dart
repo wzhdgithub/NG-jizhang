@@ -1,6 +1,7 @@
 import 'package:accounting/core/money/money.dart';
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
+import 'package:accounting/features/ledger/application/extension_actions.dart';
 import 'package:accounting/features/ledger/application/management_view_models.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/features/ledger/domain/ledger_management.dart';
@@ -37,7 +38,7 @@ Future<void> showWalletForm(
   final types = WalletType.values.where(
     (item) => existing == null || item.side == existing.account.kind,
   );
-  await showManagementForm(
+  final saved = await showManagementForm(
     context,
     existing == null ? strings.newWallet : strings.editWallet,
     (dialog, redraw) => [
@@ -156,6 +157,20 @@ Future<void> showWalletForm(
       ),
     ),
   );
+  if (saved &&
+      context.mounted &&
+      type.revolving &&
+      reminder &&
+      !archived &&
+      existing?.reminder != true &&
+      ref.read(productionRecurringProvider)) {
+    // Permission is requested only after this wallet preference is saved.
+    try {
+      await recurringChannel.invokeMethod<void>('requestNotifications');
+    } catch (_) {
+      // The setting remains visible even if Android declines the request.
+    }
+  }
 }
 
 String _moneyText(Currency currency, int? minor) =>

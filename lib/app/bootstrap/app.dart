@@ -4,6 +4,7 @@ import 'package:accounting/app/bootstrap/ledger_storage.dart';
 import 'package:accounting/app/router/app_router.dart';
 import 'package:accounting/app/theme/app_theme.dart';
 import 'package:accounting/features/backup/application/backup_actions.dart';
+import 'package:accounting/features/auto_entry/application/android_feature_lifecycle.dart';
 import 'package:accounting/features/ledger/application/extension_actions.dart';
 import 'package:accounting/features/security/application/privacy_controller.dart';
 import 'package:accounting/features/security/presentation/privacy_gate.dart';
@@ -66,7 +67,9 @@ class AccountingApp extends ConsumerWidget {
       builder: (context, child) =>
           AppTheme(child: secured ? PrivacyGate(child: child!) : child!),
     );
-    return initializeStorage ? _RecurringLifecycle(child: app) : app;
+    return initializeStorage
+        ? AndroidFeatureLifecycle(child: _RecurringLifecycle(child: app))
+        : app;
   }
 }
 

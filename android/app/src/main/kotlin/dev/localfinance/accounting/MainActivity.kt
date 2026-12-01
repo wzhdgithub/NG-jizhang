@@ -15,6 +15,7 @@ class MainActivity : FlutterActivity() {
     private var recurringChannel: MethodChannel? = null
     private var receiptChannel: MethodChannel? = null
     private var receiptPicker: ReceiptPicker? = null
+    private var features: FeatureBridge? = null
     private var security: SecurityBridge? = null
     private var resumed = false
     private var documents: LedgerDocuments? = null
@@ -36,7 +37,9 @@ class MainActivity : FlutterActivity() {
             }
         }
 
-        receiptPicker = ReceiptPicker(this)
+        val picker = ReceiptPicker(this)
+        receiptPicker = picker
+        features = FeatureBridge(this, messenger, picker::images).also { it.accept(intent) }
         receiptChannel = MethodChannel(messenger, "dev.localfinance.accounting/receipt").also { channel ->
             channel.setMethodCallHandler { call, result ->
                 if (call.method == "pick") receiptPicker?.pick(result)
@@ -89,6 +92,12 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        setIntent(intent)
+        super.onNewIntent(intent)
+        features?.accept(intent)
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == ReceiptPicker.request) receiptPicker?.handle(resultCode, data?.data)
@@ -100,6 +109,8 @@ class MainActivity : FlutterActivity() {
         if (requestCode == 6207) {
             pendingNotification?.success(null)
             pendingNotification = null
+            runCatching { LocalReminders.schedule(this) }
+            features?.changed()
         }
     }
 
@@ -113,6 +124,7 @@ class MainActivity : FlutterActivity() {
         super.onResume()
         resumed = true
         security?.applyWindowPrivacy(!hasWindowFocus())
+        features?.changed()
     }
 
     override fun onUserLeaveHint() {
@@ -137,6 +149,8 @@ class MainActivity : FlutterActivity() {
         recurringChannel?.setMethodCallHandler(null)
         receiptChannel = null
         recurringChannel = null
+        features?.close()
+        features = null
         receiptPicker?.close()
         receiptPicker = null
         appearanceChannel?.setMethodCallHandler(null)

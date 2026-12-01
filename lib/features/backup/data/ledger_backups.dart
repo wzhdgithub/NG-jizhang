@@ -152,6 +152,7 @@ final class LedgerBackups {
   Future<void> clear() => database.transaction(() async {
     await create(kind: 'safety');
     await _replaceContents(null);
+    await database.customStatement('DELETE FROM capture_candidates');
   });
 
   Future<void> _replaceContents(String? source) async {
@@ -235,6 +236,18 @@ Future<void> _snapshot(File source, File output) => Isolate.run(() {
   } finally {
     live.close();
   }
+  // Unconfirmed capture data and review drafts live only on their source device.
+  final archive = sqlite3.open(output.path);
+  try {
+    if (archive.select('PRAGMA user_version').single['user_version'] as int >=
+        8) {
+      archive.execute('PRAGMA secure_delete = ON');
+      archive.execute('DELETE FROM capture_candidates');
+      archive.execute("DELETE FROM entry_drafts WHERE scope LIKE 'capture:%'");
+    }
+  } finally {
+    archive.close();
+  }
 });
 
 Future<void> _verifyStructure(File file) => Isolate.run(() {
@@ -252,6 +265,7 @@ Future<void> _verifyStructure(File file) => Isolate.run(() {
       ledgerSchemaV5,
       ledgerSchemaV6,
       ledgerSchemaV7,
+      ledgerSchemaV8,
     ];
     if (version < 1 || version > versions.length) {
       throw const FormatException('Unsupported database version');

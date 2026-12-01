@@ -64,7 +64,7 @@ internal class ReceiptPicker(private val activity: Activity) {
         executor.shutdownNow()
     }
 
-    private fun images(uri: Uri): Map<String, ByteArray> {
+    fun images(uri: Uri): Map<String, ByteArray> {
         val decoded = if (Build.VERSION.SDK_INT >= 28) {
             ImageDecoder.decodeBitmap(ImageDecoder.createSource(activity.contentResolver, uri)) { decoder, info, _ ->
                 val longest = max(info.size.width, info.size.height)

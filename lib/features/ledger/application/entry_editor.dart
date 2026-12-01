@@ -3,16 +3,20 @@ import 'dart:convert';
 
 import 'package:accounting/core/money/amount_expression.dart';
 import 'package:accounting/core/money/money.dart';
+import 'package:accounting/features/auto_entry/application/android_features.dart';
+import 'package:accounting/features/auto_entry/domain/capture_candidate.dart';
 import 'package:accounting/features/ledger/application/ledger_view_models.dart';
 import 'package:accounting/features/ledger/application/management_view_models.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/features/ledger/domain/ledger_extensions.dart';
+import 'package:accounting/features/ledger/domain/ledger_management.dart'
+    show WalletType;
 import 'package:flutter/foundation.dart' show ChangeNotifier;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
-enum EditorMode { create, edit, refund }
+enum EditorMode { create, edit, refund, capture }
 
 enum EditorIssue { amount, selection, rate }
 
@@ -38,10 +42,16 @@ final editorProvider = FutureProvider.autoDispose
     .family<EntryEditor?, EditorRequest>((ref, request) async {
       final actions = ref.watch(entryActionsProvider);
       final persistence = ref.watch(draftPersistenceProvider);
-      final anchor = request.id == null
+      final capture = request.mode == EditorMode.capture;
+      final suggestion = capture && request.id != null
+          ? await ref.watch(captureInboxProvider).pending(request.id!)
+          : null;
+      if (capture && suggestion == null) return null;
+      final anchor = request.id == null || capture
           ? null
           : await actions.repository.find(request.id!);
-      if (request.mode != EditorMode.create &&
+      if (!capture &&
+          request.mode != EditorMode.create &&
           (anchor == null || anchor.deletedAt != null)) {
         return null;
       }
@@ -87,6 +97,7 @@ final editorProvider = FutureProvider.autoDispose
         saved: saved == null ? null : EntryInput.decode(saved),
         transferFrom: request.from,
         transferTo: request.to,
+        suggestion: suggestion,
       );
       ref.onDispose(editor.dispose);
       return editor;
@@ -251,6 +262,7 @@ final class EntryEditor extends ChangeNotifier {
     required EntryInput? saved,
     this.transferFrom,
     this.transferTo,
+    this.suggestion,
   }) {
     input = saved ?? _fresh();
     hasDraft = saved != null;
@@ -266,6 +278,7 @@ final class EntryEditor extends ChangeNotifier {
   final DraftPersistence persistence;
   final String? transferFrom;
   final String? transferTo;
+  final CaptureCandidate? suggestion;
 
   late EntryInput input;
   bool hasDraft = false;
@@ -292,6 +305,7 @@ final class EntryEditor extends ChangeNotifier {
   String? get originalId =>
       mode == EditorMode.refund ? anchor!.id : anchor?.plan.originalId;
   bool get canContinue => mode == EditorMode.create;
+  bool get choosesKind => canContinue || mode == EditorMode.capture;
   bool get canSplit =>
       input.kind == TransactionKind.expense ||
       input.kind == TransactionKind.income;
@@ -309,7 +323,11 @@ final class EntryEditor extends ChangeNotifier {
       mixedTransfer && target!.currency != catalog.book.currency;
 
   List<Account> get selectableAccounts => catalog.accounts
-      .where((item) => catalog.walletProfiles[item.id]?.archived != true)
+      .where(
+        (item) =>
+            catalog.walletProfiles[item.id]?.archived != true &&
+            (mode != EditorMode.capture || item.currency == captureCurrency),
+      )
       .toList();
 
   bool _selectableCategory(String id) {
@@ -349,7 +367,13 @@ final class EntryEditor extends ChangeNotifier {
   }
 
   void setKind(TransactionKind kind) {
-    if (mode != EditorMode.create || input.kind == kind) return;
+    if (!choosesKind ||
+        input.kind == kind ||
+        (mode == EditorMode.capture &&
+            kind != TransactionKind.income &&
+            kind != TransactionKind.expense)) {
+      return;
+    }
     final other = _otherAccount(input.accountId);
     update(
       input.copyWith(
@@ -506,6 +530,7 @@ final class EntryEditor extends ChangeNotifier {
         memo: input.note.trim().isEmpty ? null : input.note.trim(),
         existingId: mode == EditorMode.edit ? anchor!.id : null,
         expectedVersion: input.version,
+        captureKey: suggestion?.fingerprint,
       );
       actions.changed();
       hasSaved = true;
@@ -535,7 +560,7 @@ final class EntryEditor extends ChangeNotifier {
   LedgerDraft _buildDraft() {
     final first = account;
     if (first == null ||
-        (mode == EditorMode.create &&
+        (choosesKind &&
             !refund &&
             catalog.walletProfiles[first.id]?.archived == true)) {
       throw const EditorInputException(EditorIssue.selection);
@@ -614,6 +639,31 @@ final class EntryEditor extends ChangeNotifier {
 
   EntryInput _fresh() {
     final attempt = const Uuid().v4();
+    if (suggestion case final item?) {
+      final walletType = switch (item.source) {
+        CaptureSource.wechat => WalletType.wechat,
+        CaptureSource.alipay => WalletType.alipay,
+        CaptureSource.ocr => null,
+      };
+      final preferred = selectableAccounts
+          .where(
+            (account) => catalog.walletProfiles[account.id]?.type == walletType,
+          )
+          .firstOrNull;
+      final selected = (preferred ?? selectableAccounts.firstOrNull)?.id ?? '';
+      final kind = item.kind ?? TransactionKind.expense;
+      return EntryInput(
+        attempt: attempt,
+        kind: kind,
+        date: item.occurredAt ?? item.capturedAt,
+        accountId: selected,
+        categoryId: _defaultCategory(kind),
+        amount: item.minor == null
+            ? ''
+            : Money(captureCurrency, item.minor!).toDecimal(),
+        rate: _rateText(catalog.walletProfiles[selected]?.valuationRate),
+      );
+    }
     if (mode == EditorMode.create) {
       final shortcut = transferFrom != null || transferTo != null;
       final incoming = selectableAccounts

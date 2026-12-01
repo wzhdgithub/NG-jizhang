@@ -40,3 +40,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    implementation(files("libs/tesseract4android-4.9.0.aar"))
+    testImplementation("junit:junit:4.13.2")
+}

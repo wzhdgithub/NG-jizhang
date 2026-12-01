@@ -117,13 +117,14 @@ class _EditorBody extends StatelessWidget {
     return PopScope<bool>(
       canPop: !editor.busy,
       child: _SheetFrame(
-        fullHeight: editor.mode == EditorMode.create,
+        fullHeight: editor.choosesKind,
         header: PageHeading(
           compact: true,
           title: switch (editor.mode) {
             EditorMode.create => strings.quickEntry,
             EditorMode.edit => strings.editEntry,
             EditorMode.refund => strings.refund,
+            EditorMode.capture => strings.captureConfirm,
           },
           eyebrow: editor.restored
               ? strings.draftRestored
@@ -192,12 +193,21 @@ class _EditorBody extends StatelessWidget {
         children: [
           if (editor.mode == EditorMode.create)
             EntryTemplateAction(editor: editor),
-          if (editor.mode == EditorMode.create)
+          if (editor.mode == EditorMode.capture)
+            Padding(
+              padding: const EdgeInsets.only(bottom: LedgerSpace.sm),
+              child: Text(
+                strings.captureConfirmHelp,
+                style: LedgerType.label(context.tones.muted),
+              ),
+            ),
+          if (editor.choosesKind)
             LedgerSegments<TransactionKind>(
               values: [
                 (TransactionKind.expense, strings.expense),
                 (TransactionKind.income, strings.income),
-                (TransactionKind.transfer, strings.transfer),
+                if (editor.mode == EditorMode.create)
+                  (TransactionKind.transfer, strings.transfer),
               ],
               value: input.kind,
               onChanged: (kind) {

@@ -1,6 +1,14 @@
 part of 'drift_ledger_repository.dart';
 
 extension LedgerManagementStore on DriftLedgerRepository {
+  Future<List<int>> creditReminderDays() async {
+    final rows = await _db.rows('''
+      SELECT DISTINCT payment_day FROM accounts
+      WHERE archived = 0 AND reminder = 1 AND payment_day IS NOT NULL
+    ''');
+    return rows.map((row) => row.read<int>('payment_day')).toList();
+  }
+
   Future<List<BookProfile>> bookProfiles() async {
     final rows = await _db.rows('''
       SELECT b.*, c.scale FROM books b JOIN currencies c ON c.code = b.currency_code
