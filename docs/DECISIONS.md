@@ -101,3 +101,9 @@ go_router 间接解析到 `material_ui`、`cupertino_ui`，当前界面由 Flutt
 - 文本搜索先一次性找到账户名、分类名、合并目标和标签名匹配的 ID。只有名称命中时才在候选账单上检查关联。备注仍用 SQLite 字面子串匹配，保留百分号等字面搜索和日期、金额、账本等组合筛选。SQLite 已有版本支持 MATERIALIZED，真实 Android 构建和 Drift 查询通过。
 - 主导航切换以轻微位移过渡，降低整屏透明混合。键盘打开且底栏收起时暂停 Prism 宿主采样。普通详情按系统预测性返回事件的左右边缘和进度位移缩放，快记录入保留底部滑动。减少动态效果时保持直接切换。
 - Profile 工具入口为 `tool/performance_main.dart`，按 Flutter 构建目标选择专用包名 `dev.localfinance.accounting.benchmark`。运行时验证私有目录后才启动测试入口。安装前核验 APK 包名，合成数据、端口和性能产物在独立沙箱及本机忽略目录。测量依据 Profile 帧时间、DevTools 时间线和 Android 启动事件。 [Flutter 性能分析](https://docs.flutter.dev/perf/ui-performance) · [DevTools Performance](https://docs.flutter.dev/tools/devtools/performance) · [Android 预测性返回](https://docs.flutter.dev/platform-integration/android/predictive-back)
+
+## 阶段 11
+
+- 外观、语言和账本默认账户存入 Android 私有 SharedPreferences。首次构建按保存值初始化，写入按顺序确认。失败时界面回到最近一次已保存的状态。账本默认账户只参与新草稿选择，已保存草稿及指定转账来源优先，归档或不存在的账户自动跳过。
+- Android 原生配置桥接使用 Flutter 背景任务队列。触感开关控制 Flutter Android 引擎用于系统触感的 DecorView 设置。应用版本来自包管理器；关于页合并 Flutter 许可证列表、OCR 许可及上游 Prism NOTICE。 [Flutter Android PlatformPlugin](https://github.com/flutter/flutter/blob/4d35714800/engine/src/flutter/shell/platform/android/io/flutter/plugin/platform/PlatformPlugin.java) · [Prism UI 0.1.3 NOTICE](https://github.com/chen08209/prism_ui/blob/v0.1.3/NOTICE)
+- 依用户选择保留原开发标识生成未签名 Release。Release 入口隐藏 Playground 和原型路由，Flutter 构建的 Release 注册表排除调试集成插件。正式签名和 GPL 分发方案需要确认。 [发布候选验收](RELEASE_ACCEPTANCE.md)

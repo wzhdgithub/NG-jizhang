@@ -21,7 +21,10 @@ class AppTheme extends ConsumerWidget {
       Appearance.light => Brightness.light,
       Appearance.dark => Brightness.dark,
     };
-    final seedColor = settings.dynamicColor ? device?.accent ?? seed : seed;
+    final selected = Color(settings.color);
+    final seedColor = settings.dynamicColor
+        ? device?.accent ?? selected
+        : selected;
     return _PrismTheme(
       brightness: brightness,
       seedColor: seedColor,

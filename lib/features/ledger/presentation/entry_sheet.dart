@@ -95,12 +95,15 @@ class _EditorBody extends StatelessWidget {
         (editor.transfer
             ? editor.target != null
             : editor.fixedAmounts || input.categoryId.isNotEmpty);
+    final safe = MediaQuery.viewPaddingOf(context);
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final availableHeight =
+        MediaQuery.sizeOf(context).height - safe.top - safe.bottom - keyboard;
     final pinKeypad =
-        MediaQuery.sizeOf(context).height >= 610 &&
+        availableHeight >= 610 &&
         MediaQuery.textScalerOf(context).scale(16) <= 21;
     final rateFields = editor.needsRate || editor.mixedTransfer;
-    final pinSelectors =
-        pinKeypad && !rateFields && MediaQuery.sizeOf(context).height >= 690;
+    final pinSelectors = pinKeypad && !rateFields && availableHeight >= 650;
     final selectors = _EntrySelectors(editor: editor, enabled: enabled);
     final amount = _EntryAmount(editor: editor);
     final keypad = AmountKeypad(

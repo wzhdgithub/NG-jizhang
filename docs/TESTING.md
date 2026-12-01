@@ -230,6 +230,41 @@ DevTools 2.61.0 Performance 连接真机验证帧图和 Impeller，`.phase10/dev
 - 初次隔离构建的包名配置被 Gradle 覆盖，首次安装占用了常规开发包位。合成种子仅在核验独立目录后写入，误安装期间未执行种子写入。随后覆盖恢复阶段 09 APK。后续 Profile 构建在安装前通过 APK 元数据核验独立包名。真机开发应用沙箱全程保留。
 - 普通 Debug APK 已覆盖安装并启动，原亮屏设置已恢复。真机结果仅覆盖 90 Hz。60 Hz、120 Hz、完整回归压力矩阵和发布 APK 留待后续验收。外观偏好当前在会话内生效，跨进程持久化列入发布验收。
 
+## 阶段 11 发布候选
+
+2026-12-02，Flutter 3.50.1、Windows 开发机。候选包沿用开发标识 `记账（开发版）`、`dev.localfinance.accounting`、版本 0.1.0+1、minSdk 24、targetSdk 36。
+
+| 命令及场景 | 实际结果 |
+| --- | --- |
+| `dart format --output=none --set-exit-if-changed .` 和 `flutter analyze --no-pub` | 通过。零格式改动，静态分析无问题。 |
+| `flutter test --no-pub --reporter expanded` | 87/87，含偏好存储失败回退、默认入账账户与存量记账回归。 |
+| `android/gradlew.bat :app:testDebugUnitTest --rerun` | Kotlin 5/5。Gradle 提示现有用法在 Gradle 10 将不兼容。 |
+| `flutter test --no-uninstall --no-enable-impeller integration_test/release_suite.dart -d emulator-5554 --reporter expanded` | Android 15 模拟器 320×640、mdpi、4 KiB 页，9/9。含中文 OCR、加密恢复、拆分报销、日小计、退款及回收站、账户与分类管理、预算下钻和迁移。前两轮的小屏问题在调整快记可用高度、固定详情返回及修正滚动交互后重跑通过。 |
+| `git diff --check` 和 `git diff --cached --check` | 通过。 |
+
+Debug 备份测试会产生 Drift 多实例提示。相关实例使用不同的临时数据库文件，测试核对了恢复失败时的原账和恢复后的完整性。Redmi K20 Pro 本阶段未复验，按用户要求先完成主机和构建验收。16 KiB 模拟器尚未取得 ADB 授权，实际运行待测。
+
+### 十万条合成账单
+
+`flutter test --no-pub --reporter expanded tool/release_stress_test.dart` 通过。种库及初次完整性检查 3,576 ms；500 页各 200 条的全量有序遍历 750 ms。搜索最旧校验样本、删除再恢复、重算余额及收支均通过。加密归档生成用时 10,113 ms、101,886,089 字节，坏口令未替换当前账本，恢复到第二独立数据库用时 15,929 ms。恢复保留安全快照，核对了收支、余额、记录数与外键。用时来自 Windows 单次运行。真机 Profile 数据见阶段 10。
+
+### 设置回归
+
+Android 15 模拟器以 `--dart-define=ACCOUNTING_SETTINGS_SANDBOX=true` 运行 `integration_test/settings_android_test.dart`。确认包名为 `dev.localfinance.accounting.settingsqa` 后才写入偏好。第一次测试写入深色主题、关闭玻璃和触感、主题色、减少动态效果、语言和默认入账账户，并核对关于页和原生 OCR 许可证。强制停止该测试包后执行独立测试入口，读取 Android 本机偏好并核对，最后重置测试偏好。两次各 1/1。实际运行截图位于 `.phase11/screens/about.png`。
+
+### APK 和打包审查
+
+两种构建执行 `flutter build apk --release --target-platform android-arm,android-arm64,android-x64` 和对应的 `--debug` 命令。
+
+| 产物 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| `.phase11/app-release-unsigned.apk` | 88,301,936 | `65728dcbf43391c76a65ef94d29e809b0b4bcdd6d866c39b9d74b8176101e74e` |
+| `.phase11/app-debug.apk` | 214,109,529 | `0367cba71dee6f437af66855ccd12e1915bbee647c44494ace47b576c0aea2ad` |
+
+Release 通过三个 ABI、`zipalign -c -P 16 4`、64 位 ELF 的 16 KiB 装载段、Flutter 和原生许可证、两种 OCR 语言模型及无调试标志与调试集成插件检查。`apksigner verify --verbose` 按预期报告缺少签名。清单关闭 Android 系统备份和明文网络，不申请共享文件读写权限。网络状态、通知、启动调度和生物识别权限与对应功能相符。锁定依赖图源文件审查覆盖 66 个解析条目，含 Flutter SDK 关联项。
+
+常规 Debug APK 已使用默认 Impeller 在 Android 15 模拟器覆盖安装并启动。通过系统无障碍树确认首页及快记实际可达，截图位于 `.phase11/screens/home-320.png` 与 `.phase11/screens/quick-entry-320.png`。签名和分发许可待用户后续确认，Release 运行和从候选向正式包的迁移待签名包验证。
+
 ## 后续策略
 
 | 测试层 | 范围 |

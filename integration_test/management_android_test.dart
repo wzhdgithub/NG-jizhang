@@ -175,6 +175,11 @@ void main() {
         expect((await repo.totals(book.id)).income, BigInt.zero);
         await screen.tap(labeled('返回'));
 
+        await tester.scrollUntilVisible(
+          labeled('新建账户'),
+          -260,
+          scrollable: find.byType(Scrollable).last,
+        );
         await screen.tap(labeled('新建账户'));
         await tester.enterText(find.byType(EditableText).first, '阶段04借入账户');
         await screen.tap(find.text('账户类型 · 现金'));

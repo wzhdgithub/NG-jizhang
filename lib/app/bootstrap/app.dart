@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:accounting/app/bootstrap/ledger_storage.dart';
 import 'package:accounting/app/router/app_router.dart';
 import 'package:accounting/app/theme/app_theme.dart';
+import 'package:accounting/app/theme/visual_settings.dart';
 import 'package:accounting/features/backup/application/backup_actions.dart';
 import 'package:accounting/features/auto_entry/application/android_feature_lifecycle.dart';
 import 'package:accounting/features/ledger/application/extension_actions.dart';
@@ -15,30 +16,31 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-void runAccountingApp({String? initialLocation}) {
+Future<void> runAccountingApp({String? initialLocation}) async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (defaultTargetPlatform == TargetPlatform.android) {
+  final android = defaultTargetPlatform == TargetPlatform.android;
+  final production = initialLocation == null && android;
+  if (android) {
     unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
   }
+  final settings = production
+      ? await loadVisualSettings()
+      : defaultVisualSettings;
   runApp(
     ProviderScope(
       overrides: [
-        if (initialLocation == null &&
-            defaultTargetPlatform == TargetPlatform.android)
-          nativePrivacyProvider.overrideWithValue(true),
-        if (initialLocation == null &&
-            defaultTargetPlatform == TargetPlatform.android)
-          productionRecurringProvider.overrideWithValue(true),
+        if (production) nativePrivacyProvider.overrideWithValue(true),
+        if (production) productionRecurringProvider.overrideWithValue(true),
+        if (production)
+          initialVisualSettingsProvider.overrideWithValue(settings),
+        if (production)
+          saveVisualSettingsProvider.overrideWithValue(saveVisualSettings),
         if (initialLocation != null)
           prototypeModeProvider.overrideWithValue(true),
         if (initialLocation != null)
           initialLocationProvider.overrideWithValue(initialLocation),
       ],
-      child: AccountingApp(
-        initializeStorage:
-            initialLocation == null &&
-            defaultTargetPlatform == TargetPlatform.android,
-      ),
+      child: AccountingApp(initializeStorage: production),
     ),
   );
 }
@@ -53,11 +55,14 @@ class AccountingApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (initializeStorage) ref.watch(ledgerStorageReadyProvider);
     final secured = ref.watch(nativePrivacyProvider);
+    final language = ref.watch(
+      visualSettingsProvider.select((value) => value.language.code),
+    );
     final app = WidgetsApp.router(
       routerConfig: ref.watch(appRouterProvider),
       onGenerateTitle: (context) => AppLocalizations.of(context)!.appName,
       color: AppTheme.seed,
-      locale: locale,
+      locale: locale ?? (language == null ? null : Locale(language)),
       localizationsDelegates: const [
         AppLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,

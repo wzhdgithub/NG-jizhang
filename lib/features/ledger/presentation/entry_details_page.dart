@@ -71,8 +71,12 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
     final provider = ledgerDetailsProvider(widget.id);
     final moved = ref.watch(entryMovedProvider(widget.id)).value ?? false;
     return LedgerScroll(
+      heading: PageHeading(
+        title: strings.details,
+        onBack: () => ledgerBack(context),
+        compact: true,
+      ),
       children: [
-        PageHeading(title: strings.details, onBack: () => ledgerBack(context)),
         LedgerResult(
           value: ref.watch(provider),
           retry: () => ref.invalidate(provider),

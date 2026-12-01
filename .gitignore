@@ -78,3 +78,4 @@ app.*.map.json
 .phase09/
 /android/.kotlin/
 /.phase10/
+/.phase11/

@@ -1,7 +1,6 @@
 package dev.localfinance.accounting
 
 import android.Manifest
-import android.app.ActivityManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -75,21 +74,7 @@ class MainActivity : FlutterActivity() {
             }
         }
 
-        appearanceChannel = MethodChannel(messenger, "dev.localfinance.accounting/appearance").also { channel ->
-            channel.setMethodCallHandler { call, result ->
-                if (call.method != "appearance") {
-                    result.notImplemented()
-                    return@setMethodCallHandler
-                }
-                val accent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    getColor(android.R.color.system_accent1_500)
-                } else {
-                    null
-                }
-                val lowMemory = getSystemService(ActivityManager::class.java)?.isLowRamDevice ?: false
-                result.success(mapOf("accent" to accent?.toUInt()?.toLong(), "lowMemory" to lowMemory))
-            }
-        }
+        appearanceChannel = appearanceBridge(this, messenger)
     }
 
     override fun onNewIntent(intent: Intent) {

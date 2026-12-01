@@ -677,5 +677,18 @@
   "pinRequested": "Confirm the widget on your home screen.",
   "pinUnsupported": "Add it from the launcher’s widget menu.",
   "shortcutHelp": "Touch and hold the app icon to open bookkeeping or scanning shortcuts.",
-  "androidActionFailed": "The system action failed. Check your device settings and try again."
+  "androidActionFailed": "The system action failed. Check your device settings and try again.",
+  "preferenceSaveFailed": "Your settings could not be saved. Try again.",
+  "appLanguage": "App language",
+  "hapticFeedback": "Haptic feedback",
+  "customThemeColor": "Custom accent",
+  "themeColorInput": "Enter a six-digit RGB color, such as 276651",
+  "themeColorInvalid": "Enter a six-digit hexadecimal color.",
+  "aboutApp": "About",
+  "installedVersion": "Installed version",
+  "packageName": "Package name",
+  "minimumApi": "Minimum Android API",
+  "openSourceLicenses": "Open-source licenses",
+  "appUpdates": "Updates",
+  "updateInstructions": "Get updates from the original distributor. An update with the same package name and signing key preserves the local ledger."
 }

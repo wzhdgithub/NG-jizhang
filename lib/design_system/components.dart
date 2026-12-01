@@ -12,20 +12,26 @@ extension LedgerContext on BuildContext {
 }
 
 class LedgerScroll extends StatelessWidget {
-  const LedgerScroll({super.key, required this.children, this.bottomSpace = 24})
-    : slivers = null,
-      controller = null;
+  const LedgerScroll({
+    super.key,
+    required this.children,
+    this.heading,
+    this.bottomSpace = 24,
+  }) : slivers = null,
+       controller = null;
 
   const LedgerScroll.slivers({
     super.key,
     required this.slivers,
     this.controller,
     this.bottomSpace = 24,
-  }) : children = const [];
+  }) : children = const [],
+       heading = null;
 
   final List<Widget> children;
   final List<Widget>? slivers;
   final ScrollController? controller;
+  final Widget? heading;
   final double bottomSpace;
 
   @override
@@ -44,12 +50,12 @@ class LedgerScroll extends StatelessWidget {
           final safeArea = MediaQuery.paddingOf(context);
           final insets = EdgeInsets.fromLTRB(
             edge + margin + safeArea.left,
-            safeArea.top + LedgerSpace.md,
+            heading == null ? safeArea.top + LedgerSpace.md : 0,
             edge + margin + safeArea.right,
             bottomSpace,
           );
           final sections = slivers;
-          return Padding(
+          final scroll = Padding(
             padding: EdgeInsets.only(bottom: safeArea.bottom),
             child: sections == null
                 ? ListView(padding: insets, children: children)
@@ -62,6 +68,22 @@ class LedgerScroll extends StatelessWidget {
                       ),
                     ],
                   ),
+          );
+          final pageHeading = heading;
+          if (pageHeading == null) return scroll;
+          return Column(
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  insets.left,
+                  safeArea.top + LedgerSpace.md,
+                  insets.right,
+                  0,
+                ),
+                child: pageHeading,
+              ),
+              Expanded(child: scroll),
+            ],
           );
         },
       ),

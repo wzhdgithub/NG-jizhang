@@ -1,11 +1,17 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-val performanceSandbox = providers.gradleProperty("target").orNull
-    ?.replace('\\', '/')?.endsWith("tool/performance_main.dart") == true
+val targetFile = providers.gradleProperty("target").orNull?.replace('\\', '/').orEmpty()
+val performanceSandbox = targetFile.endsWith("tool/performance_main.dart")
+val sandboxDefine = Base64.getEncoder()
+    .encodeToString("ACCOUNTING_SETTINGS_SANDBOX=true".toByteArray(Charsets.UTF_8))
+val settingsSandbox = providers.gradleProperty("dart-defines").orNull.orEmpty()
+    .split(',').contains(sandboxDefine)
 
 android {
     namespace = "dev.localfinance.accounting"
@@ -19,12 +25,16 @@ android {
 
     defaultConfig {
         // Temporary application ID for development builds.
-        applicationId = if (performanceSandbox) {
-            "dev.localfinance.accounting.benchmark"
-        } else "dev.localfinance.accounting"
-        manifestPlaceholders["ledgerAppLabel"] = if (performanceSandbox) {
-            "记账（Profile 测试）"
-        } else "记账（开发版）"
+        applicationId = when {
+            performanceSandbox -> "dev.localfinance.accounting.benchmark"
+            settingsSandbox -> "dev.localfinance.accounting.settingsqa"
+            else -> "dev.localfinance.accounting"
+        }
+        manifestPlaceholders["ledgerAppLabel"] = when {
+            performanceSandbox -> "记账（Profile 测试）"
+            settingsSandbox -> "记账（设置测试）"
+            else -> "记账（开发版）"
+        }
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

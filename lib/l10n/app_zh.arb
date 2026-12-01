@@ -671,5 +671,18 @@
   "pinRequested": "请在桌面确认添加。",
   "pinUnsupported": "请从桌面的「小组件」菜单添加。",
   "shortcutHelp": "长按应用图标可打开记账或识图入口。",
-  "androidActionFailed": "无法完成系统操作。请检查系统设置后重试。"
+  "androidActionFailed": "无法完成系统操作。请检查系统设置后重试。",
+  "preferenceSaveFailed": "设置未保存，请重试。",
+  "appLanguage": "应用语言",
+  "hapticFeedback": "触感反馈",
+  "customThemeColor": "自定义主题色",
+  "themeColorInput": "输入六位 RGB 颜色，例如 276651",
+  "themeColorInvalid": "请输入六位十六进制颜色。",
+  "aboutApp": "关于软件",
+  "installedVersion": "当前版本",
+  "packageName": "应用包名",
+  "minimumApi": "最低 Android API",
+  "openSourceLicenses": "开源许可证",
+  "appUpdates": "版本更新",
+  "updateInstructions": "通过原发行渠道获取同包名、同签名的新版本，覆盖安装可保留本机账本。"
 }

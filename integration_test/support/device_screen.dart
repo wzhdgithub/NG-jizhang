@@ -19,14 +19,30 @@ final class DeviceScreen {
       await tester.pump(const Duration(milliseconds: 60));
       await Future<void>.delayed(const Duration(milliseconds: 35));
     }
-    expect(match, findsWidgets);
+    expect(
+      match,
+      findsWidgets,
+      reason: find
+          .byType(Text)
+          .evaluate()
+          .map((element) => (element.widget as Text).data)
+          .whereType<String>()
+          .take(35)
+          .join(' | '),
+    );
   }
 
   Future<void> tap(Finder match) async {
     await see(match);
-    await tester.ensureVisible(match.first);
-    await tester.pumpAndSettle();
-    await tester.tap(match.first);
+    final visible = match.hitTestable();
+    for (var attempt = 0; attempt < 3; attempt++) {
+      await tester.ensureVisible(match.first);
+      await tester.pumpAndSettle();
+      if (visible.evaluate().isNotEmpty) break;
+      await tester.pump(const Duration(milliseconds: 180));
+    }
+    expect(visible, findsWidgets);
+    await tester.tap(visible.first);
     await tester.pumpAndSettle();
   }
 

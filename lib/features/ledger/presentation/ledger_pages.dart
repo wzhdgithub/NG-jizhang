@@ -13,6 +13,7 @@ import 'package:accounting/features/ledger/presentation/ledger_format.dart';
 import 'package:accounting/features/ledger/presentation/budget_page.dart';
 import 'package:accounting/features/security/presentation/privacy_page.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:prism_ui/icons/glyphs.dart';
@@ -141,12 +142,14 @@ class LiveProfilePage extends StatelessWidget {
           glyph: LedgerGlyphs.delete,
           onPressed: () => context.push('/recycle'),
         ),
-        const LedgerRule(),
-        LedgerOption(
-          title: strings.playground,
-          glyph: LedgerGlyphs.glass,
-          onPressed: () => context.push('/playground'),
-        ),
+        if (!kReleaseMode) ...[
+          const LedgerRule(),
+          LedgerOption(
+            title: strings.playground,
+            glyph: LedgerGlyphs.glass,
+            onPressed: () => context.push('/playground'),
+          ),
+        ],
         for (final (label, glyph, route) in [
           (
             context.strings.recurringEntries,
@@ -183,7 +186,13 @@ class LiveProfilePage extends StatelessWidget {
           ),
         ],
         SectionHeading(strings.appearance),
-        const AppearanceControls(),
+        AppearanceControls(catalog: catalog),
+        const LedgerRule(),
+        LedgerOption(
+          title: strings.aboutApp,
+          glyph: LedgerGlyphs.book,
+          onPressed: () => context.push('/about'),
+        ),
       ],
     );
   }

@@ -33,6 +33,68 @@ void main() {
   tearDown(() => db.close());
 
   test(
+    'fresh entry respects the book preference and explicit transfer origin',
+    () async {
+      final current = await repo.openCatalog(seed);
+      final extra = await repo.createAccount(
+        bookId: current.book.id,
+        name: 'QA preferred wallet',
+        currency: current.book.currency,
+        kind: AccountKind.asset,
+      );
+      final catalog = await repo.catalogForBook(current.book.id);
+      EntryEditor open({
+        String? preference,
+        String? source,
+        LedgerCatalog? from,
+      }) {
+        final editor = EntryEditor(
+          catalog: from ?? catalog,
+          mode: EditorMode.create,
+          anchor: null,
+          available: const {},
+          key: (bookId: catalog.book.id, scope: 'new'),
+          actions: EntryActions(repo, () {}),
+          persistence: DraftPersistence(repo),
+          saved: null,
+          transferFrom: source,
+          defaultAccountId: preference,
+        );
+        addTearDown(editor.dispose);
+        return editor;
+      }
+
+      final first = current.accounts.single.id;
+      expect(open(preference: extra.id).input.accountId, extra.id);
+      expect(open(preference: extra.id, source: first).input.accountId, first);
+      expect(open(preference: 'deleted-wallet').input.accountId, first);
+      final archivedCatalog = (
+        book: catalog.book,
+        accounts: catalog.accounts,
+        categories: catalog.categories,
+        categoryProfiles: catalog.categoryProfiles,
+        walletProfiles: {
+          ...catalog.walletProfiles,
+          extra.id: (
+            account: extra,
+            type: WalletType.cash,
+            archived: true,
+            limitMinor: null,
+            statementDay: null,
+            paymentDay: null,
+            reminder: false,
+            valuationRate: null,
+          ),
+        },
+      );
+      expect(
+        open(preference: extra.id, from: archivedCatalog).input.accountId,
+        first,
+      );
+    },
+  );
+
+  test(
     'first startup creates one catalog and never fabricates transactions',
     () async {
       final catalogs = await Future.wait([

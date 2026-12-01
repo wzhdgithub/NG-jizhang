@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:accounting/app/theme/visual_settings.dart';
 import 'package:accounting/core/money/amount_expression.dart';
 import 'package:accounting/core/money/money.dart';
 import 'package:accounting/features/auto_entry/application/android_features.dart';
@@ -86,6 +87,9 @@ final editorProvider = FutureProvider.autoDispose
       );
       final saved = await persistence.read(key);
       if (!ref.mounted) return null;
+      final preferred = ref
+          .read(visualSettingsProvider)
+          .accounts[catalog.book.id];
       final editor = EntryEditor(
         catalog: catalog,
         mode: request.mode,
@@ -98,6 +102,7 @@ final editorProvider = FutureProvider.autoDispose
         transferFrom: request.from,
         transferTo: request.to,
         suggestion: suggestion,
+        defaultAccountId: preferred,
       );
       ref.onDispose(editor.dispose);
       return editor;
@@ -263,6 +268,7 @@ final class EntryEditor extends ChangeNotifier {
     this.transferFrom,
     this.transferTo,
     this.suggestion,
+    this.defaultAccountId,
   }) {
     input = saved ?? _fresh();
     hasDraft = saved != null;
@@ -279,6 +285,7 @@ final class EntryEditor extends ChangeNotifier {
   final String? transferFrom;
   final String? transferTo;
   final CaptureCandidate? suggestion;
+  final String? defaultAccountId;
 
   late EntryInput input;
   bool hasDraft = false;
@@ -674,7 +681,11 @@ final class EntryEditor extends ChangeNotifier {
           .where((item) => item.id == transferFrom)
           .firstOrNull
           ?.id;
-      final id = outgoing ?? _otherAccount(incoming ?? '');
+      final preferred = selectableAccounts
+          .where((item) => item.id == defaultAccountId && item.id != incoming)
+          .firstOrNull
+          ?.id;
+      final id = outgoing ?? preferred ?? _otherAccount(incoming ?? '');
       final targetId = incoming ?? _otherAccount(id);
       return EntryInput(
         attempt: attempt,

@@ -4,6 +4,7 @@ import 'package:accounting/features/auto_entry/presentation/capture_page.dart';
 import 'package:accounting/features/backup/presentation/backup_page.dart';
 import 'package:accounting/features/import_export/presentation/data_exchange_page.dart';
 import 'package:accounting/features/security/presentation/privacy_page.dart';
+import 'package:accounting/features/settings/presentation/about_page.dart';
 import 'package:accounting/features/sync/presentation/cloud_page.dart';
 import 'package:accounting/app/router/ledger_shell.dart';
 import 'package:accounting/app/router/ledger_transition.dart';
@@ -32,6 +33,7 @@ import 'package:accounting/features/prototype/ledger/ledger_routes.dart';
 import 'package:accounting/features/prototype/profile/profile_page.dart';
 import 'package:accounting/features/prototype/sample_ledger.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -40,7 +42,7 @@ final initialLocationProvider = Provider<String>((ref) => '/');
 final prototypeModeProvider = Provider<bool>((ref) => false);
 
 final appRouterProvider = Provider<GoRouter>((ref) {
-  final preview = ref.watch(prototypeModeProvider);
+  final preview = !kReleaseMode && ref.watch(prototypeModeProvider);
   final router = GoRouter(
     initialLocation: ref.watch(initialLocationProvider),
     routes: [
@@ -82,10 +84,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           sheet: true,
         ),
       ),
-      _route('/entry-preview', const QuickEntryPage(), sheet: true),
-      _route('/playground', const GlassPlaygroundPage()),
-      _route('/glass-check', const GlassProbePage()),
+      if (!kReleaseMode) ...[
+        _route('/entry-preview', const QuickEntryPage(), sheet: true),
+        _route('/playground', const GlassPlaygroundPage()),
+        _route('/glass-check', const GlassProbePage()),
+      ],
       if (!preview) ...[
+        _route('/about', const AboutPage()),
+        _route('/licenses', const AppLicensesPage()),
         _route('/recycle', const RecyclePage()),
         _route('/privacy', const PrivacyPage()),
         _route('/android', const AndroidFeaturesPage()),
