@@ -129,8 +129,9 @@ class PrivacyController extends AsyncNotifier<PrivacyState> {
     await refresh();
   }
 
-  Future<void> setAutomatic(String? password) async {
+  Future<void> setAutomatic({required bool enabled, String? password}) async {
     await securityChannel.invokeMethod<void>('setAutomatic', {
+      'enabled': enabled,
       'password': password,
     });
     await refresh();

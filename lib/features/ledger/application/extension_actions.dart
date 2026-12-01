@@ -158,11 +158,13 @@ final class ExtensionActions {
   Future<void> markReimbursement(LedgerTransaction bill) async {
     await _repo.markReimbursement(bill);
     _changed();
+    _ledgerChanged();
   }
 
   Future<void> removeReimbursement(String id) async {
     await _repo.removeReimbursement(id);
     _changed();
+    _ledgerChanged();
   }
 
   Future<void> recordReimbursement({

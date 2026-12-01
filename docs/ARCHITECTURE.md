@@ -43,3 +43,8 @@
 - `features/security` 统一访问控制与隐私状态。根界面在 Android 原生策略读取或解锁完成前遮蔽内容，金额隐藏通过共享 UI 作用域传递。Kotlin 管理密码验证、生物识别、截图策略、任务预览与敏感设置。
 - `features/backup` 管理备份文件、目录和受验证的数据库替换。`core/security` 负责可移植归档的密码学封装，界面仅通过用例调用。恢复后刷新账本、账务、预算和扩展任务。备份与周期账单共享下一次系统维护调度。
 - `features/import_export` 映射列、生成预览与逐行错误报告；现有 Repository 校验目标、标记来源并原子入账。原生 Storage Access Framework 流式处理用户选择的文件，无需广泛存储授权。 [Android 文件访问框架](https://developer.android.com/training/data-storage/shared/documents-files)
+
+## 阶段 08 边界
+
+- `features/sync/data` 分别提供 WebDAV 传输、完整备份、账单因果收件与可选媒体流。账务接收重用目录与分录规则，Drift 负责 Outbox、收件、游标和租约事务。服务端没有自建接口需求。
+- `features/sync/application` 按配置编排独立任务、重试与日志。Android 通过 Keystore 管理授权配置，通过系统网络能力读取 Wi-Fi，通过现有维护调度运行任务。

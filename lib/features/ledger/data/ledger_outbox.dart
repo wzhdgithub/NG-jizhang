@@ -45,6 +45,7 @@ final class LedgerOutbox {
     required String? previousVersion,
     required DateTime changedAt,
     List<LedgerTag> tags = const [],
+    List<String> mergeParents = const [],
   }) async {
     final device = await _ensureDevice();
     await _db.customStatement(
@@ -61,7 +62,19 @@ final class LedgerOutbox {
         previousVersion,
         entry.deletedAt == null ? 'upsert' : 'delete',
         changedAt.millisecondsSinceEpoch,
-        _snapshot(entry, book, tags),
+        _snapshot(
+          entry,
+          book,
+          tags,
+          reimbursement: _db.schemaVersion >= 6
+              ? await _db.one(
+                      'SELECT transaction_id FROM reimbursement_claims WHERE transaction_id = ?',
+                      [entry.id],
+                    ) !=
+                    null
+              : null,
+          mergeParents: mergeParents,
+        ),
       ],
     );
   }
@@ -103,9 +116,13 @@ final class LedgerOutbox {
   static String _snapshot(
     LedgerTransaction entry,
     Book book,
-    List<LedgerTag> tags,
-  ) => jsonEncode({
+    List<LedgerTag> tags, {
+    required bool? reimbursement,
+    required List<String> mergeParents,
+  }) => jsonEncode({
     'schema': 1,
+    'reimbursement': ?reimbursement,
+    if (mergeParents.isNotEmpty) 'mergeParents': mergeParents,
     'tags': [
       for (final tag in tags) {'id': tag.id, 'name': tag.name},
     ],

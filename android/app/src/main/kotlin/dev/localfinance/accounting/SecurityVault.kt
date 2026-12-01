@@ -30,7 +30,7 @@ internal class SecurityVault(context: Context) {
     val hideAmounts get() = prefs.getBoolean("hidden", false)
     val secureScreens get() = prefs.getBoolean("secure", false)
     val biometric get() = prefs.getBoolean("biometric", false)
-    val hasAutomatic get() = prefs.contains("automatic")
+    val hasAutomatic get() = prefs.contains("automatic") || prefs.getBoolean("automatic_plain", false)
 
     fun state() = mapOf("enabled" to enabled, "hidden" to hideAmounts, "secure" to secureScreens,
         "biometric" to biometric, "automatic" to hasAutomatic)
@@ -131,31 +131,49 @@ internal class SecurityVault(context: Context) {
         setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
     }
 
-    fun setAutomatic(password: String?) {
-        val edit = prefs.edit()
+    fun setAutomatic(enabled: Boolean, password: String?) {
+        require(enabled || password == null)
+        val edit = prefs.edit().putBoolean("automatic_plain", enabled && password == null)
         if (password == null) edit.remove("automatic")
         else {
             require(password.length in 12..512)
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.ENCRYPT_MODE, vaultKey())
-            cipher.updateAAD("ledger-auto-backup-v1".toByteArray())
-            val bytes = password.toByteArray(Charsets.UTF_8)
-            try {
-                check(cipher.iv.size == 12)
-                edit.putString("automatic", Base64.encodeToString(cipher.iv + cipher.doFinal(bytes), Base64.NO_WRAP))
-            } finally {
-                bytes.fill(0)
-            }
+            edit.putString("automatic", seal(password, "ledger-auto-backup-v1"))
         }
         check(edit.commit())
     }
 
-    fun automaticPassword(): String? {
-        val stored = prefs.getString("automatic", null) ?: return null
+    fun automaticPassword(): String? = prefs.getString("automatic", null)
+        ?.let { open(it, "ledger-auto-backup-v1") }
+
+    fun cloudProfile(): String? = prefs.getString("cloud_profile", null)
+        ?.let { open(it, "ledger-webdav-v1") }
+
+    fun setCloudProfile(value: String?) {
+        val edit = prefs.edit()
+        if (value == null) edit.remove("cloud_profile")
+        else {
+            require(value.length in 1..16384)
+            edit.putString("cloud_profile", seal(value, "ledger-webdav-v1"))
+        }
+        check(edit.commit())
+    }
+
+    private fun seal(value: String, purpose: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, vaultKey())
+        cipher.updateAAD(purpose.toByteArray(Charsets.UTF_8))
+        val clear = value.toByteArray(Charsets.UTF_8)
+        return try {
+            check(cipher.iv.size == 12)
+            Base64.encodeToString(cipher.iv + cipher.doFinal(clear), Base64.NO_WRAP)
+        } finally { clear.fill(0) }
+    }
+
+    private fun open(stored: String, purpose: String): String {
         val bytes = Base64.decode(stored, Base64.NO_WRAP)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, vaultKey(), GCMParameterSpec(128, bytes.copyOfRange(0, 12)))
-        cipher.updateAAD("ledger-auto-backup-v1".toByteArray())
+        cipher.updateAAD(purpose.toByteArray(Charsets.UTF_8))
         val clear = cipher.doFinal(bytes, 12, bytes.size - 12)
         return try { String(clear, Charsets.UTF_8) } finally { clear.fill(0) }
     }

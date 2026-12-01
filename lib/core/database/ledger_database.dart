@@ -43,7 +43,7 @@ class LedgerDatabase extends GeneratedDatabase {
   );
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   // The versioned SQLite schema is defined in ledger_schema.dart.
   @override
@@ -97,6 +97,11 @@ class LedgerDatabase extends GeneratedDatabase {
       }
       if (installed < 6 && to >= 6) {
         for (final statement in ledgerSchemaV6) {
+          await customStatement(statement);
+        }
+      }
+      if (installed < 7 && to >= 7) {
+        for (final statement in ledgerSchemaV7) {
           await customStatement(statement);
         }
       }

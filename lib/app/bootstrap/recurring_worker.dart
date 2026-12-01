@@ -6,6 +6,7 @@ import 'package:accounting/features/backup/application/backup_actions.dart';
 import 'package:accounting/features/backup/data/ledger_backups.dart';
 import 'package:accounting/features/ledger/application/extension_actions.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
+import 'package:accounting/features/sync/application/cloud_tasks.dart';
 import 'package:flutter/widgets.dart';
 
 Future<void> runRecurringWorker(List<String> args) async {
@@ -20,11 +21,13 @@ Future<void> runRecurringWorker(List<String> args) async {
     var scheduled = result.next?.millisecondsSinceEpoch;
     var backedUp = false;
     try {
-      final password = await recurringChannel.invokeMethod<String>(
-        'automaticPassword',
+      final automatic = await recurringChannel.invokeMapMethod<String, Object?>(
+        'automaticBackup',
       );
-      if (password != null) {
-        backedUp = await backups.runAutomatic(password);
+      if (automatic?['enabled'] == true) {
+        backedUp = await backups.runAutomatic(
+          automatic?['password'] as String?,
+        );
         scheduled = await nextMaintenance(result.next, backups, true);
       }
     } catch (_) {
@@ -33,8 +36,28 @@ Future<void> runRecurringWorker(List<String> args) async {
           .millisecondsSinceEpoch;
       scheduled = scheduled == null ? retryAt : min(scheduled, retryAt);
     }
+    var synced = false;
+    try {
+      final profile = await loadCloudProfile(recurringChannel);
+      if (profile != null) {
+        final tasks = CloudTasks(
+          profile,
+          db,
+          Directory(args.single),
+          recurringChannel,
+        );
+        synced = await tasks.runDue();
+        scheduled = earliestMaintenance(scheduled, await tasks.next());
+      }
+    } catch (_) {
+      final retry = DateTime.now()
+          .add(const Duration(hours: 1))
+          .millisecondsSinceEpoch;
+      scheduled = earliestMaintenance(scheduled, retry);
+    }
     outcome = {
       'next': scheduled,
+      'synced': synced,
       'notices': result.reminders,
       'entered': result.entered,
       'backedUp': backedUp,

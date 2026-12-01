@@ -114,11 +114,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
 
   Future<void> _create() => _perform(() async {
     final strings = context.strings;
-    final choice = await _chooseBackupProtection(
-      context,
-      strings.newBackup,
-      allowPlain: true,
-    );
+    final choice = await chooseBackupProtection(context, strings.newBackup);
     if (!mounted || choice == null) return null;
     final backups = await ref.read(ledgerBackupsProvider.future);
     final file = await backups.create(password: choice.password);
@@ -184,7 +180,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     final strings = context.strings;
     final encrypted = await encryptedBackup(file);
     if (!mounted) return null;
-    final password = encrypted ? await _recoveryInput(context) : null;
+    final password = encrypted ? await backupRecoveryInput(context) : null;
     if ((encrypted && password == null) || !mounted) return null;
     if (!await confirmLedgerAction(
           context,
@@ -204,11 +200,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     final strings = context.strings;
     String? password;
     if (enabled) {
-      final choice = await _chooseBackupProtection(
-        context,
-        strings.autoBackup,
-        allowPlain: false,
-      );
+      final choice = await chooseBackupProtection(context, strings.autoBackup);
       if (choice == null) return null;
       password = choice.password;
     } else if (!await confirmLedgerAction(
@@ -219,7 +211,9 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       return null;
     }
     if (!mounted) return null;
-    await ref.read(privacyControllerProvider.notifier).setAutomatic(password);
+    await ref
+        .read(privacyControllerProvider.notifier)
+        .setAutomatic(enabled: enabled, password: password);
     if (mounted) await ref.read(extensionActionsProvider).runRecurring();
     return null;
   });
@@ -273,11 +267,10 @@ class _BackupPageState extends ConsumerState<BackupPage> {
   }
 }
 
-Future<({String? password})?> _chooseBackupProtection(
+Future<({String? password})?> chooseBackupProtection(
   BuildContext context,
-  String title, {
-  required bool allowPlain,
-}) async {
+  String title,
+) async {
   final strings = context.strings;
   bool encrypted = true;
   String? key;
@@ -288,12 +281,11 @@ Future<({String? password})?> _chooseBackupProtection(
     context,
     title,
     (_, redraw) => [
-      if (allowPlain)
-        CheckAction(
-          strings.backupEncrypted,
-          selected: encrypted,
-          onChanged: (value) => redraw(() => encrypted = value),
-        ),
+      CheckAction(
+        strings.backupEncrypted,
+        selected: encrypted,
+        onChanged: (value) => redraw(() => encrypted = value),
+      ),
       if (!encrypted)
         Text(strings.plainWarning)
       else ...[
@@ -342,7 +334,7 @@ Future<({String? password})?> _chooseBackupProtection(
   return done ? selected : null;
 }
 
-Future<String?> _recoveryInput(BuildContext context) async {
+Future<String?> backupRecoveryInput(BuildContext context) async {
   final strings = context.strings;
   var password = '';
   final done = await showManagementForm(

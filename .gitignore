@@ -70,3 +70,6 @@ app.*.map.json
 /.phase05-categories/
 /.phase06/
 /.phase07/
+
+# Stage 08 local acceptance artifacts
+.phase08/

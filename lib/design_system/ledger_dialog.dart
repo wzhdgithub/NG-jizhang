@@ -109,6 +109,7 @@ class LedgerTextField extends StatefulWidget {
     this.multiline = false,
     this.password = false,
     this.sensitiveAmount = false,
+    this.autocorrect = true,
   });
 
   final String label;
@@ -119,6 +120,7 @@ class LedgerTextField extends StatefulWidget {
   final bool multiline;
   final bool password;
   final bool sensitiveAmount;
+  final bool autocorrect;
 
   @override
   State<LedgerTextField> createState() => _LedgerTextFieldState();
@@ -164,8 +166,8 @@ class _LedgerTextFieldState extends State<LedgerTextField> {
                 obscureText:
                     widget.password ||
                     (widget.sensitiveAmount && AmountPrivacy.hides(context)),
-                enableSuggestions: !widget.password,
-                autocorrect: !widget.password,
+                enableSuggestions: !widget.password && widget.autocorrect,
+                autocorrect: !widget.password && widget.autocorrect,
                 onChanged: widget.onChanged,
                 onSubmitted: widget.onSubmitted,
                 maxLines: widget.multiline ? 4 : 1,

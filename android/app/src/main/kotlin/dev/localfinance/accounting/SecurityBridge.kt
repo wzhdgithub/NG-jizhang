@@ -49,16 +49,21 @@ internal class SecurityBridge(private val activity: Activity, messenger: BinaryM
                 }
                 "biometric" -> authenticate(reply, call.argument<String>("title").orEmpty(),
                     call.argument<String>("cancel").orEmpty())
-                "verify", "setPassword", "setBiometric", "setAutomatic" -> tasks.execute {
+                "wifi" -> reply.success(hasWifi(activity))
+                "verify", "setPassword", "setBiometric", "setAutomatic", "cloudProfile", "setCloudProfile" -> tasks.execute {
                     try {
                         val current = call.argument<String>("current").orEmpty()
                         val result = when (call.method) {
                             "verify" -> vault.verify(current)
                             "setPassword" -> vault.setPassword(current, call.argument<String>("password"))
                             "setBiometric" -> vault.setBiometric(current, call.argument<Boolean>("enabled") == true)
-                            else -> vault.setAutomatic(call.argument<String>("password"))
+                            "cloudProfile" -> vault.cloudProfile()
+                            "setCloudProfile" -> vault.setCloudProfile(call.argument<String>("profile"))
+                            else -> vault.setAutomatic(
+                                call.argument<Boolean>("enabled") == true, call.argument<String>("password")
+                            )
                         }
-                        activity.runOnUiThread { reply.success(if (result is Int) result else null) }
+                        activity.runOnUiThread { reply.success(if (result is Int || result is String) result else null) }
                     } catch (_: Exception) {
                         activity.runOnUiThread { reply.error("security_unavailable", null, null) }
                     }

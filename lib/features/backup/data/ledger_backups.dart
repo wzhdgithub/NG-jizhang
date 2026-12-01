@@ -41,6 +41,10 @@ final class LedgerBackups {
     'recurring_rules',
     'reimbursement_claims',
     'attachments',
+    'sync_assets',
+    'sync_asset_tombstones',
+    'sync_inbox',
+    'sync_asset_waiting',
   ];
 
   File get _live => File.fromUri(directory.uri.resolve('ledger.sqlite'));
@@ -76,17 +80,26 @@ final class LedgerBackups {
     if (kind != 'manual' && kind != 'auto' && kind != 'safety') {
       throw ArgumentError('Invalid backup kind');
     }
-    await database.rows('PRAGMA user_version');
     final working = await directory.createTemp('snapshot-');
     try {
-      final snapshot = File.fromUri(working.uri.resolve('snapshot.sqlite'));
       final staged = File.fromUri(working.uri.resolve('payload.afb'));
-      await _snapshot(_live, snapshot);
-      await packBackup(snapshot, staged, password: password);
+      await createPortable(staged, password: password);
       await _history.create(recursive: true);
       final name =
           '$kind-${DateTime.now().millisecondsSinceEpoch}-${_uuid.v4()}.afb';
       return await staged.rename(File.fromUri(_history.uri.resolve(name)).path);
+    } finally {
+      await working.delete(recursive: true);
+    }
+  }
+
+  Future<void> createPortable(File output, {String? password}) async {
+    await database.rows('PRAGMA user_version');
+    final working = await directory.createTemp('portable-');
+    try {
+      final snapshot = File.fromUri(working.uri.resolve('snapshot.sqlite'));
+      await _snapshot(_live, snapshot);
+      await packBackup(snapshot, output, password: password);
     } finally {
       await working.delete(recursive: true);
     }
@@ -145,11 +158,20 @@ final class LedgerBackups {
     final currentDevice = await DriftLedgerRepository(database).outbox
         .localDeviceId();
     await database.customStatement('PRAGMA defer_foreign_keys = ON');
+    await database.customStatement(
+      'DELETE FROM sync_leases WHERE expires_at <= ?',
+      [DateTime.now().millisecondsSinceEpoch],
+    );
+    if ((await database.rows('SELECT scope FROM sync_leases LIMIT 1'))
+        .isNotEmpty) {
+      throw StateError('Cloud sync is in progress');
+    }
+    await database.customStatement('DELETE FROM sync_state');
     for (final table in _tables.reversed) {
       await database.customStatement('DELETE FROM $table');
     }
     await database.customStatement(
-      "DELETE FROM sqlite_sequence WHERE name = 'sync_outbox'",
+      "DELETE FROM sqlite_sequence WHERE name IN ('sync_outbox', 'sync_assets')",
     );
     if (source != null) {
       for (final table in _tables) {
@@ -158,11 +180,11 @@ final class LedgerBackups {
         );
       }
       await database.customStatement(
-        "DELETE FROM sqlite_sequence WHERE name = 'sync_outbox'",
+        "DELETE FROM sqlite_sequence WHERE name IN ('sync_outbox', 'sync_assets')",
       );
       await database.customStatement('''
         INSERT INTO sqlite_sequence(name, seq)
-        SELECT name, seq FROM $source.sqlite_sequence WHERE name = 'sync_outbox'
+        SELECT name, seq FROM $source.sqlite_sequence WHERE name IN ('sync_outbox', 'sync_assets')
       ''');
       await database.customStatement(
         'UPDATE sync_devices SET local_slot = NULL WHERE local_slot = 1',
@@ -182,14 +204,14 @@ final class LedgerBackups {
 
   Future<int?> nextAutomatic() async {
     final latest = (await history())
-        .where((item) => item.kind == 'auto' && item.encrypted)
+        .where((item) => item.kind == 'auto')
         .firstOrNull;
     return latest?.createdAt
         .add(const Duration(days: 1))
         .millisecondsSinceEpoch;
   }
 
-  Future<bool> runAutomatic(String password) async {
+  Future<bool> runAutomatic(String? password) async {
     final due = await nextAutomatic();
     if (due != null && due > DateTime.now().millisecondsSinceEpoch) {
       return false;
@@ -229,6 +251,7 @@ Future<void> _verifyStructure(File file) => Isolate.run(() {
       ledgerSchemaV4,
       ledgerSchemaV5,
       ledgerSchemaV6,
+      ledgerSchemaV7,
     ];
     if (version < 1 || version > versions.length) {
       throw const FormatException('Unsupported database version');

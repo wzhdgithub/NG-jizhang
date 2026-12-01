@@ -12,6 +12,7 @@ extension LedgerReimbursements on DriftLedgerRepository {
       'INSERT OR IGNORE INTO reimbursement_claims (transaction_id) VALUES (?)',
       [bill.id],
     );
+    await _publishReimbursement(original);
   });
 
   Future<void> removeReimbursement(String id) => _db.transaction(() async {
@@ -29,7 +30,20 @@ extension LedgerReimbursements on DriftLedgerRepository {
       'DELETE FROM reimbursement_claims WHERE transaction_id = ?',
       [id],
     );
+    await _publishReimbursement(await _entry(id));
   });
+
+  Future<void> _publishReimbursement(LedgerTransaction original) async {
+    await _mutate(
+      original,
+      await _book(original.bookId),
+      plan: original.plan,
+      occurredAt: original.occurredAt,
+      memo: original.memo,
+      deletedAt: original.deletedAt,
+      rewriteEntries: false,
+    );
+  }
 
   Future<List<Reimbursement>> reimbursements(String bookId) => _db.transaction(
     () async {

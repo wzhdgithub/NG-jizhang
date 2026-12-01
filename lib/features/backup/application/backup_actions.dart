@@ -7,6 +7,7 @@ import 'package:accounting/features/backup/data/ledger_backups.dart';
 import 'package:accounting/features/ledger/application/ledger_view_models.dart';
 import 'package:accounting/features/ledger/application/management_view_models.dart';
 import 'package:accounting/features/security/application/privacy_controller.dart';
+import 'package:accounting/features/sync/application/cloud_tasks.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -61,7 +62,27 @@ Future<int?> nextForegroundMaintenance(
   LedgerBackups backups,
 ) async {
   final state = await securityChannel.invokeMapMethod<String, bool>('state');
-  return nextMaintenance(recurring, backups, state?['automatic'] == true);
+  final local = await nextMaintenance(
+    recurring,
+    backups,
+    state?['automatic'] == true,
+  );
+  try {
+    final profile = await loadCloudProfile(securityChannel);
+    return earliestMaintenance(
+      local,
+      profile == null
+          ? null
+          : await CloudTasks(
+              profile,
+              backups.database,
+              backups.directory,
+              securityChannel,
+            ).next(),
+    );
+  } catch (_) {
+    return local;
+  }
 }
 
 void refreshReplacedLedger(WidgetRef ref) {

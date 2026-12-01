@@ -35,19 +35,26 @@ extension LedgerAttachments on DriftLedgerRepository {
             image.thumbnail.length > 524288) {
           throw const LedgerException(LedgerError.invalidManagement);
         }
+        final attachmentId = DriftLedgerRepository._uuid.v4();
         await _db.customStatement(
           '''
           INSERT INTO attachments (id, transaction_id, image, thumbnail, created_at)
           VALUES (?, ?, ?, ?, ?)
         ''',
           [
-            DriftLedgerRepository._uuid.v4(),
+            attachmentId,
             transactionId,
             image.image,
             image.thumbnail,
             _clock().millisecondsSinceEpoch,
           ],
         );
+        if (_db.schemaVersion >= 7) {
+          await _db.customStatement(
+            'INSERT INTO sync_assets (attachment_id, transaction_id, removed) VALUES (?, ?, 0)',
+            [attachmentId, transactionId],
+          );
+        }
       });
 
   Future<void> removeAttachment(String transactionId, String id) =>
@@ -55,9 +62,24 @@ extension LedgerAttachments on DriftLedgerRepository {
         if ((await _entry(transactionId)).deletedAt != null) {
           throw const LedgerException(LedgerError.deletedTransaction);
         }
+        final exists = await _db.one(
+          'SELECT id FROM attachments WHERE transaction_id = ? AND id = ?',
+          [transactionId, id],
+        );
+        if (exists == null) return;
         await _db.customStatement(
           'DELETE FROM attachments WHERE transaction_id = ? AND id = ?',
           [transactionId, id],
         );
+        if (_db.schemaVersion >= 7) {
+          await _db.customStatement(
+            'INSERT INTO sync_assets (attachment_id, transaction_id, removed) VALUES (?, ?, 1)',
+            [id, transactionId],
+          );
+          await _db.customStatement(
+            'INSERT OR IGNORE INTO sync_asset_tombstones VALUES (?, ?)',
+            [id, transactionId],
+          );
+        }
       });
 }

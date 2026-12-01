@@ -78,3 +78,9 @@ go_router 间接解析到 `material_ui`、`cupertino_ui`，当前界面由 Flutt
 - 完整备份取自 SQLite `VACUUM INTO` 一致快照。便携格式默认加密。恢复先鉴别文件、匹配预期模式，再在隔离库中迁移和检查；替换事务先为原数据保留安全快照。自动备份借用现有 JobScheduler，每日到期运行并保留最近七份，恢复口令只在设备 Keystore 保护下供任务使用。 [SQLite VACUUM INTO](https://www.sqlite.org/lang_vacuum.html)
 - 锁定 `cryptography 2.9.0`（Apache-2.0）、`crypto 3.0.8`（BSD-3-Clause）、`csv 6.0.0`、`archive 4.7.1` 和 `xml 6.6.1`（均 MIT）。新增传递依赖 `posix 6.5.4`、`petitparser 7.1.0`（均 MIT）。核对实际归档的 LICENSE、Dart API 和锁文件与官方发布 SHA-256 元数据；Windows 测试和 Android 构建使用同一锁文件。 [密码库](https://pub.dev/packages/cryptography/versions/2.9.0) · [CSV](https://pub.dev/packages/csv/versions/6.0.0) · [Archive](https://pub.dev/packages/archive/versions/4.7.1) · [XML](https://pub.dev/packages/xml/versions/6.6.1)
 - 微信个人账单支持公开示例的交易时间、交易类型、交易对方、商品、收/支、金额（元）、支付方式、当前状态、交易单号、商户单号、备注；读取 UTF-8 或 GB18030 CSV 以及第一工作表的 XLSX。支付宝个人 CSV 按公开示例的交易时间、交易分类、商品说明、收/付款方式、交易状态和交易订单号等字段识别。依据关键表头字段识别，其他 CSV 可手动映射。钱包账单按中国标准时间解析，导入同币种的人民币账本，仅将已完成的普通收入和支出记入正式账单。退款、转账、还款、未完成记录及异常行列入报告。ZIP 邮件附件需先解压，PDF 和旧版 XLS 不接收。 [微信导入说明](https://github.com/TNT-Likely/BeeCount/wiki/%E5%BE%AE%E4%BF%A1%E8%B4%A6%E5%8D%95%E5%AF%BC%E5%85%A5/f740b7d3291c196d1134ac7b5362aa42eae4070b) · [微信公开解析源码](https://github.com/run-liyi/wechatpay) · [支付宝公开表头示例](https://github.com/jiegec/china_bean_importers/blob/master/README.md) · [支付宝个人账单说明](https://aipay.alipay.com/article/2923)
+
+## 阶段 08
+
+- 用户选择本地和云端内容加密，默认开启。两种保护方式的历史归档可并存，云传输统一要求验证证书的 HTTPS。模式切换使用独立增量路径，不原地转换云端旧数据。
+- 用标准库 Dart HttpClient 和已锁定的 XML、密码学依赖实现 WebDAV。请求不跟随重定向，上传通过唯一内容摘要与回读验证，兼容忽略或拒绝条件请求及缺少 MOVE 的实现。无新增生产依赖。 [Dart HttpClient](https://api.dart.dev/dart-io/HttpClient-class.html) · [RFC 4918](https://www.rfc-editor.org/rfc/rfc4918.html)
+- 完整备份与增量独立；增量按发布设备和连续序号分段，用收件状态保存因果缺口和冲突，不用修改时间决定覆盖。附件使用独立可关闭的流。同步编排、数据文件和恢复规则详见 [同步协议](SYNC_SPEC.md)。

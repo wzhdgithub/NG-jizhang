@@ -160,6 +160,24 @@ APK 位于 `build/app/outputs/flutter-apk/app-debug.apk`，SHA-256 为 `e890d394
 
 Drift Debug 在独立打开暂存库时会提示多个数据库实例；主库和暂存库使用不同的文件和原生执行器。实体设备、本机实际生物特征、无 GMS 真机与厂商后台调度行为留待实体设备验证。
 
+
+## 阶段 08 WebDAV 与可选加密
+
+| 验证 | 2026-12-01 结果 |
+| --- | --- |
+| `dart format --output=none --set-exit-if-changed .` | 通过，0 项变更。 |
+| `flutter analyze --no-pub` | 0 项问题。 |
+| `flutter test --no-pub --reporter expanded` | 80/80。包含两库同步、乱序依赖、恢复后中继、重复识别、上传回执中断、冲突合并、删除传播、附件选择与删除、授权失败、限流、Wi-Fi 限制、坏口令、两种云归档、安全快照、自动明文备份、连接表单密码字段及选择明文的回归。 |
+| `flutter test --no-pub --no-uninstall --no-enable-impeller integration_test/data_security_android_test.dart integration_test/extensions_android_test.dart integration_test/review_suite.dart -d <设备ID> --reporter expanded` | Redmi K20 Pro / Android 14，8/8。独立私有临时库覆盖加密恢复、旧库迁移、记账、回收站、管理、预算、统计与扩展。 |
+| `flutter build apk --debug --no-pub --target-platform android-arm,android-arm64,android-x64` | 普通入口三架构 Debug APK，206,208,872 字节。Redmi K20 Pro 已覆盖安装并启动，亮屏设置在测试后恢复，未卸载应用。 |
+| `git diff --check` | 通过。 |
+
+主机 WebDAV 测试通过回环 HTTPS 使用即时生成的自签测试证书，只将该证书加入测试 HttpClient 的信任上下文。测试证书及临时私钥由 Git for Windows 自带 OpenSSL 或系统 OpenSSL 生成，测试结束时删除。生产 APK 走标准证书信任。用自建测试夹具分别验证 ETag、条件请求和 MOVE 返回，以及缺失 MOVE、拒绝条件请求时的不可变文件回读验证。未向真实坚果云发送请求。
+
+Android 15 模拟器使用合成账本从设置关闭内容加密，确认无恢复口令输入，并保存测试配置。检查原生私有设置中无可读授权材料。通过本地首页启用每日明文备份，Android 后台任务写出 `ACCTBK01` 模式 0 归档。模拟器截图位于 `.phase08/screens/`，包括 `cloud-settings.png`、`cloud-encryption-choice.png`、`cloud-actions.png` 和 `automatic-encryption-choice.png`。
+
+普通入口验收 APK 位于 `.phase08/app-debug.apk`。SHA-256 为 `9e8de97d008934c0930c58054619d3cdd085c5824965fcd16a8e42676e949b3d`。APK 内已查验 `armeabi-v7a`、`arm64-v8a`、`x86_64`。真实账户权限、目标服务限额状态和多厂商后台时序留待验收。
+
 ## 后续策略
 
 | 测试层 | 范围 |

@@ -264,3 +264,60 @@ const ledgerSchemaV6 = [
   ''',
   'CREATE INDEX attachments_by_bill ON attachments(transaction_id, created_at, id)',
 ];
+
+const ledgerSchemaV7 = [
+  '''
+  CREATE TABLE sync_assets (
+    sequence INTEGER PRIMARY KEY AUTOINCREMENT, attachment_id TEXT NOT NULL,
+    transaction_id TEXT NOT NULL, removed INTEGER NOT NULL CHECK(removed IN (0, 1))
+  ) STRICT
+  ''',
+  'INSERT INTO sync_assets(attachment_id, transaction_id, removed) SELECT id, transaction_id, 0 FROM attachments',
+  '''
+  CREATE TABLE sync_asset_tombstones (
+    attachment_id TEXT PRIMARY KEY, transaction_id TEXT NOT NULL
+  ) STRICT
+  ''',
+  '''
+  CREATE TABLE sync_asset_waiting (
+    scope TEXT NOT NULL, attachment_id TEXT NOT NULL, transaction_id TEXT NOT NULL,
+    image BLOB NOT NULL, thumbnail BLOB NOT NULL, created_at INTEGER NOT NULL,
+    PRIMARY KEY(scope, attachment_id)
+  ) STRICT
+  ''',
+  '''
+  CREATE TABLE sync_state (
+    scope TEXT NOT NULL, peer TEXT NOT NULL,
+    ordinal INTEGER NOT NULL DEFAULT 0,
+    outbox_cursor INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(scope, peer)
+  ) STRICT
+  ''',
+  '''
+  CREATE TABLE sync_inbox (
+    scope TEXT NOT NULL, operation_id TEXT NOT NULL,
+    version_id TEXT NOT NULL, transaction_id TEXT NOT NULL,
+    payload TEXT NOT NULL CHECK(json_valid(payload)),
+    status TEXT NOT NULL CHECK(status IN ('waiting', 'applied', 'conflict', 'resolved')),
+    PRIMARY KEY(scope, operation_id), UNIQUE(scope, version_id)
+  ) STRICT
+  ''',
+  'CREATE INDEX sync_inbox_pending ON sync_inbox(scope, status, transaction_id)',
+  '''
+  CREATE TABLE sync_leases (
+    scope TEXT PRIMARY KEY, holder TEXT NOT NULL, expires_at INTEGER NOT NULL
+  ) STRICT
+  ''',
+  '''
+  CREATE TABLE cloud_log (
+    scope TEXT NOT NULL, action TEXT NOT NULL, result TEXT NOT NULL, happened_at INTEGER NOT NULL
+  ) STRICT
+  ''',
+  '''
+  CREATE TABLE cloud_runs (
+    scope TEXT NOT NULL, task TEXT NOT NULL,
+    next_at INTEGER NOT NULL, failures INTEGER NOT NULL, result TEXT NOT NULL,
+    PRIMARY KEY(scope, task)
+  ) STRICT
+  ''',
+];

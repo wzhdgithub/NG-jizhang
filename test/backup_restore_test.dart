@@ -68,6 +68,7 @@ void main() {
     final original = await LedgerFixture.create(sourceDb);
     final bill = await original.post(original.expense(500));
     await original.repo.markReimbursement(bill);
+    final savedVersion = (await original.repo.find(bill.id))!.version;
     await original.repo.addAttachment(bill.id, (
       image: Uint8List.fromList([3, 4, 5]),
       thumbnail: Uint8List.fromList([6]),
@@ -87,7 +88,7 @@ void main() {
     await backups.restore(box);
     expect(await prior.repo.outbox.localDeviceId(), device);
     expect(await prior.repo.find(priorBill.id), isNull);
-    expect((await prior.repo.find(bill.id))!.version, bill.version);
+    expect((await prior.repo.find(bill.id))!.version, savedVersion);
     expect((await prior.repo.reimbursement(bill.id))!.remainingMinor, 500);
     expect((await prior.repo.attachments(bill.id)).single.thumbnail, [6]);
     expect(await prior.repo.checkIntegrity(), isEmpty);
@@ -103,6 +104,23 @@ void main() {
       hasLength(3),
     );
   });
+
+  test(
+    'automatic backup can use plaintext and still respects its daily interval',
+    () async {
+      final db = LedgerDatabase.open(file('ledger.sqlite'));
+      addTearDown(db.close);
+      final fixture = await LedgerFixture.create(db);
+      await fixture.post(fixture.expense(500));
+      final backups = LedgerBackups(folder, db);
+      expect(await backups.runAutomatic(null), isTrue);
+      final item = (await backups.history()).single;
+      expect(item.kind, 'auto');
+      expect(item.encrypted, isFalse);
+      expect(await backups.runAutomatic(null), isFalse);
+      expect(await backups.nextAutomatic(), isPositive);
+    },
+  );
 
   test(
     'restore failure inside the live write transaction keeps the old ledger',

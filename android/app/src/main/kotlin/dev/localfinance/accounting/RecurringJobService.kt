@@ -21,6 +21,7 @@ import io.flutter.FlutterInjector
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.Executors
 
 internal object RecurringJobs {
     const val channel = "dev.localfinance.accounting/recurring"
@@ -65,6 +66,7 @@ internal object RecurringJobs {
 
 class RecurringJobService : JobService() {
     private val handler = Handler(Looper.getMainLooper())
+    private val tasks = Executors.newSingleThreadExecutor()
     private var engine: FlutterEngine? = null
     private var running: JobParameters? = null
     private val timeout = Runnable { running?.let { finish(it, true, null, 0) } }
@@ -82,9 +84,20 @@ class RecurringJobService : JobService() {
                 engine = worker
                 val bridge = MethodChannel(worker.dartExecutor.binaryMessenger, RecurringJobs.channel)
                 bridge.setMethodCallHandler { call, result ->
-                    if (call.method == "automaticPassword" && running === params) {
+                    if (call.method == "wifi" && running === params) {
+                        result.success(hasWifi(app))
+                    } else if (call.method == "cloudProfile" && running === params) {
+                        tasks.execute {
+                            val profile = runCatching { SecurityVault(app).cloudProfile() }
+                            handler.post {
+                                profile.fold({ result.success(it) },
+                                    { result.error("security_unavailable", null, null) })
+                            }
+                        }
+                    } else if (call.method == "automaticBackup" && running === params) {
                         try {
-                            result.success(SecurityVault(app).automaticPassword())
+                            val vault = SecurityVault(app)
+                            result.success(mapOf("enabled" to vault.hasAutomatic, "password" to vault.automaticPassword()))
                         } catch (_: Exception) {
                             result.error("security_unavailable", null, null)
                         }
@@ -96,8 +109,9 @@ class RecurringJobService : JobService() {
                         val notices = call.argument<Number>("notices")?.toInt() ?: 0
                         val entered = call.argument<Number>("entered")?.toInt() ?: 0
                         val backedUp = call.argument<Boolean>("backedUp") == true
+                        val synced = call.argument<Boolean>("synced") == true
                         result.success(null)
-                        handler.post { finish(params, retry, next, notices, entered, backedUp) }
+                        handler.post { finish(params, retry, next, notices, entered, backedUp, synced) }
                     }
                 }
                 worker.dartExecutor.executeDartEntrypoint(
@@ -119,7 +133,7 @@ class RecurringJobService : JobService() {
 
     private fun finish(
         params: JobParameters, retry: Boolean, next: Long?, notices: Int,
-        entered: Int = 0, backedUp: Boolean = false
+        entered: Int = 0, backedUp: Boolean = false, synced: Boolean = false
     ) {
         if (running !== params) return
         release()
@@ -128,7 +142,7 @@ class RecurringJobService : JobService() {
             handler.post {
                 runCatching { RecurringJobs.schedule(this, next) }
                 runCatching { RecurringJobs.notifications(this, notices) }
-                if (entered > 0) RecurringJobs.foregroundChannel?.invokeMethod("refreshLedger", null)
+                if (entered > 0 || synced) RecurringJobs.foregroundChannel?.invokeMethod("refreshLedger", null)
                 if (backedUp) RecurringJobs.foregroundChannel?.invokeMethod("refreshBackups", null)
             }
         }
@@ -136,6 +150,7 @@ class RecurringJobService : JobService() {
 
     override fun onDestroy() {
         release()
+        tasks.shutdown()
         super.onDestroy()
     }
 

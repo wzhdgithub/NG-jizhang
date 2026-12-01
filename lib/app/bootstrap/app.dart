@@ -87,7 +87,10 @@ class _RecurringLifecycleState extends ConsumerState<_RecurringLifecycle>
     WidgetsBinding.instance.addObserver(this);
     recurringChannel.setMethodCallHandler((call) async {
       if (!mounted) return;
-      if (call.method == 'refreshLedger') await _refresh();
+      if (call.method == 'refreshLedger') {
+        refreshReplacedLedger(ref);
+        await _refresh();
+      }
       if (call.method == 'refreshBackups') {
         ref.invalidate(backupHistoryProvider);
       }
