@@ -104,9 +104,13 @@ final class BalanceEntry extends LedgerDraft {
 }
 
 final class Refund extends LedgerDraft {
-  Refund(this.originalId, Iterable<Allocation> allocations)
-    : allocations = List.unmodifiable(allocations);
+  Refund(
+    this.originalId,
+    Iterable<Allocation> allocations, {
+    this.receivingAccountId,
+  }) : allocations = List.unmodifiable(allocations);
   final String originalId;
+  final String? receivingAccountId;
   final List<Allocation> allocations;
   @override
   TransactionKind get kind => TransactionKind.refund;

@@ -1,6 +1,9 @@
 package dev.localfinance.accounting
 
+import android.Manifest
 import android.app.ActivityManager
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -9,6 +12,10 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var appearanceChannel: MethodChannel? = null
     private var ledgerChannel: MethodChannel? = null
+    private var recurringChannel: MethodChannel? = null
+    private var receiptChannel: MethodChannel? = null
+    private var receiptPicker: ReceiptPicker? = null
+    private var pendingNotification: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -20,6 +27,42 @@ class MainActivity : FlutterActivity() {
                     result.success(noBackupFilesDir.absolutePath)
                 } else {
                     result.notImplemented()
+                }
+            }
+        }
+
+        receiptPicker = ReceiptPicker(this)
+        receiptChannel = MethodChannel(messenger, "dev.localfinance.accounting/receipt").also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                if (call.method == "pick") receiptPicker?.pick(result)
+                else result.notImplemented()
+            }
+        }
+        recurringChannel = MethodChannel(messenger, RecurringJobs.channel).also { channel ->
+            RecurringJobs.foregroundChannel = channel
+            channel.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "schedule" -> {
+                        try {
+                            RecurringJobs.schedule(this, call.argument<Number>("next")?.toLong())
+                            RecurringJobs.notifications(this, call.argument<Number>("notices")?.toInt() ?: 0)
+                            result.success(null)
+                        } catch (_: Exception) {
+                            result.error("schedule_failed", null, null)
+                        }
+                    }
+                    "requestNotifications" -> {
+                        if (Build.VERSION.SDK_INT >= 33 &&
+                            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                            if (pendingNotification != null) {
+                                result.error("busy", null, null)
+                            } else {
+                                pendingNotification = result
+                                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 6207)
+                            }
+                        } else result.success(null)
+                    }
+                    else -> result.notImplemented()
                 }
             }
         }
@@ -41,7 +84,29 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == ReceiptPicker.request) receiptPicker?.handle(resultCode, data?.data)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 6207) {
+            pendingNotification?.success(null)
+            pendingNotification = null
+        }
+    }
+
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        if (RecurringJobs.foregroundChannel === recurringChannel) RecurringJobs.foregroundChannel = null
+        pendingNotification?.success(null)
+        pendingNotification = null
+        receiptChannel?.setMethodCallHandler(null)
+        recurringChannel?.setMethodCallHandler(null)
+        receiptChannel = null
+        recurringChannel = null
+        receiptPicker?.close()
+        receiptPicker = null
         appearanceChannel?.setMethodCallHandler(null)
         appearanceChannel = null
         ledgerChannel?.setMethodCallHandler(null)

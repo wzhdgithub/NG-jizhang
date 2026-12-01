@@ -7,6 +7,7 @@ import 'package:accounting/features/ledger/application/ledger_view_models.dart';
 import 'package:accounting/features/ledger/application/management_view_models.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
+import 'package:accounting/features/ledger/domain/ledger_extensions.dart';
 import 'package:flutter/foundation.dart' show ChangeNotifier;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -144,6 +145,7 @@ final class EntryInput {
     this.rate = '',
     this.targetRate = '',
     this.note = '',
+    this.splits,
   });
 
   factory EntryInput.decode(String source) {
@@ -167,6 +169,10 @@ final class EntryInput {
       rate: values['rate'] as String,
       targetRate: values['targetRate'] as String,
       note: values['note'] as String,
+      splits: (values['splits'] as List<dynamic>?)?.map((row) {
+        final item = row as List<dynamic>;
+        return (categoryId: item[0] as String, minor: item[1] as int);
+      }).toList(),
     );
   }
 
@@ -182,6 +188,7 @@ final class EntryInput {
   final String rate;
   final String targetRate;
   final String note;
+  final List<Allocation>? splits;
 
   EntryInput copyWith({
     TransactionKind? kind,
@@ -194,6 +201,7 @@ final class EntryInput {
     String? rate,
     String? targetRate,
     String? note,
+    List<Allocation>? splits,
   }) => EntryInput(
     attempt: attempt,
     version: version,
@@ -207,6 +215,7 @@ final class EntryInput {
     rate: rate ?? this.rate,
     targetRate: targetRate ?? this.targetRate,
     note: note ?? this.note,
+    splits: splits ?? this.splits,
   );
 
   String encode() => jsonEncode({
@@ -223,6 +232,10 @@ final class EntryInput {
     'rate': rate,
     'targetRate': targetRate,
     'note': note,
+    if (splits case final lines?)
+      'splits': [
+        for (final line in lines) [line.categoryId, line.minor],
+      ],
   });
 }
 
@@ -266,7 +279,7 @@ final class EntryEditor extends ChangeNotifier {
   bool get stale => mode == EditorMode.edit && input.version != anchor!.version;
   bool get fixedAmounts =>
       mode == EditorMode.edit &&
-      (anchor!.plan.allocations.length > 1 ||
+      ((refund && anchor!.plan.allocations.length > 1) ||
           input.kind == TransactionKind.opening ||
           input.kind == TransactionKind.adjustment);
   Account? get account => _account(input.accountId);
@@ -279,6 +292,18 @@ final class EntryEditor extends ChangeNotifier {
   String? get originalId =>
       mode == EditorMode.refund ? anchor!.id : anchor?.plan.originalId;
   bool get canContinue => mode == EditorMode.create;
+  bool get canSplit =>
+      input.kind == TransactionKind.expense ||
+      input.kind == TransactionKind.income;
+  List<Allocation> get splits =>
+      input.splits ??
+      [
+        if (mode == EditorMode.edit &&
+            canSplit &&
+            anchor!.plan.allocations.length > 1)
+          for (final split in anchor!.plan.allocations)
+            (categoryId: split.categoryId, minor: split.minor),
+      ];
   bool get needsRate => !refund && currency != catalog.book.currency;
   bool get needsTargetRate =>
       mixedTransfer && target!.currency != catalog.book.currency;
@@ -329,6 +354,7 @@ final class EntryEditor extends ChangeNotifier {
     update(
       input.copyWith(
         kind: kind,
+        splits: const [],
         categoryId: _defaultCategory(kind),
         targetId: other,
         targetAmount: '',
@@ -338,6 +364,7 @@ final class EntryEditor extends ChangeNotifier {
   }
 
   void selectAccount(Account value, {bool receiving = false}) {
+    if (!receiving && splits.isNotEmpty && value.currency != currency) return;
     if (receiving) {
       update(
         input.copyWith(
@@ -361,6 +388,32 @@ final class EntryEditor extends ChangeNotifier {
         ),
       );
     }
+  }
+
+  void applyTemplate(EntryBlueprint entry) {
+    if (mode != EditorMode.create) return;
+    final wallet = _account(entry.account.accountId);
+    if (wallet == null ||
+        catalog.walletProfiles[wallet.id]?.archived == true ||
+        wallet.currency != entry.account.amount.currency ||
+        entry.allocations.any(
+          (value) =>
+              !_selectableCategory(value.categoryId) ||
+              !catalog.categories.containsKey(value.categoryId),
+        )) {
+      throw const EditorInputException(EditorIssue.selection);
+    }
+    update(
+      input.copyWith(
+        kind: entry.kind,
+        accountId: wallet.id,
+        amount: entry.account.amount.toDecimal(),
+        categoryId: entry.allocations.first.categoryId,
+        rate: _rateText(entry.account.rate),
+        note: entry.memo ?? '',
+        splits: entry.allocations.length > 1 ? entry.allocations : const [],
+      ),
+    );
   }
 
   void pressKey(String keyValue) {
@@ -518,10 +571,14 @@ final class EntryEditor extends ChangeNotifier {
       if (amount.minor <= 0) {
         throw const EditorInputException(EditorIssue.amount);
       }
-      splits = [(categoryId: input.categoryId, minor: amount.minor)];
-      if (!transfer &&
-          !categories.any((category) => category.id == input.categoryId)) {
-        throw const EditorInputException(EditorIssue.selection);
+      splits = canSplit && this.splits.isNotEmpty
+          ? this.splits
+          : [(categoryId: input.categoryId, minor: amount.minor)];
+      if (!transfer) {
+        final allowed = categories.map((category) => category.id).toSet();
+        if (splits.any((split) => !allowed.contains(split.categoryId))) {
+          throw const EditorInputException(EditorIssue.selection);
+        }
       }
     }
     if (refund) return Refund(originalId!, splits);

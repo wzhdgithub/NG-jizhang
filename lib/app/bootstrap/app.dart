@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:accounting/app/bootstrap/ledger_storage.dart';
 import 'package:accounting/app/router/app_router.dart';
 import 'package:accounting/app/theme/app_theme.dart';
+import 'package:accounting/features/ledger/application/extension_actions.dart';
 import 'package:accounting/l10n/generated/app_localizations.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -18,6 +19,9 @@ void runAccountingApp({String? initialLocation}) {
   runApp(
     ProviderScope(
       overrides: [
+        if (initialLocation == null &&
+            defaultTargetPlatform == TargetPlatform.android)
+          productionRecurringProvider.overrideWithValue(true),
         if (initialLocation != null)
           prototypeModeProvider.overrideWithValue(true),
         if (initialLocation != null)
@@ -41,7 +45,7 @@ class AccountingApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (initializeStorage) ref.watch(ledgerStorageReadyProvider);
-    return WidgetsApp.router(
+    final app = WidgetsApp.router(
       routerConfig: ref.watch(appRouterProvider),
       onGenerateTitle: (context) => AppLocalizations.of(context)!.appName,
       color: AppTheme.seed,
@@ -54,5 +58,54 @@ class AccountingApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       builder: (context, child) => AppTheme(child: child!),
     );
+    return initializeStorage ? _RecurringLifecycle(child: app) : app;
   }
+}
+
+class _RecurringLifecycle extends ConsumerStatefulWidget {
+  const _RecurringLifecycle({required this.child});
+  final Widget child;
+
+  @override
+  ConsumerState<_RecurringLifecycle> createState() =>
+      _RecurringLifecycleState();
+}
+
+class _RecurringLifecycleState extends ConsumerState<_RecurringLifecycle>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    recurringChannel.setMethodCallHandler((call) async {
+      if (call.method == 'refreshLedger' && mounted) await _refresh();
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refresh();
+  }
+
+  Future<void> _refresh() async {
+    if (!mounted) return;
+    try {
+      await ref
+          .read(extensionActionsProvider)
+          .runRecurring(refreshExternal: true);
+    } catch (_) {
+      // Future launches and the scheduled Android job retry independently.
+    }
+  }
+
+  @override
+  void dispose() {
+    recurringChannel.setMethodCallHandler(null);
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

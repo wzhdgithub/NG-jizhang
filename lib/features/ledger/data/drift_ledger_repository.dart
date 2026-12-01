@@ -1,10 +1,12 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:accounting/core/database/ledger_database.dart';
 import 'package:accounting/core/money/money.dart';
 import 'package:accounting/features/ledger/data/ledger_outbox.dart';
 import 'package:accounting/features/ledger/data/ledger_store.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
+import 'package:accounting/features/ledger/domain/ledger_extensions.dart';
 import 'package:accounting/features/ledger/domain/ledger_management.dart';
 import 'package:accounting/features/ledger/domain/insight_models.dart';
 import 'package:drift/drift.dart' show QueryRow;
@@ -17,6 +19,9 @@ part 'ledger_activity_query.dart';
 part 'ledger_batch.dart';
 part 'ledger_reports.dart';
 part 'ledger_budgets.dart';
+part 'ledger_presets.dart';
+part 'ledger_reimbursements.dart';
+part 'ledger_attachments.dart';
 
 typedef TransactionCursor = ({DateTime occurredAt, String id});
 typedef TransactionSummary = ({
@@ -130,6 +135,11 @@ final class DriftLedgerRepository {
     SourceReference? source,
   }) => _db.transaction(() async {
     final book = await _book(bookId);
+    if (draft is Refund &&
+        draft.receivingAccountId != null &&
+        source?.type != 'reimbursement') {
+      throw const LedgerException(LedgerError.invalidRefund);
+    }
     String? intent;
     if (source != null) {
       _requiredText(source.type);
@@ -204,6 +214,9 @@ final class DriftLedgerRepository {
     String? memo,
   }) => _db.transaction(() async {
     final current = await _expected(id, expectedVersion, deleted: false);
+    if (current.source?.type == 'reimbursement') {
+      throw const LedgerException(LedgerError.linkedTransaction);
+    }
     if (current.plan.kind != draft.kind) {
       throw const LedgerException(LedgerError.transactionKindChange);
     }
@@ -259,6 +272,9 @@ final class DriftLedgerRepository {
           current.plan.allocations.map(
             (split) => (categoryId: split.categoryId, minor: split.minor),
           ),
+          receivingAccountId: current.source?.type == 'reimbursement'
+              ? current.plan.postings.first.accountId
+              : null,
         ),
         current.id,
       );
@@ -366,7 +382,15 @@ final class DriftLedgerRepository {
       if (original == null) {
         throw const LedgerException(LedgerError.invalidRefund);
       }
+      final receiving = draft.receivingAccountId;
+      final selected = receiving == null
+          ? null
+          : await _store.account(receiving);
+      if (receiving != null && selected == null) {
+        throw const LedgerException(LedgerError.unknownAccount);
+      }
       return rules.refund(
+        receivingAccount: selected,
         draft: draft,
         original: original,
         activeRefunds: await _store.activeRefunds(draft.originalId, id),
@@ -533,6 +557,8 @@ final class DriftLedgerRepository {
         BalanceEntry() => {'account': accountAmount(draft.account)},
         Refund() => {
           'originalId': draft.originalId,
+          if (draft.receivingAccountId != null)
+            'receivingAccountId': draft.receivingAccountId,
           'splits': splits(draft.allocations),
         },
       },

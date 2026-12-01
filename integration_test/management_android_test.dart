@@ -5,6 +5,7 @@ import 'package:accounting/app/bootstrap/ledger_storage.dart';
 import 'package:accounting/app/theme/visual_settings.dart';
 import 'package:accounting/core/database/ledger_database.dart';
 import 'package:accounting/core/money/money.dart';
+import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/glass/ledger_dock.dart';
 import 'package:accounting/features/ledger/application/ledger_view_models.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
@@ -187,7 +188,17 @@ void main() {
         await screen.tap(labeled('新建账本'));
         await tester.enterText(find.byType(EditableText), '阶段04测试账本');
         await screen.tap(find.text('确定'));
-        await screen.see(find.text('阶段04测试账本'));
+        expect(
+          (await repo.openCatalog(defaultCatalog('zh'))).book.name,
+          '阶段04测试账本',
+        );
+        await screen.see(
+          find.descendant(
+            of: find.byType(LedgerOption),
+            matching: find.text('阶段04测试账本'),
+          ),
+        );
+        await screen.see(labeled('返回').hitTestable());
         await screen.tap(labeled('返回'));
         await screen.tap(dock('账单'));
         await screen.see(find.text('阶段04测试账本'));

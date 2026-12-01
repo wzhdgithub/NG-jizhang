@@ -6,6 +6,8 @@ import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/ledger/application/entry_editor.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/features/ledger/presentation/entry_categories.dart';
+import 'package:accounting/features/ledger/presentation/entry_split_form.dart';
+import 'package:accounting/features/ledger/presentation/extension_library_page.dart';
 import 'package:accounting/features/ledger/presentation/ledger_date_picker.dart';
 import 'package:accounting/features/ledger/presentation/ledger_format.dart';
 import 'package:flutter/widgets.dart';
@@ -188,6 +190,8 @@ class _EditorBody extends StatelessWidget {
         ),
         children: [
           if (editor.mode == EditorMode.create)
+            EntryTemplateAction(editor: editor),
+          if (editor.mode == EditorMode.create)
             LedgerSegments<TransactionKind>(
               values: [
                 (TransactionKind.expense, strings.expense),
@@ -204,7 +208,27 @@ class _EditorBody extends StatelessWidget {
               ledgerKind(strings, input.kind),
               style: LedgerType.body(context.tones.accent),
             ),
-          if (!editor.transfer && !editor.fixedAmounts) ...[
+          if (editor.canSplit &&
+              ((editor.categories.length > 1 &&
+                      (editor.calculated?.minor ?? 0) > 0) ||
+                  editor.splits.isNotEmpty))
+            Padding(
+              padding: const EdgeInsets.only(top: LedgerSpace.xs),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: LedgerButton(
+                  label: editor.splits.isEmpty
+                      ? strings.editSplits
+                      : strings.splitCount(editor.splits.length),
+                  onPressed: enabled && (editor.calculated?.minor ?? 0) > 0
+                      ? () => editEntrySplits(context, editor)
+                      : null,
+                ),
+              ),
+            ),
+          if (!editor.transfer &&
+              !editor.fixedAmounts &&
+              editor.splits.isEmpty) ...[
             const SizedBox(height: LedgerSpace.sm),
             EntryCategories(
               key: ValueKey(input.kind),
@@ -456,7 +480,9 @@ class _EntrySelectors extends StatelessWidget {
           : strings.chooseAccount,
       editor.selectableAccounts
           .where(
-            (account) => !receiving || account.id != editor.input.accountId,
+            (account) => receiving
+                ? account.id != editor.input.accountId
+                : editor.splits.isEmpty || account.currency == editor.currency,
           )
           .map(
             (account) =>

@@ -46,7 +46,7 @@ void main() {
       expect(await repo.checkIntegrity(), isEmpty);
       expect(
         (await db.one('PRAGMA user_version'))!.read<int>('user_version'),
-        5,
+        6,
       );
       expect(
         (await db.one('PRAGMA foreign_keys'))!.read<int>('foreign_keys'),
@@ -111,7 +111,7 @@ void main() {
       addTearDown(retried.close);
       expect(
         (await retried.one('PRAGMA user_version'))!.read<int>('user_version'),
-        5,
+        6,
       );
       expect(
         (await DriftLedgerRepository(retried).find('v1-bill'))!.plan.kind,
@@ -120,7 +120,7 @@ void main() {
     },
   );
   test(
-    'v2 goes directly to v5 without changing an existing accounting aggregate',
+    'v2 goes directly to v6 without changing an existing accounting aggregate',
     () async {
       final directory = await Directory.systemTemp.createTemp('accounting-v2-');
       addTearDown(() => directory.delete(recursive: true));
@@ -150,7 +150,7 @@ void main() {
       final repo = DriftLedgerRepository(v3);
       expect(
         (await v3.one('PRAGMA user_version'))!.read<int>('user_version'),
-        5,
+        6,
       );
       expect((await repo.find(saved.id))!.version, saved.version);
       expect((await repo.find(saved.id))!.source, saved.source);
@@ -162,7 +162,7 @@ void main() {
   );
 
   test(
-    'v3 preserves its draft while initializing management tables in v5',
+    'v3 preserves its draft while initializing management tables in v6',
     () async {
       final directory = await Directory.systemTemp.createTemp('accounting-v3-');
       addTearDown(() => directory.delete(recursive: true));
@@ -185,7 +185,7 @@ void main() {
       final repo = DriftLedgerRepository(next);
       expect(
         (await next.one('PRAGMA user_version'))!.read<int>('user_version'),
-        5,
+        6,
       );
       expect(await repo.readEntryDraft(before.book.id, 'new'), '{"schema":1}');
       expect((await repo.list(before.book.id)).single.amount!.minor, -125);
@@ -195,7 +195,7 @@ void main() {
     },
   );
 
-  test('v4 upgrades to v5 with existing tag relationships intact', () async {
+  test('v4 upgrades to v6 with existing tag relationships intact', () async {
     final directory = await Directory.systemTemp.createTemp('accounting-v4-');
     addTearDown(() => directory.delete(recursive: true));
     final file = File.fromUri(directory.uri.resolve('test.sqlite'));
@@ -218,10 +218,10 @@ void main() {
     } finally {
       await v4.close();
     }
-    final v5 = LedgerDatabase.open(file);
-    addTearDown(v5.close);
-    final repo = DriftLedgerRepository(v5);
-    expect((await v5.one('PRAGMA user_version'))!.read<int>('user_version'), 5);
+    final v6 = LedgerDatabase.open(file);
+    addTearDown(v6.close);
+    final repo = DriftLedgerRepository(v6);
+    expect((await v6.one('PRAGMA user_version'))!.read<int>('user_version'), 6);
     expect((await repo.tagsForEntry(entryId)).single.name, 'Prior schema tag');
     final month = calendarMonth(DateTime(2026, 11));
     await repo.saveBudget(
@@ -237,6 +237,43 @@ void main() {
       BigInt.from(350),
     );
   });
+
+  test(
+    'v5 preserves an existing budget and adds the extension tables',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('accounting-v5-');
+      addTearDown(() => directory.delete(recursive: true));
+      final file = File.fromUri(directory.uri.resolve('test.sqlite'));
+      final v5 = _V5Database(file);
+      final fixture = await LedgerFixture.create(v5);
+      final month = calendarMonth(DateTime(2026, 11));
+      await fixture.repo.saveBudget(
+        bookId: fixture.book.id,
+        categoryId: null,
+        range: month,
+        minor: 5100,
+        monthly: true,
+        rollover: false,
+      );
+      final bill = await fixture.post(fixture.expense(900));
+      await v5.close();
+
+      final current = LedgerDatabase.open(file);
+      addTearDown(current.close);
+      final repo = DriftLedgerRepository(current);
+      expect(
+        (await repo.budgets(fixture.book.id, month.start)).single.remaining,
+        BigInt.from(4200),
+      );
+      await repo.markReimbursement((await repo.find(bill.id))!);
+      expect(
+        (await repo.reimbursements(fixture.book.id)).single.remainingMinor,
+        900,
+      );
+      expect(await repo.attachments(bill.id), isEmpty);
+      expect(await repo.checkIntegrity(), isEmpty);
+    },
+  );
 
   test('concurrent first opens initialize one schema and one device', () async {
     final directory = await Directory.systemTemp.createTemp(
@@ -255,9 +292,16 @@ void main() {
     expect(devices.toSet(), hasLength(1));
     expect(
       (await first.one('PRAGMA user_version'))!.read<int>('user_version'),
-      5,
+      6,
     );
   });
+}
+
+final class _V5Database extends LedgerDatabase {
+  _V5Database(File file) : super(NativeDatabase(file));
+
+  @override
+  int get schemaVersion => 5;
 }
 
 final class _V4Database extends LedgerDatabase {

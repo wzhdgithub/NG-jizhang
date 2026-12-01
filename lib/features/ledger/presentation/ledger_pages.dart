@@ -142,6 +142,26 @@ class LiveProfilePage extends StatelessWidget {
           glyph: LedgerGlyphs.glass,
           onPressed: () => context.push('/playground'),
         ),
+        for (final (label, glyph, route) in [
+          (
+            context.strings.recurringEntries,
+            LedgerGlyphs.calendar,
+            '/recurring',
+          ),
+          (context.strings.entryTemplates, LedgerGlyphs.book, '/templates'),
+          (
+            context.strings.reimbursements,
+            LedgerGlyphs.wallet,
+            '/reimbursements',
+          ),
+        ]) ...[
+          const LedgerRule(),
+          LedgerOption(
+            title: label,
+            glyph: glyph,
+            onPressed: () => context.push(route),
+          ),
+        ],
         SectionHeading(strings.appearance),
         const AppearanceControls(),
       ],

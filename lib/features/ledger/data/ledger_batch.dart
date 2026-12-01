@@ -107,6 +107,17 @@ extension LedgerBatch on DriftLedgerRepository {
           null) {
         throw const LedgerException(LedgerError.linkedTransaction);
       }
+      if (_db.schemaVersion >= 6 &&
+          await _db.one(
+                '''
+        SELECT 1 AS linked WHERE EXISTS (SELECT 1 FROM attachments WHERE transaction_id = ?)
+          OR EXISTS (SELECT 1 FROM reimbursement_claims WHERE transaction_id = ?)
+      ''',
+                [entry.id, entry.id],
+              ) !=
+              null) {
+        throw const LedgerException(LedgerError.linkedTransaction);
+      }
       final sourceWallets = {
         for (final wallet in await wallets(source.id))
           wallet.account.id: wallet,

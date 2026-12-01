@@ -67,6 +67,7 @@ String ledgerProblem(AppLocalizations strings, Object error) => switch (error) {
         LedgerError.activeTransaction,
   ) =>
     strings.entryConflictError,
+  LedgerException(code: LedgerError.invalidSplits) => strings.splitTotalHint,
   LedgerException(code: LedgerError.activeRefunds) =>
     strings.entryProtectedError,
   LedgerException(code: LedgerError.invalidRefund || LedgerError.refundLimit) =>

@@ -16,6 +16,7 @@ import 'package:accounting/features/ledger/presentation/tag_management_page.dart
 import 'package:accounting/features/ledger/presentation/wallet_management_page.dart';
 import 'package:accounting/features/ledger/presentation/entry_details_page.dart';
 import 'package:accounting/features/ledger/presentation/entry_sheet.dart';
+import 'package:accounting/features/ledger/presentation/extension_library_page.dart';
 import 'package:accounting/features/ledger/presentation/ledger_pages.dart';
 import 'package:accounting/features/prototype/accounts/accounts_page.dart';
 import 'package:accounting/features/prototype/entry/quick_entry_page.dart';
@@ -80,6 +81,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       _route('/glass-check', const GlassProbePage()),
       if (!preview) ...[
         _route('/recycle', const RecyclePage()),
+        _route(
+          '/recurring',
+          const ExtensionLibraryPage(ExtensionLibrary.recurring),
+        ),
+        _route(
+          '/templates',
+          const ExtensionLibraryPage(ExtensionLibrary.templates),
+        ),
+        _route(
+          '/reimbursements',
+          const ExtensionLibraryPage(ExtensionLibrary.reimbursements),
+        ),
         _route('/budget', const LedgerBudgetPage()),
         _route('/books', const BookManagementPage()),
         _route('/categories', const CategoryManagementPage()),

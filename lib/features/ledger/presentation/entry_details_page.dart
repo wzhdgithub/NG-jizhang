@@ -7,6 +7,9 @@ import 'package:accounting/features/ledger/application/management_view_models.da
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/features/ledger/presentation/ledger_format.dart';
+import 'package:accounting/features/ledger/presentation/entry_attachments.dart';
+import 'package:accounting/features/ledger/presentation/entry_reimbursement.dart';
+import 'package:accounting/features/ledger/presentation/extension_library_page.dart';
 import 'package:accounting/features/ledger/presentation/ledger_pages.dart';
 import 'package:accounting/features/ledger/presentation/management_components.dart';
 import 'package:accounting/features/ledger/presentation/tag_management_page.dart';
@@ -110,7 +113,9 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
     final first = postings.firstOrNull;
     final deleted = entry.deletedAt != null;
     final canEdit =
-        kind != TransactionKind.opening && kind != TransactionKind.adjustment;
+        kind != TransactionKind.opening &&
+        kind != TransactionKind.adjustment &&
+        entry.source?.type != 'reimbursement';
     String amount(Posting posting) => ledgerMoney(
       posting.currency,
       BigInt.from(posting.minor).abs(),
@@ -120,7 +125,12 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(ledgerKind(strings, kind), style: LedgerType.body(colors.accent)),
+        Text(
+          entry.source?.type == 'reimbursement'
+              ? strings.reimbursementReceipt
+              : ledgerKind(strings, kind),
+          style: LedgerType.body(colors.accent),
+        ),
         if (first != null) ...[
           const SizedBox(height: LedgerSpace.xs),
           Text(amount(first), style: LedgerType.amount(colors.ink, size: 36)),
@@ -218,6 +228,13 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
             ],
           ],
         ),
+        const SizedBox(height: LedgerSpace.md),
+        if (kind == TransactionKind.expense && !moved && !deleted)
+          EntryReimbursement(entry, catalog),
+        if (!moved) EntryAttachments(entry),
+        if (!deleted &&
+            (kind == TransactionKind.expense || kind == TransactionKind.income))
+          EntryPresetActions(entry),
       ],
     );
   }

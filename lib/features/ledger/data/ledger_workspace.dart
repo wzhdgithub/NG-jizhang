@@ -89,13 +89,13 @@ extension LedgerWorkspace on DriftLedgerRepository {
           .putIfAbsent((existing.category.kind, existing.parentId), () => [])
           .add(existing);
     }
-    var added = 0;
+    final added = <CategoryProfile>[];
 
-    Future<CategoryProfile?> add(
+    CategoryProfile? add(
       CategoryPreset preset,
       PresetCategoryName label, {
       String? parentId,
-    }) async {
+    }) {
       final peers = groups.putIfAbsent((preset.kind, parentId), () => []);
       final names = {label.name.toLowerCase(), label.alternate.toLowerCase()};
       final matches = peers
@@ -107,23 +107,27 @@ extension LedgerWorkspace on DriftLedgerRepository {
         // An ambiguous match cannot safely be used as a parent.
         return matches.length == 1 ? matches.single : null;
       }
-      final profile = await saveCategory(
-        bookId: bookId,
-        name: label.name,
-        kind: preset.kind,
+      final profile = (
+        category: (
+          id: DriftLedgerRepository._uuid.v4(),
+          bookId: bookId,
+          name: DriftLedgerRepository._requiredText(label.name),
+          kind: preset.kind,
+        ),
         parentId: parentId,
+        mergedId: null as String?,
         position: peers.lastOrNull?.position ?? 0,
         hidden: false,
         archived: false,
         decoration: preset.decoration,
       );
       peers.add(profile);
-      added++;
+      added.add(profile);
       return profile;
     }
 
     for (final preset in presets) {
-      final root = await add(preset, preset.label);
+      final root = add(preset, preset.label);
       if (root == null ||
           root.hidden ||
           root.archived ||
@@ -131,10 +135,33 @@ extension LedgerWorkspace on DriftLedgerRepository {
         continue;
       }
       for (final child in preset.children) {
-        await add(preset, child, parentId: root.category.id);
+        add(preset, child, parentId: root.category.id);
       }
     }
-    return added;
+    if (added.isNotEmpty) {
+      // Groups were checked in memory. Insert parents before their children.
+      await _db.batch((batch) {
+        for (final item in added) {
+          batch.customStatement(
+            '''
+            INSERT INTO categories (id, book_id, name, kind, parent_id, position, symbol, tint)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          ''',
+            [
+              item.category.id,
+              bookId,
+              item.category.name,
+              item.category.kind.name,
+              item.parentId,
+              item.position,
+              item.decoration.symbol.name,
+              item.decoration.tint.name,
+            ],
+          );
+        }
+      });
+    }
+    return added.length;
   });
 
   Future<LedgerCatalog> catalogForBook(String bookId) =>

@@ -126,6 +126,22 @@ APK 位于 `build/app/outputs/flutter-apk/app-debug.apk`，SHA-256 为 `e890d394
 
 验收 APK 位于 `.phase05-categories/app-debug.apk`，SHA-256 为 `546b6e363b95ad27854bfc632c1615afd99f704d0db6f97941bbac344f24a53c`。主分类和二级分类的真机截图分别位于 `.phase05-categories/screens/categories.png` 和 `.phase05-categories/screens/entry.png`，来自隔离的合成账本。锁屏中断后，解锁并临时保持亮屏完成测试，随后恢复设备亮屏设置。
 
+## 阶段 06 记账扩展
+
+| 验证 | 2026-12-01 结果 |
+| --- | --- |
+| `dart format --output=none --set-exit-if-changed .` | 109 个 Dart 文件，0 项变更。 |
+| `flutter analyze --no-pub` | 0 项问题。 |
+| `flutter test --no-pub --reporter expanded` | 64/64。新增拆分草稿、模板、闰年和短月、两个数据库连接并发补记去重、写入失败回滚、报销和附件回收、v5→v6 迁移。 |
+| `flutter build apk --debug --no-pub` | 普通入口 206,208,792 字节，Android 15 模拟器覆盖安装并打开实际页面。 |
+| `flutter test --no-pub --no-uninstall --no-enable-impeller --dart-define=CAPTURE_EXTENSIONS=true integration_test/extensions_android_test.dart -d emulator-5560 --reporter expanded` | Android 15 / API 35 x86_64 模拟器，1/1。验证拆分、模板、报销和到期补记。 |
+| `flutter test --no-pub --no-uninstall --no-enable-impeller integration_test/review_suite.dart -d emulator-5560 --reporter expanded` | 同一模拟器，6/6。回归首页、草稿、退款、旧账本补类、分类与账单管理、统计和 SQLite 迁移。 |
+| `git diff --check` | 通过。 |
+| Android 文件选择器 | 导入 2250×3000 合成图片，SQLite 保存 1536×2048 压缩图和 240×320 缩略图，缩略图与大图预览均已打开。 |
+| Android JobScheduler | 配置周期规则并通过系统弹窗授权通知，记录到期前游标和来源数量。应用进程退出后，在到期时从系统命令触发已登记的任务。观察到 1 笔新分录、游标从 0 到 1、下月任务已登记、Android 通知已发送，以及 SQLite `quick_check` 通过。 |
+
+验收 APK 位于 `.phase06/app-debug.apk`，SHA-256 为 `5778cecaf4111ae98824bfd4ddb5097e1b150624f2a061789c9d6ccceab94ba0`。截图位于 `.phase06/screens/`，包括拆分、模板、部分报销、附件预览和周期管理，均来自模拟器的合成数据。实体设备、自然调度时延及厂商后台限制留待真机验收。
+
 ## 后续策略
 
 | 测试层 | 范围 |

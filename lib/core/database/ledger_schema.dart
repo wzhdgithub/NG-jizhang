@@ -225,3 +225,42 @@ const ledgerSchemaV5 = [
   'CREATE INDEX budgets_by_book_period ON budgets(book_id, starts_at, ends_at)',
   "CREATE UNIQUE INDEX budget_period_scope ON budgets(book_id, IFNULL(category_id, ''), monthly, starts_at)",
 ];
+
+const ledgerSchemaV6 = [
+  '''
+  CREATE TABLE entry_templates (
+    id TEXT PRIMARY KEY, book_id TEXT NOT NULL REFERENCES books(id),
+    name TEXT NOT NULL, payload TEXT NOT NULL CHECK(json_valid(payload))
+  ) STRICT
+  ''',
+  'CREATE INDEX entry_templates_by_book ON entry_templates(book_id, name, id)',
+  '''
+  CREATE TABLE recurring_rules (
+    id TEXT PRIMARY KEY, book_id TEXT NOT NULL REFERENCES books(id),
+    name TEXT NOT NULL, payload TEXT NOT NULL CHECK(json_valid(payload)),
+    cadence TEXT NOT NULL CHECK(cadence IN ('daily', 'weekly', 'monthly', 'yearly')),
+    anchor INTEGER NOT NULL, next_at INTEGER NOT NULL, last_at INTEGER,
+    occurrence INTEGER NOT NULL CHECK(occurrence >= 0),
+    revision INTEGER NOT NULL CHECK(revision > 0),
+    enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),
+    remind INTEGER NOT NULL CHECK(remind IN (0,1)),
+    blocked INTEGER NOT NULL DEFAULT 0 CHECK(blocked IN (0,1))
+  ) STRICT
+  ''',
+  'CREATE INDEX recurring_rules_due ON recurring_rules(next_at, id) WHERE enabled = 1 AND blocked = 0',
+  'CREATE INDEX recurring_rules_by_book ON recurring_rules(book_id)',
+  '''
+  CREATE TABLE reimbursement_claims (
+    transaction_id TEXT PRIMARY KEY REFERENCES transactions(id) ON DELETE CASCADE
+  ) STRICT
+  ''',
+  '''
+  CREATE TABLE attachments (
+    id TEXT PRIMARY KEY, transaction_id TEXT NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+    image BLOB NOT NULL CHECK(length(image) BETWEEN 1 AND 4194304),
+    thumbnail BLOB NOT NULL CHECK(length(thumbnail) BETWEEN 1 AND 524288),
+    created_at INTEGER NOT NULL
+  ) STRICT
+  ''',
+  'CREATE INDEX attachments_by_bill ON attachments(transaction_id, created_at, id)',
+];

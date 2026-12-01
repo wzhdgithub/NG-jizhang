@@ -20,6 +20,7 @@ final class PostingRules {
     required Refund draft,
     required LedgerTransaction original,
     required Iterable<ValuedAllocation> activeRefunds,
+    Account? receivingAccount,
   }) {
     if (original.bookId != book.id ||
         original.plan.kind != TransactionKind.expense ||
@@ -29,6 +30,11 @@ final class PostingRules {
     final account = original.plan.postings.firstWhere(
       (row) => row.bucket == PostingBucket.account,
     );
+    if (receivingAccount != null &&
+        (receivingAccount.bookId != book.id ||
+            receivingAccount.currency != account.currency)) {
+      throw const LedgerException(LedgerError.invalidRefund);
+    }
     final originalByCategory = {
       for (final item in original.plan.allocations) item.categoryId: item,
     };
@@ -79,7 +85,7 @@ final class PostingRules {
       postings: [
         (
           bucket: PostingBucket.account,
-          accountId: account.accountId,
+          accountId: receivingAccount?.id ?? account.accountId,
           currency: account.currency,
           minor: nativeTotal,
           bookMinor: baseTotal,
