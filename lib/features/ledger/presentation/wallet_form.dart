@@ -73,6 +73,7 @@ Future<void> showWalletForm(
           label: strings.openingAmount,
           initial: opening,
           onChanged: (next) => opening = next,
+          sensitiveAmount: true,
           keyboard: amountKeyboard,
         ),
       if (currency != book.currency)
@@ -87,6 +88,7 @@ Future<void> showWalletForm(
           label: strings.creditLimit,
           initial: limit,
           onChanged: (next) => limit = next,
+          sensitiveAmount: true,
           keyboard: amountKeyboard,
         ),
         LedgerButton(

@@ -302,7 +302,8 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
     final amount = entry.amount;
     final display = amount == null
         ? '—'
-        : ledgerMoney(
+        : visibleLedgerMoney(
+            context,
             amount.currency,
             BigInt.from(amount.minor).abs(),
             strings.localeName,
@@ -393,11 +394,21 @@ class _PeriodSummary extends ConsumerWidget {
               for (final item in sums.entries) ...[
                 DetailValue(
                   '${strings.income} · ${item.key.code}',
-                  ledgerMoney(item.key, item.value.income, strings.localeName),
+                  visibleLedgerMoney(
+                    context,
+                    item.key,
+                    item.value.income,
+                    strings.localeName,
+                  ),
                 ),
                 DetailValue(
                   '${strings.expense} · ${item.key.code}',
-                  ledgerMoney(item.key, item.value.expense, strings.localeName),
+                  visibleLedgerMoney(
+                    context,
+                    item.key,
+                    item.value.expense,
+                    strings.localeName,
+                  ),
                 ),
               ],
             ],

@@ -56,8 +56,12 @@ class EntryReimbursement extends ConsumerWidget {
           );
         }
         final currency = bill.plan.postings.first.currency;
-        String money(int minor) =>
-            ledgerMoney(currency, BigInt.from(minor), strings.localeName);
+        String money(int minor) => visibleLedgerMoney(
+          context,
+          currency,
+          BigInt.from(minor),
+          strings.localeName,
+        );
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -138,6 +142,7 @@ class EntryReimbursement extends ConsumerWidget {
         LedgerTextField(
           label: strings.reimbursementPaid,
           initial: amount,
+          sensitiveAmount: true,
           keyboard: const TextInputType.numberWithOptions(decimal: true),
           onChanged: (value) => amount = value,
         ),

@@ -7,6 +7,7 @@ import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/features/ledger/domain/ledger_management.dart';
 import 'package:accounting/features/ledger/presentation/ledger_format.dart';
 import 'package:accounting/l10n/generated/app_localizations.dart';
+import 'package:accounting/features/security/application/privacy_controller.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/glyph.dart';
 
@@ -295,6 +296,9 @@ class LedgerFormError extends StatelessWidget {
 
 String managementProblem(AppLocalizations strings, Object error) =>
     switch (error) {
+      PrivacyInput(:final message) => message,
+      PrivacyAuthentication(:final result) =>
+        result < 0 ? strings.retryPasswordLater : strings.wrongPassword,
       LedgerException(code: LedgerError.invalidBudget) => strings.budgetInvalid,
       LedgerException(code: LedgerError.overlappingBudget) =>
         strings.budgetConflict,

@@ -117,7 +117,7 @@ class BudgetShortcut extends ConsumerWidget {
           title: strings.ledgerBudget,
           subtitle: total == null
               ? null
-              : "${strings.budgetRemaining} · ${ledgerMoney(book.currency, total.remaining, strings.localeName)}",
+              : "${strings.budgetRemaining} · ${visibleLedgerMoney(context, book.currency, total.remaining, strings.localeName)}",
           glyph: LedgerGlyphs.chart,
           onPressed: () => context.push('/budget'),
         ),
@@ -162,8 +162,12 @@ class _BudgetDetails extends StatelessWidget {
     final plan = item.plan;
     final range = plan.range;
     final available = BigInt.from(plan.minor) + item.carried;
-    String amount(BigInt minor) =>
-        ledgerMoney(catalog.book.currency, minor, strings.localeName);
+    String amount(BigInt minor) => visibleLedgerMoney(
+      context,
+      catalog.book.currency,
+      minor,
+      strings.localeName,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -305,6 +309,7 @@ Future<void> _edit(
         label: strings.budgetAmount,
         initial: amount,
         onChanged: (next) => amount = next,
+        sensitiveAmount: true,
         keyboard: const TextInputType.numberWithOptions(decimal: true),
       ),
       if (monthly) ...[

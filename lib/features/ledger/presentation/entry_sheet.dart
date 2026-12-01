@@ -11,6 +11,7 @@ import 'package:accounting/features/ledger/presentation/extension_library_page.d
 import 'package:accounting/features/ledger/presentation/ledger_date_picker.dart';
 import 'package:accounting/features/ledger/presentation/ledger_format.dart';
 import 'package:flutter/widgets.dart';
+import 'package:accounting/features/security/presentation/privacy_scope.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:prism_ui/icons/glyphs.dart';
@@ -310,17 +311,20 @@ class _EntryAmount extends StatelessWidget {
     final colors = context.tones;
     final calculated = editor.calculated;
     final maxRefund = editor.available[input.categoryId];
+    final hidden = AmountPrivacy.hides(context);
     final currency = editor.currency;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Semantics(
           label: strings.amount,
-          value: input.amount,
+          value: hidden ? '••••' : input.amount,
           liveRegion: true,
           child: ExcludeSemantics(
             child: Text(
-              "${currency.code == 'CNY' ? '¥' : '${currency.code} '}${input.amount}",
+              hidden
+                  ? '••••'
+                  : "${currency.code == 'CNY' ? '¥' : '${currency.code} '}${input.amount}",
               key: const ValueKey('entry-expression'),
               textAlign: TextAlign.end,
               style: LedgerType.amount(
@@ -333,13 +337,13 @@ class _EntryAmount extends StatelessWidget {
         ),
         if (calculated != null && input.amount.contains(RegExp('[+−×÷]')))
           Text(
-            "${strings.expressionResult}  ${ledgerMoney(currency, BigInt.from(calculated.minor), strings.localeName)}",
+            "${strings.expressionResult}  ${visibleLedgerMoney(context, currency, BigInt.from(calculated.minor), strings.localeName)}",
             textAlign: TextAlign.end,
             style: LedgerType.label(colors.muted),
           ),
         if (editor.refund && maxRefund != null)
           Text(
-            "${strings.refundAvailable}  ${ledgerMoney(currency, BigInt.from(maxRefund), strings.localeName)}",
+            "${strings.refundAvailable}  ${visibleLedgerMoney(context, currency, BigInt.from(maxRefund), strings.localeName)}",
             textAlign: TextAlign.end,
             style: LedgerType.label(colors.muted),
           ),
@@ -507,6 +511,7 @@ class _EntrySelectors extends StatelessWidget {
       label,
       initial,
       multiline: multiline,
+      sensitiveAmount: decimal,
       keyboard: decimal
           ? const TextInputType.numberWithOptions(decimal: true)
           : TextInputType.text,

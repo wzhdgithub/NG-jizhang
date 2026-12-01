@@ -206,6 +206,7 @@ Future<ActivityFilter?> showActivityFilters(
           label:
               '${strings.minAmount} · ${global ? valuation : catalog.book.currency.code}',
           initial: minimum,
+          sensitiveAmount: true,
           keyboard: const TextInputType.numberWithOptions(decimal: true),
           onChanged: (value) => minimum = value,
         ),
@@ -214,6 +215,7 @@ Future<ActivityFilter?> showActivityFilters(
           label:
               '${strings.maxAmount} · ${global ? valuation : catalog.book.currency.code}',
           initial: maximum,
+          sensitiveAmount: true,
           keyboard: const TextInputType.numberWithOptions(decimal: true),
           onChanged: (value) => maximum = value,
         ),

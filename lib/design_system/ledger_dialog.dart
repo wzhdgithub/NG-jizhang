@@ -1,5 +1,6 @@
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/tokens.dart';
+import 'package:accounting/features/security/presentation/privacy_scope.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
@@ -106,6 +107,8 @@ class LedgerTextField extends StatefulWidget {
     this.keyboard = TextInputType.text,
     this.onSubmitted,
     this.multiline = false,
+    this.password = false,
+    this.sensitiveAmount = false,
   });
 
   final String label;
@@ -114,6 +117,8 @@ class LedgerTextField extends StatefulWidget {
   final TextInputType keyboard;
   final ValueChanged<String>? onSubmitted;
   final bool multiline;
+  final bool password;
+  final bool sensitiveAmount;
 
   @override
   State<LedgerTextField> createState() => _LedgerTextFieldState();
@@ -156,6 +161,11 @@ class _LedgerTextFieldState extends State<LedgerTextField> {
                 backgroundCursorColor: colors.muted,
                 selectionColor: colors.accent.withValues(alpha: .25),
                 keyboardType: widget.keyboard,
+                obscureText:
+                    widget.password ||
+                    (widget.sensitiveAmount && AmountPrivacy.hides(context)),
+                enableSuggestions: !widget.password,
+                autocorrect: !widget.password,
                 onChanged: widget.onChanged,
                 onSubmitted: widget.onSubmitted,
                 maxLines: widget.multiline ? 4 : 1,
@@ -175,6 +185,7 @@ Future<String?> askLedgerText(
   String initial, {
   TextInputType keyboard = TextInputType.text,
   bool multiline = false,
+  bool sensitiveAmount = false,
 }) {
   var value = initial;
   return showLedgerDialog<String>(
@@ -188,6 +199,7 @@ Future<String?> askLedgerText(
           initial: initial,
           keyboard: keyboard,
           multiline: multiline,
+          sensitiveAmount: sensitiveAmount,
           onChanged: (input) => value = input,
           onSubmitted: multiline
               ? null

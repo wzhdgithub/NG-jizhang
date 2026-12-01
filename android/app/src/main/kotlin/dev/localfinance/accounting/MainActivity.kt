@@ -15,11 +15,16 @@ class MainActivity : FlutterActivity() {
     private var recurringChannel: MethodChannel? = null
     private var receiptChannel: MethodChannel? = null
     private var receiptPicker: ReceiptPicker? = null
+    private var security: SecurityBridge? = null
+    private var resumed = false
+    private var documents: LedgerDocuments? = null
     private var pendingNotification: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
+        security = SecurityBridge(this, messenger)
+        documents = LedgerDocuments(this, messenger)
 
         ledgerChannel = MethodChannel(messenger, "dev.localfinance.accounting/ledger-storage").also { channel ->
             channel.setMethodCallHandler { call, result ->
@@ -87,6 +92,7 @@ class MainActivity : FlutterActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == ReceiptPicker.request) receiptPicker?.handle(resultCode, data?.data)
+        if (requestCode == LedgerDocuments.request) documents?.handle(resultCode, data?.data)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -97,7 +103,33 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun onPause() {
+        resumed = false
+        security?.applyWindowPrivacy(true)
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+        security?.applyWindowPrivacy(!hasWindowFocus())
+    }
+
+    override fun onUserLeaveHint() {
+        security?.applyWindowPrivacy(true)
+        super.onUserLeaveHint()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        security?.applyWindowPrivacy(!hasFocus || !resumed)
+    }
+
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        documents?.close()
+        documents = null
+        security?.close()
+        security = null
         if (RecurringJobs.foregroundChannel === recurringChannel) RecurringJobs.foregroundChannel = null
         pendingNotification?.success(null)
         pendingNotification = null

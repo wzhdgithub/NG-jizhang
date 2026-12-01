@@ -93,11 +93,21 @@ class BookManagementPage extends ConsumerWidget {
                 SectionHeading(item.key.code),
                 DetailValue(
                   strings.income,
-                  ledgerMoney(item.key, item.value.income, strings.localeName),
+                  visibleLedgerMoney(
+                    context,
+                    item.key,
+                    item.value.income,
+                    strings.localeName,
+                  ),
                 ),
                 DetailValue(
                   strings.expense,
-                  ledgerMoney(item.key, item.value.expense, strings.localeName),
+                  visibleLedgerMoney(
+                    context,
+                    item.key,
+                    item.value.expense,
+                    strings.localeName,
+                  ),
                 ),
               ],
             ],

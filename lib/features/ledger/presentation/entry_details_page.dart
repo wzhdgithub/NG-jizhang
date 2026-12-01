@@ -116,7 +116,8 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
         kind != TransactionKind.opening &&
         kind != TransactionKind.adjustment &&
         entry.source?.type != 'reimbursement';
-    String amount(Posting posting) => ledgerMoney(
+    String amount(Posting posting) => visibleLedgerMoney(
+      context,
       posting.currency,
       BigInt.from(posting.minor).abs(),
       strings.localeName,
@@ -151,7 +152,8 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
           if (postings[index].rate != null) ...[
             DetailValue(
               strings.bookValue,
-              ledgerMoney(
+              visibleLedgerMoney(
+                context,
                 catalog.book.currency,
                 BigInt.from(postings[index].bookMinor).abs(),
                 strings.localeName,
@@ -172,7 +174,8 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
             catalog.categories[allocation.categoryId]?.name ?? strings.category,
             first == null
                 ? '—'
-                : ledgerMoney(
+                : visibleLedgerMoney(
+                    context,
                     first.currency,
                     BigInt.from(allocation.minor).abs(),
                     strings.localeName,

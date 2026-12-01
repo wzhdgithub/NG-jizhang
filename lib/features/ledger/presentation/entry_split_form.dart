@@ -40,7 +40,8 @@ Future<void> editEntrySplits(BuildContext context, EntryEditor editor) async {
         Text(strings.splitTotalHint),
         DetailValue(
           strings.splitRemainder,
-          ledgerMoney(
+          visibleLedgerMoney(
+            context,
             total.currency,
             BigInt.from(total.minor) - allocated,
             strings.localeName,
@@ -91,6 +92,7 @@ Future<void> editEntrySplits(BuildContext context, EntryEditor editor) async {
               LedgerTextField(
                 label: strings.splitAmount,
                 initial: row.amount,
+                sensitiveAmount: true,
                 keyboard: const TextInputType.numberWithOptions(decimal: true),
                 onChanged: (text) => redraw(() => row.amount = text),
               ),

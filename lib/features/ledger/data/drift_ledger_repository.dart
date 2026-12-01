@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:accounting/core/database/ledger_database.dart';
 import 'package:accounting/core/money/money.dart';
+import 'package:accounting/features/import_export/domain/import_sheet.dart';
 import 'package:accounting/features/ledger/data/ledger_outbox.dart';
 import 'package:accounting/features/ledger/data/ledger_store.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
@@ -22,6 +23,7 @@ part 'ledger_budgets.dart';
 part 'ledger_presets.dart';
 part 'ledger_reimbursements.dart';
 part 'ledger_attachments.dart';
+part 'ledger_exchange.dart';
 
 typedef TransactionCursor = ({DateTime occurredAt, String id});
 typedef TransactionSummary = ({

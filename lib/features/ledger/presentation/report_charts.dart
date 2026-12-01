@@ -9,6 +9,7 @@ import 'package:accounting/features/ledger/presentation/budget_page.dart';
 import 'package:accounting/features/ledger/presentation/ledger_format.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/widgets.dart';
+import 'package:accounting/features/security/presentation/privacy_scope.dart';
 
 class ReportTrend extends StatefulWidget {
   const ReportTrend({
@@ -43,6 +44,7 @@ class _ReportTrendState extends State<ReportTrend> {
   @override
   Widget build(BuildContext context) {
     final strings = context.strings;
+    if (AmountPrivacy.hides(context)) return Text(strings.hiddenChart);
     final colors = context.tones;
     final lines = widget.assets
         ? [widget.points.map((item) => item.netAssets).toList()]
@@ -60,7 +62,7 @@ class _ReportTrendState extends State<ReportTrend> {
     final show =
         max > BigInt.one || values.any((value) => value != BigInt.zero);
     String amount(BigInt minor) =>
-        ledgerMoney(widget.currency, minor, strings.localeName);
+        visibleLedgerMoney(context, widget.currency, minor, strings.localeName);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -196,6 +198,7 @@ class ReportShares extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = context.strings;
+    if (AmountPrivacy.hides(context)) return Text(strings.hiddenChart);
     final colors = context.tones;
     final positive = slices.where((row) => row.minor > BigInt.zero).toList();
     final total = positive.fold(BigInt.zero, (sum, row) => sum + row.minor);
@@ -255,7 +258,12 @@ class ReportShares extends StatelessWidget {
               child: Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: Text(
-                  ledgerMoney(currency, row.minor, strings.localeName),
+                  visibleLedgerMoney(
+                    context,
+                    currency,
+                    row.minor,
+                    strings.localeName,
+                  ),
                   style: LedgerType.amount(colors.ink),
                   textAlign: TextAlign.end,
                 ),

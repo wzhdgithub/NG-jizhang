@@ -31,7 +31,7 @@ class DashboardOverview extends ConsumerWidget {
         .where((item) => item.plan.monthly && item.plan.categoryId == null)
         .firstOrNull;
     String value(BigInt minor) =>
-        ledgerMoney(book.currency, minor, strings.localeName);
+        visibleLedgerMoney(context, book.currency, minor, strings.localeName);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

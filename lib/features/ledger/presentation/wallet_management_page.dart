@@ -78,7 +78,8 @@ class LedgerPortfolioPage extends ConsumerWidget {
                           child: Align(
                             alignment: AlignmentDirectional.centerEnd,
                             child: Text(
-                              ledgerMoney(
+                              visibleLedgerMoney(
+                                context,
                                 balance.wallet.account.currency,
                                 balance.minor,
                                 strings.localeName,
@@ -119,7 +120,7 @@ class _Position extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = context.strings;
     String display(BigInt amount) =>
-        ledgerMoney(value.currency, amount, strings.localeName);
+        visibleLedgerMoney(context, value.currency, amount, strings.localeName);
     return Column(
       children: [
         DetailValue(
@@ -240,12 +241,18 @@ class _WalletBody extends StatelessWidget {
         ),
         DetailValue(
           strings.balance,
-          ledgerMoney(account.currency, balance.minor, strings.localeName),
+          visibleLedgerMoney(
+            context,
+            account.currency,
+            balance.minor,
+            strings.localeName,
+          ),
         ),
         if (wallet.limitMinor case final limit?) ...[
           DetailValue(
             strings.creditLimit,
-            ledgerMoney(
+            visibleLedgerMoney(
+              context,
               account.currency,
               BigInt.from(limit),
               strings.localeName,
@@ -253,7 +260,8 @@ class _WalletBody extends StatelessWidget {
           ),
           DetailValue(
             strings.availableCredit,
-            ledgerMoney(
+            visibleLedgerMoney(
+              context,
               account.currency,
               BigInt.from(limit) - balance.minor,
               strings.localeName,
@@ -296,6 +304,7 @@ class _WalletBody extends StatelessWidget {
           label: '${strings.targetBalance} · ${currency.code}',
           initial: amount,
           onChanged: (value) => amount = value,
+          sensitiveAmount: true,
           keyboard: const TextInputType.numberWithOptions(
             decimal: true,
             signed: true,

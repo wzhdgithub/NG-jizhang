@@ -1,0 +1,151 @@
+package dev.localfinance.accounting
+
+import android.app.Activity
+import android.content.ClipboardManager
+import android.content.ClipData
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.os.PersistableBundle
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
+import android.hardware.fingerprint.FingerprintManager
+import android.os.Build
+import android.os.CancellationSignal
+import android.view.WindowManager
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.Executors
+
+internal class SecurityBridge(private val activity: Activity, messenger: BinaryMessenger) {
+    private val vault = SecurityVault(activity)
+    private val channel = MethodChannel(messenger, SecurityVault.channelName)
+    private val tasks = Executors.newSingleThreadExecutor()
+    private var cancellation: CancellationSignal? = null
+    private var background = true
+    private val curtain = ColorDrawable()
+    private var curtainVisible = false
+
+    init {
+        if (Build.VERSION.SDK_INT >= 33) activity.setRecentsScreenshotEnabled(false)
+        updateScreenshotPolicy()
+        channel.setMethodCallHandler { call, reply ->
+            when (call.method) {
+                "state" -> reply.success(vault.state() + ("biometricAvailable" to available()))
+                "privacy" -> {
+                    vault.configure(call.argument<Boolean>("hidden") == true, call.argument<Boolean>("secure") == true)
+                    updateScreenshotPolicy()
+                    reply.success(null)
+                }
+                "copyRecovery" -> {
+                    val secret = call.argument<String>("secret").orEmpty()
+                    require(secret.length in 12..512)
+                    val clip = ClipData.newPlainText("", secret)
+                    clip.description.extras = PersistableBundle().apply {
+                        putBoolean("android.content.extra.IS_SENSITIVE", true)
+                    }
+                    activity.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+                    reply.success(null)
+                }
+                "biometric" -> authenticate(reply, call.argument<String>("title").orEmpty(),
+                    call.argument<String>("cancel").orEmpty())
+                "verify", "setPassword", "setBiometric", "setAutomatic" -> tasks.execute {
+                    try {
+                        val current = call.argument<String>("current").orEmpty()
+                        val result = when (call.method) {
+                            "verify" -> vault.verify(current)
+                            "setPassword" -> vault.setPassword(current, call.argument<String>("password"))
+                            "setBiometric" -> vault.setBiometric(current, call.argument<Boolean>("enabled") == true)
+                            else -> vault.setAutomatic(call.argument<String>("password"))
+                        }
+                        activity.runOnUiThread { reply.success(if (result is Int) result else null) }
+                    } catch (_: Exception) {
+                        activity.runOnUiThread { reply.error("security_unavailable", null, null) }
+                    }
+                }
+                else -> reply.notImplemented()
+            }
+        }
+    }
+
+    private fun available(): Boolean {
+        if (Build.VERSION.SDK_INT < 28) return false
+        return if (Build.VERSION.SDK_INT >= 30) {
+            activity.getSystemService(BiometricManager::class.java)
+                ?.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
+        } else if (Build.VERSION.SDK_INT >= 29) {
+            activity.getSystemService(BiometricManager::class.java)
+                ?.canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS
+        } else {
+            activity.getSystemService(FingerprintManager::class.java)?.let {
+                it.isHardwareDetected && it.hasEnrolledFingerprints()
+            } == true
+        }
+    }
+
+    private fun authenticate(reply: MethodChannel.Result, title: String, cancel: String) {
+        if (Build.VERSION.SDK_INT < 28 || !vault.enabled || !vault.biometric ||
+            !available() || cancellation != null) {
+            reply.success(false)
+            return
+        }
+        try {
+            val signal = CancellationSignal()
+            cancellation = signal
+            fun done(ok: Boolean) {
+                if (cancellation !== signal) return
+                cancellation = null
+                reply.success(ok)
+            }
+            val prompt = BiometricPrompt.Builder(activity).setTitle(title)
+                .setNegativeButton(cancel, activity.mainExecutor) { _, _ -> done(false) }
+            if (Build.VERSION.SDK_INT >= 30) {
+                prompt.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+            }
+            prompt.build().authenticate(BiometricPrompt.CryptoObject(vault.biometricCipher()),
+                signal, activity.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) = done(false)
+                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                        done(runCatching {
+                            val cipher = result.cryptoObject?.cipher ?: error("Missing authenticated key")
+                            cipher.doFinal(byteArrayOf(1))
+                            vault.resetAttempts()
+                            true
+                        }.getOrDefault(false))
+                    }
+                })
+        } catch (_: Exception) {
+            cancellation = null
+            reply.success(false)
+        }
+    }
+
+    fun applyWindowPrivacy(background: Boolean) {
+        this.background = background
+        updateScreenshotPolicy()
+        val decor = activity.window.decorView
+        if (background && !curtainVisible) {
+            val dark = activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+            curtain.color = if (dark == Configuration.UI_MODE_NIGHT_YES) Color.rgb(21, 30, 26)
+                else Color.rgb(244, 246, 239)
+            curtain.setBounds(0, 0, decor.width, decor.height)
+            decor.overlay.add(curtain)
+        } else if (!background && curtainVisible) {
+            decor.overlay.remove(curtain)
+        }
+        curtainVisible = background
+    }
+
+    private fun updateScreenshotPolicy() {
+        val flag = WindowManager.LayoutParams.FLAG_SECURE
+        if (background || vault.secureScreens) activity.window.addFlags(flag)
+        else activity.window.clearFlags(flag)
+    }
+
+    fun close() {
+        cancellation?.cancel()
+        activity.window.decorView.overlay.remove(curtain)
+        channel.setMethodCallHandler(null)
+        tasks.shutdown()
+    }
+}

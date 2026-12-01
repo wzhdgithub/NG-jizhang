@@ -1,4 +1,6 @@
 import 'package:accounting/app/bootstrap/ledger_storage.dart';
+import 'package:accounting/features/backup/application/backup_actions.dart';
+import 'package:accounting/features/backup/data/ledger_backups.dart';
 import 'package:accounting/features/ledger/application/ledger_view_models.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
@@ -61,6 +63,7 @@ final extensionActionsProvider = Provider<ExtensionActions>(
     ref.watch(productionRecurringProvider),
     (failed) =>
         ref.read(recurringScheduleProblemProvider.notifier).report(failed),
+    () => ref.read(ledgerBackupsProvider.future),
   ),
 );
 
@@ -71,12 +74,14 @@ final class ExtensionActions {
     this._ledgerChanged,
     this._native,
     this._report,
+    this._backups,
   );
   final DriftLedgerRepository _repo;
   final void Function() _changed;
   final void Function() _ledgerChanged;
   final bool _native;
   final void Function(bool) _report;
+  final Future<LedgerBackups> Function() _backups;
   Future<void> _scheduled = Future.value();
 
   Future<void> saveTemplate(LedgerTransaction bill, String name) async {
@@ -144,7 +149,7 @@ final class ExtensionActions {
     if (refreshExternal || result.entered > 0) _ledgerChanged();
     if (_native) {
       await recurringChannel.invokeMethod<void>('schedule', {
-        'next': result.next?.millisecondsSinceEpoch,
+        'next': await nextForegroundMaintenance(result.next, await _backups()),
         'notices': result.reminders,
       });
     }

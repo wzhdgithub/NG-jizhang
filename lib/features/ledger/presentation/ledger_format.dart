@@ -3,6 +3,18 @@ import 'package:accounting/features/ledger/application/entry_editor.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/l10n/generated/app_localizations.dart';
 import 'package:intl/intl.dart';
+import 'package:flutter/widgets.dart';
+import 'package:accounting/features/security/presentation/privacy_scope.dart';
+
+String visibleLedgerMoney(
+  BuildContext context,
+  Currency currency,
+  BigInt minor,
+  String locale, {
+  bool positiveSign = false,
+}) => AmountPrivacy.hides(context)
+    ? '••••'
+    : ledgerMoney(currency, minor, locale, positiveSign: positiveSign);
 
 String ledgerMoney(
   Currency currency,

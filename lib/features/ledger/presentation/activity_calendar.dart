@@ -74,7 +74,8 @@ class _ActivityCalendarState extends ConsumerState<ActivityCalendar> {
               for (final (day, total) in totals.entries.map(
                 (row) => (row.key, row.value),
               ))
-                day: ledgerMoney(
+                day: visibleLedgerMoney(
+                  context,
                   widget.book.currency,
                   total.income - total.expense,
                   strings.localeName,

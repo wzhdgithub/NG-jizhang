@@ -36,3 +36,10 @@
 - `extension_actions.dart` 提供扩展用例和可观察状态。快记与账单详情复用账务编辑器及现有 Repository。模板与周期任务复用纯 Dart 的 `EntryBlueprint`，应收报销状态由实际到账与原支出计算。
 - 应用启动和恢复从前台调用补记用例。Android JobService 启动独立无界面引擎，打开同一应用私有数据库。两个入口都走统一入账事务，前台通过桥接刷新列表和统计。
 - Android 图片选择和编码在 Kotlin 完成，桥接只回传压缩图片与缩略图。图片写入、查询和移除由 Repository 管理，UI 仅持有预览数据。
+
+
+## 阶段 07 边界
+
+- `features/security` 统一访问控制与隐私状态。根界面在 Android 原生策略读取或解锁完成前遮蔽内容，金额隐藏通过共享 UI 作用域传递。Kotlin 管理密码验证、生物识别、截图策略、任务预览与敏感设置。
+- `features/backup` 管理备份文件、目录和受验证的数据库替换。`core/security` 负责可移植归档的密码学封装，界面仅通过用例调用。恢复后刷新账本、账务、预算和扩展任务。备份与周期账单共享下一次系统维护调度。
+- `features/import_export` 映射列、生成预览与逐行错误报告；现有 Repository 校验目标、标记来源并原子入账。原生 Storage Access Framework 流式处理用户选择的文件，无需广泛存储授权。 [Android 文件访问框架](https://developer.android.com/training/data-storage/shared/documents-files)

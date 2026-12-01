@@ -142,6 +142,24 @@ APK 位于 `build/app/outputs/flutter-apk/app-debug.apk`，SHA-256 为 `e890d394
 
 验收 APK 位于 `.phase06/app-debug.apk`，SHA-256 为 `5778cecaf4111ae98824bfd4ddb5097e1b150624f2a061789c9d6ccceab94ba0`。截图位于 `.phase06/screens/`，包括拆分、模板、部分报销、附件预览和周期管理，均来自模拟器的合成数据。实体设备、自然调度时延及厂商后台限制留待真机验收。
 
+
+## 阶段 07 数据安全与迁移
+
+| 验证 | 2026-12-01 结果 |
+| --- | --- |
+| `dart format --output=none --set-exit-if-changed .` | 通过，125 个 Dart 文件，0 项变更。 |
+| `flutter analyze --no-pub` | 0 项问题。 |
+| `flutter test --no-pub --reporter expanded` | 71/71。覆盖错误口令、截断与篡改、恢复目标设备 ID、WAL 原始状态、附件和报销恢复、注入写入失败后回滚、资金分录与来源去重、公开支付格式、CSV 公式防护及后台切换后重锁。 |
+| `flutter test --no-pub --no-uninstall --no-enable-impeller integration_test/data_security_android_test.dart integration_test/extensions_android_test.dart integration_test/review_suite.dart -d emulator-5560 --reporter expanded` | Android 15 / API 35 x86_64，8/8。从界面恢复合成加密备份，再恢复其安全快照。其余七项回归覆盖旧库迁移、核心记账、管理、统计与扩展。测试账务位于各自的隔离临时库。最近任务修复后复跑两项 Android 工作流，2/2。 |
+| `flutter build apk --debug --no-pub` | 通过，206,208,872 字节。普通入口 APK 已在同一模拟器覆盖安装并启动。 |
+| `git diff --check` | 通过。 |
+
+验收 APK 位于 `.phase07/app-debug.apk`，SHA-256 为 `e2d80165f8e4604ed0b408be35dabcb940f0a44dc218b640be7eeb13a8819d9b`。隔离模拟器中用不同应用密码验证错误拒绝及正确解锁，按 Home 后返回再次要求解锁。实际窗口确认 `FLAG_SECURE`，首页及周期账单列表隐藏金额。Android 15 首次测试发现最近任务可直接显示活动窗口。加入失焦遮盖及窗口保护后重新覆盖安装，最近任务卡片显示为黑色，重新打开可正常显示账单。系统后台任务生成每日加密归档，手动归档也出现在备份历史。
+
+普通入口使用 Android 文件选择器打开混合换行符的合成微信 CSV，预览标出 1 笔普通支出和 1 笔不支持的退款。确认后再次预览，已导入单号被识别为重复。通过系统保存入口导出，核对实际 CSV 中 18.25 元账单仅出现一次，账户为微信钱包。微信 XLSX 及支付宝 CSV 解析使用按公开字段构造的测试数据。截图位于 `.phase07/screens/`，含 `lock.png`、`masked-home.png`、`backup-history.png`、`import-preview.png` 和 `recent-tasks.png`。
+
+Drift Debug 在独立打开暂存库时会提示多个数据库实例；主库和暂存库使用不同的文件和原生执行器。实体设备、本机实际生物特征、无 GMS 真机与厂商后台调度行为留待实体设备验证。
+
 ## 后续策略
 
 | 测试层 | 范围 |

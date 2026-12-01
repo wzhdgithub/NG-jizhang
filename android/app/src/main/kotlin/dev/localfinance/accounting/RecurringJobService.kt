@@ -82,22 +82,29 @@ class RecurringJobService : JobService() {
                 engine = worker
                 val bridge = MethodChannel(worker.dartExecutor.binaryMessenger, RecurringJobs.channel)
                 bridge.setMethodCallHandler { call, result ->
-                    if (call.method != "complete" || running !== params) {
+                    if (call.method == "automaticPassword" && running === params) {
+                        try {
+                            result.success(SecurityVault(app).automaticPassword())
+                        } catch (_: Exception) {
+                            result.error("security_unavailable", null, null)
+                        }
+                    } else if (call.method != "complete" || running !== params) {
                         result.notImplemented()
                     } else {
                         val retry = call.argument<Boolean>("retry") == true
                         val next = call.argument<Number>("next")?.toLong()
                         val notices = call.argument<Number>("notices")?.toInt() ?: 0
                         val entered = call.argument<Number>("entered")?.toInt() ?: 0
+                        val backedUp = call.argument<Boolean>("backedUp") == true
                         result.success(null)
-                        handler.post { finish(params, retry, next, notices, entered) }
+                        handler.post { finish(params, retry, next, notices, entered, backedUp) }
                     }
                 }
                 worker.dartExecutor.executeDartEntrypoint(
                     DartExecutor.DartEntrypoint(loader.findAppBundlePath(), "recurringWorker"),
                     listOf(noBackupFilesDir.absolutePath)
                 )
-                handler.postDelayed(timeout, 45_000)
+                handler.postDelayed(timeout, 240_000)
             } catch (_: Exception) {
                 finish(params, true, null, 0)
             }
@@ -110,7 +117,10 @@ class RecurringJobService : JobService() {
         return true
     }
 
-    private fun finish(params: JobParameters, retry: Boolean, next: Long?, notices: Int, entered: Int = 0) {
+    private fun finish(
+        params: JobParameters, retry: Boolean, next: Long?, notices: Int,
+        entered: Int = 0, backedUp: Boolean = false
+    ) {
         if (running !== params) return
         release()
         jobFinished(params, retry)
@@ -119,6 +129,7 @@ class RecurringJobService : JobService() {
                 runCatching { RecurringJobs.schedule(this, next) }
                 runCatching { RecurringJobs.notifications(this, notices) }
                 if (entered > 0) RecurringJobs.foregroundChannel?.invokeMethod("refreshLedger", null)
+                if (backedUp) RecurringJobs.foregroundChannel?.invokeMethod("refreshBackups", null)
             }
         }
     }

@@ -11,6 +11,7 @@ import 'package:accounting/features/ledger/presentation/dashboard_overview.dart'
 import 'package:accounting/features/ledger/presentation/management_components.dart';
 import 'package:accounting/features/ledger/presentation/ledger_format.dart';
 import 'package:accounting/features/ledger/presentation/budget_page.dart';
+import 'package:accounting/features/security/presentation/privacy_page.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -71,6 +72,7 @@ class LiveDashboardPage extends ConsumerWidget {
               label: strings.calendar,
               onPressed: () => context.push('/activity?calendar=true'),
             ),
+            const QuickAmountPrivacy(),
           ],
         ),
         const SizedBox(height: LedgerSpace.sm),
@@ -154,6 +156,18 @@ class LiveProfilePage extends StatelessWidget {
             LedgerGlyphs.wallet,
             '/reimbursements',
           ),
+        ]) ...[
+          const LedgerRule(),
+          LedgerOption(
+            title: label,
+            glyph: glyph,
+            onPressed: () => context.push(route),
+          ),
+        ],
+        for (final (label, glyph, route) in [
+          (strings.privacyCenter, LedgerGlyphs.eye, '/privacy'),
+          (strings.dataCenter, LedgerGlyphs.book, '/backups'),
+          (strings.transferCsv, LedgerGlyphs.wallet, '/data-exchange'),
         ]) ...[
           const LedgerRule(),
           LedgerOption(
@@ -378,8 +392,12 @@ class _ActivityDay extends StatelessWidget {
       strings.sun,
     ];
     final total = totals;
-    String money(BigInt value) =>
-        ledgerMoney(catalog.book.currency, value, strings.localeName);
+    String money(BigInt value) => visibleLedgerMoney(
+      context,
+      catalog.book.currency,
+      value,
+      strings.localeName,
+    );
     return Padding(
       padding: const EdgeInsets.only(
         top: LedgerSpace.sm,
@@ -469,7 +487,8 @@ class _ActivityRow extends StatelessWidget {
             children: [
               if (amount != null)
                 Text(
-                  ledgerMoney(
+                  visibleLedgerMoney(
+                    context,
                     amount.currency,
                     BigInt.from(
                       expense ? -amount.minor.abs() : amount.minor.abs(),

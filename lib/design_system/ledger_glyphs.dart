@@ -187,6 +187,34 @@ abstract final class LedgerGlyphs {
     GlyphPolyline([GlyphVertex(16, 9), GlyphVertex(11, 15)]),
   ]);
 
+  static const eye = Glyph([
+    GlyphPolyline([
+      GlyphVertex(3, 12),
+      GlyphVertex(7, 8, 2),
+      GlyphVertex(12, 6, 2),
+      GlyphVertex(17, 8, 2),
+      GlyphVertex(21, 12),
+      GlyphVertex(17, 16, 2),
+      GlyphVertex(12, 18, 2),
+      GlyphVertex(7, 16, 2),
+    ], closed: true),
+    GlyphCircle(12, 12, 2.4),
+  ]);
+
+  static const hide = Glyph([
+    GlyphPolyline([
+      GlyphVertex(3, 12),
+      GlyphVertex(7, 8, 2),
+      GlyphVertex(12, 6, 2),
+      GlyphVertex(17, 8, 2),
+      GlyphVertex(21, 12),
+      GlyphVertex(17, 16, 2),
+      GlyphVertex(12, 18, 2),
+      GlyphVertex(7, 16, 2),
+    ], closed: true),
+    GlyphPolyline([GlyphVertex(4, 4), GlyphVertex(20, 20)]),
+  ]);
+
   static const glass = Glyph([
     GlyphBox(3.5, 7, 20.5, 17, 5),
     GlyphPolyline([GlyphVertex(7, 13), GlyphVertex(12, 9)]),

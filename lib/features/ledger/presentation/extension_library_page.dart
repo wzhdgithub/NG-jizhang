@@ -69,7 +69,7 @@ class ExtensionLibraryPage extends ConsumerWidget {
           for (final item in items)
             LedgerOption(
               title: item.name,
-              subtitle: _amount(strings, item.entry),
+              subtitle: _amount(context, strings, item.entry),
               glyph: LedgerGlyphs.book,
               onPressed: () => _templateOptions(context, ref, book, item),
             ),
@@ -160,7 +160,7 @@ class ExtensionLibraryPage extends ConsumerWidget {
             LedgerOption(
               title: rule.name,
               subtitle: [
-                _amount(strings, rule.entry),
+                _amount(context, strings, rule.entry),
                 _interval(strings, rule.interval),
                 if (!rule.enabled)
                   strings.recurringPaused
@@ -197,7 +197,7 @@ class ExtensionLibraryPage extends ConsumerWidget {
             LedgerOption(
               title: item.bill.memo ?? ledgerDate(item.bill.occurredAt),
               subtitle:
-                  '${reimbursementLabel(strings, item)} · ${ledgerMoney(item.bill.plan.postings.first.currency, BigInt.from(item.remainingMinor), strings.localeName)}',
+                  '${reimbursementLabel(strings, item)} · ${visibleLedgerMoney(context, item.bill.plan.postings.first.currency, BigInt.from(item.remainingMinor), strings.localeName)}',
               glyph: LedgerGlyphs.wallet,
               onPressed: () => context.push('/details/${item.bill.id}'),
             ),
@@ -207,8 +207,12 @@ class ExtensionLibraryPage extends ConsumerWidget {
   }
 }
 
-String _amount(AppLocalizations strings, EntryBlueprint entry) =>
-    '${ledgerKind(strings, entry.kind)} · ${ledgerMoney(entry.account.amount.currency, BigInt.from(entry.account.amount.minor), strings.localeName)}';
+String _amount(
+  BuildContext context,
+  AppLocalizations strings,
+  EntryBlueprint entry,
+) =>
+    '${ledgerKind(strings, entry.kind)} · ${visibleLedgerMoney(context, entry.account.amount.currency, BigInt.from(entry.account.amount.minor), strings.localeName)}';
 
 String _interval(AppLocalizations strings, RecurringInterval interval) =>
     switch (interval) {
@@ -239,7 +243,7 @@ Future<void> editRecurringRule(
     context,
     previous == null ? strings.newRecurring : strings.editRecurring,
     (dialog, redraw) => [
-      Text(_amount(strings, entry)),
+      Text(_amount(context, strings, entry)),
       LedgerTextField(
         label: strings.nameLabel,
         initial: title,
@@ -344,7 +348,7 @@ class EntryTemplateAction extends ConsumerWidget {
                     context,
                     item.name,
                     (_, _) => [
-                      Text(_amount(strings, item.entry)),
+                      Text(_amount(context, strings, item.entry)),
                       if (editor.hasDraft) Text(strings.templateOverwrite),
                     ],
                     () async => editor.applyTemplate(item.entry),

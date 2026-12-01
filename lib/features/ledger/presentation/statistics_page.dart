@@ -252,7 +252,8 @@ class _ReportBody extends ConsumerWidget {
                   child: Align(
                     alignment: AlignmentDirectional.centerEnd,
                     child: Text(
-                      ledgerMoney(
+                      visibleLedgerMoney(
+                        context,
                         scope.currency,
                         BigInt.from(hit.worth),
                         strings.localeName,
@@ -316,7 +317,7 @@ class _Summary extends StatelessWidget {
     final leftover = totals.income - totals.expense;
     final days = civilDays(range.start, range.end);
     String value(BigInt minor) =>
-        ledgerMoney(scope.currency, minor, strings.localeName);
+        visibleLedgerMoney(context, scope.currency, minor, strings.localeName);
     String compare(BigInt major, BigInt prior) {
       final difference = changeInBasisPoints(major, prior);
       return difference == null
@@ -425,7 +426,12 @@ class _BudgetReport extends ConsumerWidget {
                   ),
                   DetailValue(
                     strings.budgetRemaining,
-                    ledgerMoney(currency, item.remaining, strings.localeName),
+                    visibleLedgerMoney(
+                      context,
+                      currency,
+                      item.remaining,
+                      strings.localeName,
+                    ),
                   ),
                 ],
               ],
