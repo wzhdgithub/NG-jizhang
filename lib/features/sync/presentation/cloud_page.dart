@@ -317,6 +317,7 @@ class _CloudPageState extends ConsumerState<CloudPage> {
               : strings.wallet,
           '${details?.accounts[account.accountId] ?? strings.entryMissing} · '
           '${visibleLedgerMoney(context, account.currency, BigInt.from(account.minor).abs(), strings.localeName)}',
+          monetary: true,
         ),
       if (currency != null)
         for (final allocation in plan.allocations)
@@ -328,6 +329,7 @@ class _CloudPageState extends ConsumerState<CloudPage> {
               BigInt.from(allocation.minor),
               strings.localeName,
             ),
+            monetary: true,
           ),
       if (details != null) ...[
         DetailValue(

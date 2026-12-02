@@ -108,8 +108,9 @@ class _BudgetList extends ConsumerWidget {
 }
 
 class BudgetShortcut extends ConsumerWidget {
-  const BudgetShortcut({super.key, required this.book});
+  const BudgetShortcut({super.key, required this.book, this.featured = false});
   final Book book;
+  final bool featured;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -121,20 +122,97 @@ class BudgetShortcut extends ConsumerWidget {
     final total = active
         .where((item) => item.plan.monthly && item.plan.categoryId == null)
         .firstOrNull;
+    final colors = context.tones;
+    String money(BigInt minor) =>
+        visibleLedgerMoney(context, book.currency, minor, strings.localeName);
+    final available = total == null
+        ? null
+        : BigInt.from(total.plan.minor) + total.carried;
+    final payment = total == null ? null : money(total.remaining);
+    final option = LedgerOption(
+      title: strings.ledgerBudget,
+      subtitle: budgets.hasError
+          ? strings.loadFailure
+          : total == null
+          ? null
+          : featured
+          ? null
+          : '${strings.budgetRemaining} · $payment',
+      glyph: LedgerGlyphs.target,
+      trailing: featured && payment != null
+          ? Flexible(
+              child: LedgerMotionAmount(
+                payment,
+                style: LedgerType.amount(
+                  !AmountPrivacy.hides(context) && total!.remaining.isNegative
+                      ? colors.warm
+                      : colors.positive,
+                ),
+                textAlign: TextAlign.end,
+                animate: !AmountPrivacy.hides(context),
+              ),
+            )
+          : null,
+      chevronWithTrailing: true,
+      onPressed: () => context.push('/budget'),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LedgerOption(
-          title: strings.ledgerBudget,
-          subtitle: budgets.hasError
-              ? strings.loadFailure
-              : total == null
-              ? null
-              : "${strings.budgetRemaining} · ${visibleLedgerMoney(context, book.currency, total.remaining, strings.localeName)}",
-          glyph: LedgerGlyphs.target,
-          compact: true,
-          onPressed: () => context.push('/budget'),
-        ),
+        if (featured)
+          LedgerPanel(
+            inset: const EdgeInsets.symmetric(
+              horizontal: LedgerSpace.sm,
+              vertical: LedgerSpace.xs,
+            ),
+            child: Column(
+              children: [
+                option,
+                if (total != null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: LedgerSpace.xxs,
+                    ),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Wrap(
+                        spacing: LedgerSpace.xxs,
+                        runSpacing: LedgerSpace.xxs,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            strings.budgetSpent,
+                            style: LedgerType.label(colors.muted),
+                          ),
+                          LedgerMotionAmount(
+                            money(total.spent),
+                            style: LedgerType.label(colors.muted),
+                            animate: !AmountPrivacy.hides(context),
+                          ),
+                          Text('/', style: LedgerType.label(colors.muted)),
+                          LedgerMotionAmount(
+                            money(available!),
+                            style: LedgerType.label(colors.muted),
+                            animate: !AmountPrivacy.hides(context),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                if (total != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
+                    child: BudgetProgress(
+                      spent: total.spent,
+                      total: available!,
+                      overspent: total.remaining.isNegative,
+                    ),
+                  ),
+              ],
+            ),
+          )
+        else
+          option,
         BudgetOverrunNotice(active: active),
       ],
     );

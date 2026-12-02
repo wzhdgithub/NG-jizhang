@@ -378,3 +378,27 @@ Android 模拟器实录保存在忽略目录 `build/product-qa/screens/`。系�
 - 人工视觉验收、TalkBack 完整流程、更多屏幕和系统版本、实际 120 Hz、低端 GPU、稳态内存及功耗。
 - 真实 WebDAV 账户、真实支付通知、多厂商后台提醒、强生物识别成功路径及不同启动器的组件表现。
 - 产品缺口与协议决策见 [整改矩阵](PRODUCT_AUDIT.md#发布前还需决策或验收)。
+
+## 视觉参考复验
+
+2026-12-02，基线 `7e84ccb`。底栏历史来源为其父提交 `712e11b`。`git diff 712e11b --exit-code -- lib/design_system/glass/ledger_dock.dart lib/app/router/ledger_shell.dart` 返回 0；基础高度与历史的 58 dp 一致。应用和账务流程使用独立的合成数据沙箱。
+
+| 检查 | 结果 |
+| --- | --- |
+| `flutter analyze --no-pub`、`dart format --output=none --set-exit-if-changed lib test integration_test`、`git diff --check` | 静态、格式与差异检查通过。 |
+| `flutter test --no-pub --reporter expanded` | 114/114。新增双倍字号下极端外币金额的尺寸、文本语义、符号与小数同一行回归。已有图表点选/取消、宽窄底栏拖动、系统动效设置、账务与同步测试通过。 |
+| `flutter test --no-pub --no-uninstall --no-enable-impeller --dart-define=ACCOUNTING_SETTINGS_SANDBOX=true integration_test/release_suite.dart -d emulator-5554 --reporter expanded` | Android 15 / API 35，320×640 mdpi，连续两轮 11/11，包含两轮截图和对照。第二轮将概览卡片压低，日期控件按整行缩放，保留实际统计轴与选点。 |
+| 同样的隔离设置运行 `integration_test/product_audit_android_test.dart`，启用 `PRODUCT_AUDIT_SCREENSHOTS=true` | 同一模拟器临时设为 390×844，系统字体 1.65 倍，1/1。截图含我的下 14 个二级入口、深色外观和快记面板。测试完恢复分辨率和原字体倍率。 |
+| `flutter build apk --debug --no-pub --target-platform android-arm,android-arm64,android-x64` | 主入口 APK `build/design-qa/app-debug.apk`，210,907,975 字节，三 ABI，`zipalign -c -P 16 4` 返回 0。SHA-256 `4d149b88a15df3271b2ba423eb8371b10b54bc94ffcc06bb12647759436acdcc`。 |
+
+已逐图查看设备渲染。对照图 `build/design-qa/screens/before-after.png` 使用上一轮和本轮的模拟器截图。`standard-gallery.png` 包含四主页面、账单详情、预算及深色快记，`scaled-gallery.png` 包含放大字号下的二级页面。预算、报销和图表以真实合成账本数据运行，示意中的头像、会员标识、金额及状态未写入业务界面。
+
+打包校验 Inter 字库有 `tnum`、100–900 可变字重，Noto Sans SC 含 30,890 字符映射与同范围字重。两套字体携带 OFL 1.1 文件，分别可在应用许可证视图浏览。字体 SHA-256 分别为 `29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031` 和 `a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da`。
+
+### 真机视觉与 Profile
+
+- `flutter build apk --profile --no-pub --target-platform android-arm64,android-x64 --target tool/performance_main.dart` 生成 `build/design-qa/product-profile.apk`，128,766,673 字节，SHA-256 `7981e5a240234e8c7176c0c36559fe29e6b41771c0b2a7251ffa2bc7eab5112b`。包名核对为独立的 `dev.localfinance.accounting.benchmark`，渲染器为 Impeller OpenGLES。
+- Redmi K20 Pro / Android 14，1080×2340，90 Hz，用十万笔合成数据检查原版 Prism 透镜、拖动切页、快速录入、边缘返回及大负数。静止六秒记录 0 帧；交互 398 帧，构建 P95 6.01 ms、光栅 P95 12.00 ms，48 帧超 11.11 ms 帧预算。边缘返回由设备触点提交。一次冷启动的 ADB TotalTime 为 1,102 ms。
+- 同一 Profile APK 在 Android 15 模拟器的 60 Hz 采样记录 142 帧，构建 P95 9.65 ms、光栅 P95 47.65 ms，有 116 帧超 16.67 ms。静止六秒记录 0 帧。模拟器操作回退使用系统返回键。原始帧时序在 `build/design-qa/profile-*-active.json`。
+- 已查看 `redmi-gallery.png` 中的首页、拖动后资产、快记与边缘返回后的资产。用独立 benchmark 包启用并恢复“跟随系统配色”，截图 `redmi-color-check.png` 核对了原生设备上的开关状态。不同壁纸配色搭配另需逐设备核验。
+- 人工逐图验收、TalkBack 的完整流程、120 Hz、多厂商和低端 GPU 的实际体验仍待复验。帧时序已记录超预算结果。

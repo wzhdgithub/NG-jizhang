@@ -729,5 +729,14 @@
     }
   },
   "deleteBudget": "删除预算",
-  "deleteBudgetPrompt": "删除该预算并重新计算后续月份的结转额度。账单会保留。"
+  "deleteBudgetPrompt": "删除该预算并重新计算后续月份的结转额度。账单会保留。",
+  "profileBooks": "{count} 个账本",
+  "@profileBooks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dashboardActivity": "账单明细"
 }

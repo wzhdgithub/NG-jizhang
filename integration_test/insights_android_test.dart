@@ -111,6 +111,9 @@ void main() {
         await screen.see(find.text('查账'));
         await screen.see(find.text('阶段05统计合成支出'));
         expect(find.text('阶段05合成转账'), findsNothing);
+        await screen.tap(find.text('阶段05统计合成支出'));
+        await screenshot('product-detail');
+        await screen.tap(labeled('返回'));
         await screen.tap(labeled('返回'));
         final period = find.text(insightRangeLabel(calendarMonth(now)));
         await tester.scrollUntilVisible(

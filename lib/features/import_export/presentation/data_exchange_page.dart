@@ -243,6 +243,7 @@ class _DataExchangeState extends ConsumerState<DataExchangePage> {
           ' · ${catalog.walletProfiles[item.account]?.account.name ?? ''}'
           ' · ${catalog.categories[item.category]?.name ?? ''}'
           '${item.line.memo.isEmpty ? '' : ' · ${item.line.memo}'}',
+          monetary: true,
         ),
       for (final issue in preview.issues.entries.take(_limit))
         DetailValue(

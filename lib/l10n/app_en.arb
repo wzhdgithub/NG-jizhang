@@ -735,5 +735,14 @@
     }
   },
   "deleteBudget": "Delete budget",
-  "deleteBudgetPrompt": "The plan will be removed and later rollover amounts will be recalculated. Bills will be kept."
+  "deleteBudgetPrompt": "The plan will be removed and later rollover amounts will be recalculated. Bills will be kept.",
+  "profileBooks": "{count, plural, one{1 ledger} other{{count} ledgers}}",
+  "@profileBooks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dashboardActivity": "Transactions"
 }

@@ -101,6 +101,7 @@ class BookManagementPage extends ConsumerWidget {
                     strings.localeName,
                   ),
                   animateValue: true,
+                  monetary: true,
                 ),
                 DetailValue(
                   strings.expense,
@@ -111,6 +112,7 @@ class BookManagementPage extends ConsumerWidget {
                     strings.localeName,
                   ),
                   animateValue: true,
+                  monetary: true,
                 ),
               ],
             ],

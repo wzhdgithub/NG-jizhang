@@ -8,6 +8,8 @@ import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/features/ledger/presentation/budget_page.dart';
 import 'package:accounting/features/ledger/presentation/ledger_format.dart';
 import 'package:fl_chart/fl_chart.dart';
+import 'package:intl/intl.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 import 'package:flutter/widgets.dart';
 import 'package:accounting/features/security/presentation/privacy_scope.dart';
 
@@ -18,18 +20,20 @@ class ReportTrend extends StatefulWidget {
     required this.points,
     required this.onDrill,
     this.assets = false,
+    this.control,
   });
   final Currency currency;
   final List<TrendPoint> points;
   final void Function(TrendPoint point, CategoryKind? flow) onDrill;
   final bool assets;
+  final Widget? control;
 
   @override
   State<ReportTrend> createState() => _ReportTrendState();
 }
 
 class _ReportTrendState extends State<ReportTrend> {
-  static const _maxY = 1.12;
+  static const _maxY = 1.04;
   int? _selected;
   CategoryKind? _flow;
   ({int? index, CategoryKind? flow})? _beforeScrub;
@@ -55,7 +59,8 @@ class _ReportTrendState extends State<ReportTrend> {
     }
   }
 
-  ({List<List<FlSpot>> lines, double minY, bool show}) _makeSeries() {
+  ({List<List<FlSpot>> lines, double minY, bool show, BigInt ceiling})
+  _makeSeries() {
     final lines = widget.assets
         ? [widget.points.map((item) => item.netAssets)]
         : [
@@ -67,25 +72,35 @@ class _ReportTrendState extends State<ReportTrend> {
       BigInt.one,
       (max, value) => value.abs() > max ? value.abs() : max,
     );
+    final perTick = (max + BigInt.from(3)) ~/ BigInt.from(4);
+    final magnitude = BigInt.from(10).pow(perTick.toString().length - 1);
+    final step = [1, 2, 3, 5, 10]
+        .map((factor) => BigInt.from(factor) * magnitude)
+        .firstWhere((candidate) => candidate >= perTick);
+    final ceiling = step * BigInt.from(4);
     return (
+      ceiling: ceiling,
       lines: [
         for (final series in lines)
           [
             for (final (position, value) in series.indexed)
-              FlSpot(position.toDouble(), _visualRatio(value, max)),
+              FlSpot(position.toDouble(), _visualRatio(value, ceiling)),
           ],
       ],
-      minY: values.any((value) => value.isNegative) ? -1.08 : 0,
+      minY: values.any((value) => value.isNegative) ? -1.04 : 0,
       show: values.any((value) => value != BigInt.zero),
     );
   }
 
   void _selectAt(Offset at, Size size) {
     if (size.isEmpty) return;
-    final index = (at.dx / size.width * (widget.points.length - 1))
+    final width = size.width - _axisWidth;
+    final height = size.height - _axisHeight;
+    if (width <= 0 || height <= 0) return;
+    final index = ((at.dx - _axisWidth) / width * (widget.points.length - 1))
         .round()
         .clamp(0, widget.points.length - 1);
-    final value = _maxY - (at.dy / size.height) * (_maxY - _series.minY);
+    final value = _maxY - (at.dy / height) * (_maxY - _series.minY);
     final lines = _series.lines;
     final flow = widget.assets
         ? null
@@ -97,6 +112,27 @@ class _ReportTrendState extends State<ReportTrend> {
       _selected = index;
       _flow = flow;
     });
+  }
+
+  double _axisWidth = 42;
+  double _axisHeight = 22;
+
+  String _axisAmount(double value) {
+    final minor =
+        _series.ceiling * BigInt.from((value * 4).round()) ~/ BigInt.from(4);
+    final major = minor.toDouble() / widget.currency.factor.toDouble();
+    return NumberFormat.compact(locale: context.strings.localeName)
+        .format(major);
+  }
+
+  String _axisDate(int index) {
+    final date = widget.points[index].range.start;
+    final sameYear =
+        widget.points.first.range.start.year ==
+        widget.points.last.range.start.year;
+    return sameYear
+        ? '${date.month}/${date.day}'
+        : '${date.year}/${date.month}';
   }
 
   void _cancelScrub() {
@@ -128,19 +164,41 @@ class _ReportTrendState extends State<ReportTrend> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionHeading(
-          widget.assets ? strings.reportNetTrend : strings.reportFlow,
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: LedgerSpace.xs,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                widget.assets ? strings.reportNetTrend : strings.reportFlow,
+                style: LedgerType.section(colors.ink),
+              ),
+            ),
+            ?widget.control,
+          ],
         ),
         if (widget.assets)
           Text(strings.reportNetBasis, style: LedgerType.label(colors.muted)),
         if (show)
           SizedBox(
-            height: 154,
+            height:
+                154 +
+                (MediaQuery.textScalerOf(context).scale(12) - 12).clamp(0, 30),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 14, 12, 8),
+              padding: const EdgeInsets.fromLTRB(0, 16, 4, 4),
               child: LayoutBuilder(
                 builder: (context, constraints) {
+                  final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
+                  _axisWidth = (44 * scale).clamp(
+                    0,
+                    constraints.maxWidth * .35,
+                  );
+                  _axisHeight = 20 * scale;
                   void select(Offset at) => _selectAt(at, constraints.biggest);
+                  final last = widget.points.length - 1;
+                  final interval = last <= 1 ? 1.0 : (last / 2).ceilToDouble();
                   return Listener(
                     // An accepted Flutter drag can route a pointer cancellation
                     // to onDragEnd. Restore the selection before it reaches that recognizer.
@@ -171,13 +229,78 @@ class _ReportTrendState extends State<ReportTrend> {
                               : (widget.points.length - 1).toDouble(),
                           minY: _series.minY,
                           maxY: _maxY,
-                          titlesData: const FlTitlesData(show: false),
+                          titlesData: FlTitlesData(
+                            topTitles: const AxisTitles(),
+                            rightTitles: const AxisTitles(),
+                            leftTitles: AxisTitles(
+                              sideTitles: SideTitles(
+                                showTitles: true,
+                                reservedSize: _axisWidth,
+                                interval: .5,
+                                minIncluded: true,
+                                maxIncluded: false,
+                                getTitlesWidget: (value, meta) {
+                                  if ((value * 2 - (value * 2).round()).abs() >
+                                      .001) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  return SideTitleWidget(
+                                    meta: meta,
+                                    space: 4,
+                                    child: Text(
+                                      _axisAmount(value),
+                                      style: LedgerType.label(colors.muted),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                            bottomTitles: AxisTitles(
+                              sideTitles: SideTitles(
+                                showTitles: true,
+                                reservedSize: _axisHeight,
+                                interval: interval,
+                                minIncluded: last > 0,
+                                maxIncluded: last > 0,
+                                getTitlesWidget: (value, meta) {
+                                  final index = value.round();
+                                  if (index < 0 ||
+                                      index > last ||
+                                      (last == 0 && index != 0)) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  if (index != 0 &&
+                                      index != last &&
+                                      (constraints.maxWidth < 260 * scale ||
+                                          (last - index) < 2)) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  return SideTitleWidget(
+                                    meta: meta,
+                                    fitInside:
+                                        SideTitleFitInsideData.fromTitleMeta(
+                                          meta,
+                                          distanceFromEdge: 0,
+                                        ),
+                                    space: 4,
+                                    child: Text(
+                                      _axisDate(index),
+                                      style: LedgerType.label(colors.muted),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
                           borderData: FlBorderData(show: false),
                           gridData: FlGridData(
                             drawVerticalLine: false,
                             horizontalInterval: .5,
-                            getDrawingHorizontalLine: (_) =>
-                                FlLine(color: colors.line, strokeWidth: 1),
+                            getDrawingHorizontalLine: (value) => FlLine(
+                              color: colors.line,
+                              strokeWidth: 1,
+                              dashArray: value == 0 ? null : [4, 3],
+                            ),
                           ),
                           extraLinesData: ExtraLinesData(
                             extraLinesOnTop: false,
@@ -195,6 +318,14 @@ class _ReportTrendState extends State<ReportTrend> {
                                 spots: spots,
                                 color: index == 0 ? colors.accent : colors.warm,
                                 dashArray: index == 0 ? null : const [5, 3],
+                                isCurved: spots.length > 3,
+                                preventCurveOverShooting: true,
+                                belowBarData: BarAreaData(
+                                  show: index == 0,
+                                  color: colors.accent.withValues(alpha: .08),
+                                  applyCutOffY: true,
+                                  cutOffY: 0,
+                                ),
                                 barWidth:
                                     _flow != null &&
                                         ((_flow == CategoryKind.income) ==
@@ -246,6 +377,7 @@ class _ReportTrendState extends State<ReportTrend> {
             strings.reportCloseValue,
             amount(point.netAssets),
             animateValue: _beforeScrub == null,
+            monetary: true,
           )
         else ...[
           _TrendValue(
@@ -323,7 +455,12 @@ class _TrendValue extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final value = DetailValue(label, amount, animateValue: animate);
+    final value = DetailValue(
+      label,
+      amount,
+      animateValue: animate,
+      monetary: true,
+    );
     if (color == null) return value;
     Widget mark(double width) => ColoredBox(
       color: color!,
@@ -384,19 +521,23 @@ class _ReportSharesState extends State<ReportShares> {
         .where((row) => row.minor > BigInt.zero)
         .toList();
     final total = positive.fold(BigInt.zero, (sum, row) => sum + row.minor);
-    final palette = [colors.accent, colors.warm, colors.positive, colors.muted];
+    final palette = [
+      colors.accent,
+      colors.gold,
+      colors.warm,
+      colors.softGreen,
+      colors.muted,
+    ];
     final segmentColors = {
       for (final (index, item) in positive.indexed)
         item.id: palette[index % palette.length],
     };
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SectionHeading(widget.title),
-        if (positive.isNotEmpty) ...[
-          Text(widget.chartLabel, style: LedgerType.label(colors.muted)),
-          SizedBox(
-            height: 156,
+    final chart = SizedBox(
+      height: 144,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Positioned.fill(
             child: _ReportPlot<PieChartData>(
               data: PieChartData(
                 centerSpaceRadius: 42,
@@ -447,40 +588,120 @@ class _ReportSharesState extends State<ReportShares> {
                   PieChart(data, duration: duration, curve: LedgerMotion.enter),
             ),
           ),
-        ],
-        if (widget.slices.isEmpty)
-          Text(strings.reportEmptyChart, style: LedgerType.label(colors.muted)),
-        for (final row in widget.slices) ...[
-          LedgerOption(
-            key: ValueKey(row.id),
-            title: row.label,
-            subtitle: row.minor <= BigInt.zero
-                ? null
-                : formatPercent(
-                    roundRatio(row.minor * BigInt.from(10000), total),
-                    showSign: false,
-                  ),
-            glyph: LedgerGlyphs.chart,
-            iconColor: segmentColors[row.id] ?? colors.muted,
-            trailing: Flexible(
-              child: Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: LedgerMotionAmount(
-                  visibleLedgerMoney(
-                    context,
-                    widget.currency,
-                    row.minor,
-                    strings.localeName,
-                  ),
-                  style: LedgerType.amount(colors.ink),
-                  textAlign: TextAlign.end,
+          IgnorePointer(
+            child: SizedBox(
+              width: 74,
+              child: LedgerMotionAmount(
+                visibleLedgerMoney(
+                  context,
+                  widget.currency,
+                  total,
+                  strings.localeName,
+                ),
+                textAlign: TextAlign.center,
+                style: LedgerType.amount(
+                  colors.ink,
+                  size: 14,
+                  emphasized: true,
                 ),
               ),
             ),
-            onPressed: row.onDrill,
           ),
-          const LedgerRule(),
         ],
+      ),
+    );
+    final rows = Column(
+      children: [
+        for (final (index, row) in widget.slices.indexed) ...[
+          if (index != 0) const LedgerRule(),
+          prism.PressSurface(
+            key: ValueKey(row.id),
+            fill: const Color(0x00000000),
+            shape: RoundedRectangleBorder(borderRadius: LedgerSpace.tile),
+            minimum: const BoxConstraints(minHeight: LedgerSpace.controlHeight),
+            onPressed: row.onDrill,
+            child: Row(
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: segmentColors[row.id] ?? colors.muted,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const SizedBox.square(dimension: 8),
+                ),
+                const SizedBox(width: LedgerSpace.xs),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: LedgerSpace.xxs,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Wrap(
+                          spacing: LedgerSpace.xxs,
+                          alignment: WrapAlignment.spaceBetween,
+                          children: [
+                            Text(row.label, style: LedgerType.item(colors.ink)),
+                            if (row.minor > BigInt.zero)
+                              Text(
+                                formatPercent(
+                                  roundRatio(
+                                    row.minor * BigInt.from(10000),
+                                    total,
+                                  ),
+                                  showSign: false,
+                                ),
+                                style: LedgerType.label(colors.muted),
+                              ),
+                          ],
+                        ),
+                        LedgerMotionAmount(
+                          visibleLedgerMoney(
+                            context,
+                            widget.currency,
+                            row.minor,
+                            strings.localeName,
+                          ),
+                          style: LedgerType.amount(colors.ink, size: 13),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeading(widget.title),
+        if (positive.isNotEmpty) ...[
+          Text(widget.chartLabel, style: LedgerType.label(colors.muted)),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final wide =
+                  constraints.maxWidth >= 248 &&
+                  MediaQuery.textScalerOf(context).scale(12) <= 15;
+              return wide
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(width: 128, child: chart),
+                        const SizedBox(width: LedgerSpace.sm),
+                        Expanded(child: rows),
+                      ],
+                    )
+                  : Column(children: [chart, rows]);
+            },
+          ),
+        ] else if (widget.slices.isNotEmpty)
+          rows
+        else
+          Text(strings.reportEmptyChart, style: LedgerType.label(colors.muted)),
       ],
     );
   }

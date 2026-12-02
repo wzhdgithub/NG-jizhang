@@ -83,11 +83,13 @@ class EntryReimbursement extends ConsumerWidget {
           strings.reimbursementPaid,
           money(claim.paidMinor),
           animateValue: true,
+          monetary: true,
         ),
         DetailValue(
           strings.reimbursementRemaining,
           money(claim.remainingMinor),
           animateValue: true,
+          monetary: true,
         ),
         for (final receipt in claim.receipts)
           LedgerOption(

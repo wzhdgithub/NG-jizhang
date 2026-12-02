@@ -536,6 +536,7 @@ class _PeriodSummary extends ConsumerWidget {
                     strings.localeName,
                   ),
                   animateValue: true,
+                  monetary: true,
                 ),
                 DetailValue(
                   '${strings.expense} · ${item.key.code}',
@@ -546,6 +547,7 @@ class _PeriodSummary extends ConsumerWidget {
                     strings.localeName,
                   ),
                   animateValue: true,
+                  monetary: true,
                 ),
               ],
             ],

@@ -35,3 +35,13 @@ dev_dependencies:
 
 flutter:
   generate: true
+  fonts:
+    - family: Ledger Sans
+      fonts:
+        - asset: assets/fonts/Inter.ttf
+    - family: Ledger Han
+      fonts:
+        - asset: assets/fonts/NotoSansSC.ttf
+  assets:
+    - assets/fonts/Inter-OFL.txt
+    - assets/fonts/NotoSansSC-OFL.txt

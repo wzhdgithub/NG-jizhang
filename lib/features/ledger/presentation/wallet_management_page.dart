@@ -74,40 +74,56 @@ class LedgerPortfolioPage extends ConsumerWidget {
                             ? strings.assetAccounts
                             : strings.liabilityAccounts,
                       ),
-                      for (final balance in portfolio.balances.where(
-                        (item) => item.wallet.account.kind == side,
-                      )) ...[
-                        LedgerOption(
-                          key: ValueKey(balance.wallet.account.id),
-                          title: balance.wallet.account.name,
-                          subtitle: _walletSubtitle(context, balance),
-                          glyph: _walletGlyph(balance.wallet.type),
-                          trailing: Flexible(
-                            child: Align(
-                              alignment: AlignmentDirectional.centerEnd,
-                              child: LedgerMotionAmount(
-                                visibleLedgerMoney(
-                                  context,
-                                  balance.wallet.account.currency,
-                                  balance.minor,
-                                  strings.localeName,
-                                ),
-                                style: LedgerType.amount(
-                                  !hidden && balance.economicMinor.isNegative
-                                      ? context.tones.warm
-                                      : context.tones.ink,
-                                ),
-                                animate: !AmountPrivacy.hides(context),
-                                textAlign: TextAlign.end,
-                              ),
-                            ),
-                          ),
-                          onPressed: () => context.push(
-                            '/wallet/${balance.wallet.account.id}',
-                          ),
+                      LedgerPanel(
+                        inset: const EdgeInsets.symmetric(
+                          horizontal: LedgerSpace.sm,
                         ),
-                        const LedgerRule(),
-                      ],
+                        child: Column(
+                          children: [
+                            for (final balance in portfolio.balances.where(
+                              (item) => item.wallet.account.kind == side,
+                            )) ...[
+                              LedgerOption(
+                                key: ValueKey(balance.wallet.account.id),
+                                title: balance.wallet.account.name,
+                                subtitle: _walletSubtitle(context, balance),
+                                glyph: _walletGlyph(balance.wallet.type),
+                                iconColor: _walletTone(
+                                  context,
+                                  balance.wallet.type,
+                                ),
+                                chevronWithTrailing: true,
+                                trailing: Flexible(
+                                  child: Align(
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: LedgerMotionAmount(
+                                      visibleLedgerMoney(
+                                        context,
+                                        balance.wallet.account.currency,
+                                        balance.economicMinor,
+                                        strings.localeName,
+                                      ),
+                                      style: LedgerType.amount(
+                                        !hidden &&
+                                                balance.economicMinor.isNegative
+                                            ? context.tones.warm
+                                            : context.tones.ink,
+                                      ),
+                                      animate: !AmountPrivacy.hides(context),
+                                      textAlign: TextAlign.end,
+                                    ),
+                                  ),
+                                ),
+                                onPressed: () => context.push(
+                                  '/wallet/${balance.wallet.account.id}',
+                                ),
+                              ),
+                              const LedgerRule(),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: LedgerSpace.xs),
                     ],
                 ],
               ),
@@ -121,14 +137,24 @@ class LedgerPortfolioPage extends ConsumerWidget {
 
 Glyph _walletGlyph(WalletType type) => switch (type) {
   WalletType.cash => LedgerGlyphs.cash,
-  WalletType.bank || WalletType.creditCard => LedgerGlyphs.wallet,
-  WalletType.wechat || WalletType.alipay => LedgerGlyphs.phone,
+  WalletType.bank => LedgerGlyphs.wallet,
+  WalletType.creditCard => LedgerGlyphs.creditCard,
+  WalletType.wechat => LedgerGlyphs.chat,
+  WalletType.alipay => LedgerGlyphs.phone,
   WalletType.credit => LedgerGlyphs.calendar,
   WalletType.investment => LedgerGlyphs.chart,
   WalletType.borrowed || WalletType.lent => LedgerGlyphs.transfer,
   WalletType.virtual => LedgerGlyphs.tag,
   WalletType.custom => LedgerGlyphs.archive,
   WalletType.customLiability => LedgerGlyphs.book,
+};
+
+Color _walletTone(BuildContext context, WalletType type) => switch (type) {
+  WalletType.bank || WalletType.alipay => ledgerTint(context, LedgerTint.blue),
+  WalletType.creditCard ||
+  WalletType.credit => ledgerTint(context, LedgerTint.purple),
+  WalletType.borrowed || WalletType.customLiability => context.tones.warm,
+  _ => context.tones.positive,
 };
 
 String? _walletSubtitle(BuildContext context, WalletBalance balance) {
@@ -156,35 +182,13 @@ class _Position extends StatelessWidget {
     final strings = context.strings;
     String display(BigInt amount) =>
         visibleLedgerMoney(context, value.currency, amount, strings.localeName);
-    final colors = context.tones;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          '${strings.netAssets} · ${value.currency.code}',
-          style: LedgerType.label(colors.muted),
-        ),
-        const SizedBox(height: LedgerSpace.xxs),
-        LedgerMotionAmount(
-          display(value.assets - value.liabilities),
-          style: LedgerType.amount(colors.ink, size: 34, emphasized: true),
-          animate: !AmountPrivacy.hides(context),
-        ),
-        const SizedBox(height: LedgerSpace.sm),
-        LedgerMetrics(
-          metrics: [
-            LedgerMetric(
-              strings.totalAssets,
-              display(value.assets),
-              tone: colors.positive,
-            ),
-            LedgerMetric(
-              strings.totalLiability,
-              display(value.liabilities),
-              tone: colors.warm,
-            ),
-          ],
-        ),
+    return LedgerBalancePanel(
+      label: strings.netAssets,
+      caption: value.currency.code,
+      value: display(value.assets - value.liabilities),
+      breakdown: [
+        (strings.totalAssets, display(value.assets)),
+        (strings.totalLiability, display(value.liabilities)),
       ],
     );
   }
@@ -304,6 +308,7 @@ class _WalletBody extends StatelessWidget {
             strings.localeName,
           ),
           animateValue: true,
+          monetary: true,
         ),
         if (wallet.limitMinor case final limit?) ...[
           DetailValue(
@@ -315,6 +320,7 @@ class _WalletBody extends StatelessWidget {
               strings.localeName,
             ),
             animateValue: true,
+            monetary: true,
           ),
           DetailValue(
             strings.availableCredit,
@@ -325,6 +331,7 @@ class _WalletBody extends StatelessWidget {
               strings.localeName,
             ),
             animateValue: true,
+            monetary: true,
           ),
         ],
         if (wallet.statementDay case final day?)

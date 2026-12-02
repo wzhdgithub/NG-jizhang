@@ -129,7 +129,6 @@ class LedgerMotionAmount extends StatelessWidget {
     this.animate = true,
     this.reverse = false,
     this.textAlign,
-    this.maxLines,
   });
 
   final String text;
@@ -137,23 +136,36 @@ class LedgerMotionAmount extends StatelessWidget {
   final bool animate;
   final bool reverse;
   final TextAlign? textAlign;
-  final int? maxLines;
 
   @override
   Widget build(BuildContext context) {
-    final value = Text(
-      text,
+    final alignment = switch (textAlign) {
+      TextAlign.end || TextAlign.right => AlignmentDirectional.centerEnd,
+      TextAlign.center => AlignmentDirectional.center,
+      _ => AlignmentDirectional.centerStart,
+    };
+    final value = FittedBox(
       key: ValueKey(text),
-      style: style,
-      textAlign: textAlign,
-      maxLines: maxLines,
+      fit: BoxFit.scaleDown,
+      alignment: alignment,
+      child: Text(
+        text,
+        style: style.copyWith(
+          fontFeatures: const [
+            FontFeature.tabularFigures(),
+            FontFeature.liningFigures(),
+          ],
+        ),
+        textAlign: textAlign,
+        maxLines: 1,
+        softWrap: false,
+        textDirection: TextDirection.ltr,
+      ),
     );
     if (!animate) return value;
     return LedgerMotionSwap(
       duration: LedgerMotion.quick,
-      alignment: textAlign == TextAlign.end
-          ? AlignmentDirectional.centerEnd
-          : AlignmentDirectional.centerStart,
+      alignment: alignment,
       offset: Offset(0, reverse ? -.32 : .32),
       child: value,
     );

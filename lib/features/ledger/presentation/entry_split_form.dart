@@ -138,6 +138,7 @@ Future<void> editEntrySplits(BuildContext context, EntryEditor editor) async {
             strings.localeName,
           ),
           animateValue: true,
+          monetary: true,
         ),
         CustomScrollView(
           shrinkWrap: true,

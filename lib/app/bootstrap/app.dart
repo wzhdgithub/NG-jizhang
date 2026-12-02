@@ -19,6 +19,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 Future<void> runAccountingApp({String? initialLocation}) async {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(() async* {
+    for (final (family, asset) in [
+      ('Inter', 'Inter-OFL.txt'),
+      ('Noto Sans SC', 'NotoSansSC-OFL.txt'),
+    ]) {
+      yield LicenseEntryWithLineBreaks([
+        family,
+      ], await rootBundle.loadString('assets/fonts/$asset'));
+    }
+  });
   final android = defaultTargetPlatform == TargetPlatform.android;
   final production = initialLocation == null && android;
   if (android) {

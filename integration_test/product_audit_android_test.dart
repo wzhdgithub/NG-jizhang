@@ -75,7 +75,7 @@ void main() {
         expect(find.text('识图与待确认'), findsOneWidget);
         await shot('profile');
 
-        for (final label in [
+        const routeLabels = [
           '账本',
           '分类管理',
           '标签管理',
@@ -90,7 +90,8 @@ void main() {
           '账单导入导出',
           'Android 系统集成',
           '关于软件',
-        ]) {
+        ];
+        for (final (index, label) in routeLabels.indexed) {
           await screen.tap(
             find.descendant(
               of: find.byType(LedgerOption),
@@ -103,6 +104,7 @@ void main() {
               matching: find.text(label == 'WebDAV 云备份与同步' ? '云备份与同步' : label),
             ),
           );
+          await shot('route-${index + 1}');
           await screen.tap(labeled('返回'));
         }
 

@@ -6,6 +6,7 @@ import 'package:accounting/design_system/glass/ledger_dock.dart';
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/glass/glass_playground_page.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
+import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/prototype/accounts/accounts_page.dart';
 import 'package:accounting/features/prototype/insights/insights_page.dart';
 import 'package:accounting/features/prototype/ledger/dashboard_page.dart';
@@ -47,6 +48,47 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  testWidgets(
+    'extreme formatted amounts keep sign and fractional digits on one line',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        const amount = '−USD 9,223,372,036,854,775,807.05';
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: MediaQuery(
+              data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+              child: Center(
+                child: SizedBox(
+                  width: 105,
+                  child: LedgerMotionAmount(
+                    amount,
+                    style: LedgerType.amount(const Color(0xFF10241B)),
+                    textAlign: TextAlign.end,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final text = tester.widget<Text>(find.text(amount));
+        expect(find.bySemanticsLabel(amount), findsOneWidget);
+        expect(text.maxLines, 1);
+        expect(text.softWrap, isFalse);
+        expect(text.style?.fontFamily, LedgerType.family);
+        expect(
+          tester.getRect(find.text(amount)).width,
+          lessThanOrEqualTo(105.1),
+        );
+        expect(tester.takeException(), isNull);
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
   testWidgets('retains branch state and commits a held drag on release', (
     tester,
   ) async {

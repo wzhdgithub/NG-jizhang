@@ -125,3 +125,8 @@ go_router 间接解析到 `material_ui`、`cupertino_ui`，当前界面由 Flutt
 - 流水分类汇总按匹配的拆分金额计算，原账及排序保留完整凭证。月度首页和进行中的报表截至当地当天，报告用相同已历天数计算比较段，并保留已结束周期的完整区间。净资产沿用分录经济方向，现况估值使用账户手动汇率，历史使用分录入账汇率。
 - 保持 SQLite v8 与现有依赖。新退款和修改退款日期不能早于原支出。存量日期、已有还款规则和同步协议不重写。预算删除按最新修订执行，后续剩余及结转派生重算。
 - 系统无衬线负责中文与拉丁混排，统一字号、字重、金额特性和点击区域。单选对话改用行式列表。底栏在所有宽度共用手势和弹簧透镜，保留 Prism 背景采样与设备降级。 [覆盖矩阵](PRODUCT_AUDIT.md#产品级整改与覆盖矩阵)
+
+## 视觉参考重构
+
+- 最近一次底栏改版由 `7e84ccb` 引入。从其父提交 `712e11b` 直接恢复 `ledger_dock.dart`、`ledger_shell.dart` 及原 58 dp 高度。页面字体和主题颜色由新全局样式提供。现有业务、账本结构和同步协议沿用。
+- 原 LedgerType 没有指定字体，Flutter Text、EditableText 和 Prism 组件分别依赖其继承环境与系统字体。在应用、Prism 和自定义 token 统一字体源，打包 Inter、Noto Sans SC 与各自 SIL OFL 1.1 文件，并登记到应用许可证视图。无新增 Dart 运行时依赖。[Inter 上游](https://github.com/google/fonts/tree/main/ofl/inter) · [Noto Sans SC 上游](https://github.com/google/fonts/tree/main/ofl/notosanssc)

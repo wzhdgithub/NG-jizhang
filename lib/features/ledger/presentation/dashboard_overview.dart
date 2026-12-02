@@ -6,7 +6,6 @@ import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/features/ledger/presentation/budget_page.dart';
 import 'package:accounting/features/ledger/presentation/ledger_format.dart';
 import 'package:accounting/features/ledger/presentation/ledger_pages.dart';
-import 'package:accounting/features/security/presentation/privacy_scope.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -17,7 +16,6 @@ class DashboardOverview extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final strings = context.strings;
-    final colors = context.tones;
     final totals = ledgerMonthProvider(book.id);
     final now = DateTime.now();
     String value(BigInt minor) =>
@@ -29,53 +27,18 @@ class DashboardOverview extends ConsumerWidget {
           value: ref.watch(totals),
           retainOnRefresh: true,
           retry: () => ref.invalidate(totals),
-          builder: (totals) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                spacing: LedgerSpace.xs,
-                children: [
-                  Text(
-                    strings.monthExpense,
-                    style: LedgerType.label(colors.muted),
-                  ),
-                  Text(
-                    ledgerMonthLabel(now),
-                    style: LedgerType.label(colors.muted),
-                  ),
-                ],
-              ),
-              const SizedBox(height: LedgerSpace.xxs),
-              LedgerMotionAmount(
-                value(totals.expense),
-                animate: !AmountPrivacy.hides(context),
-                style: LedgerType.amount(
-                  colors.ink,
-                  size: 34,
-                  emphasized: true,
-                ),
-              ),
-              const SizedBox(height: LedgerSpace.sm),
-              LedgerMetrics(
-                metrics: [
-                  LedgerMetric(
-                    strings.monthIncome,
-                    value(totals.income),
-                    tone: colors.positive,
-                  ),
-                  LedgerMetric(
-                    strings.periodBalance,
-                    value(totals.income - totals.expense),
-                  ),
-                ],
-              ),
+          builder: (totals) => LedgerBalancePanel(
+            label: strings.monthExpense,
+            caption: ledgerMonthLabel(now),
+            value: value(totals.expense),
+            breakdown: [
+              (strings.monthIncome, value(totals.income)),
+              (strings.periodBalance, value(totals.income - totals.expense)),
             ],
           ),
         ),
-        const SizedBox(height: LedgerSpace.xs),
-        const LedgerRule(),
-        BudgetShortcut(book: book),
+        const SizedBox(height: LedgerSpace.sm),
+        BudgetShortcut(book: book, featured: true),
       ],
     );
   }

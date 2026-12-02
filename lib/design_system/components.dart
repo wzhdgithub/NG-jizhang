@@ -388,6 +388,7 @@ class LedgerOption extends StatelessWidget {
     super.key,
     required this.title,
     this.subtitle,
+    this.subtitleSuffix,
     required this.glyph,
     this.iconColor,
     this.iconHeroTag,
@@ -395,10 +396,14 @@ class LedgerOption extends StatelessWidget {
     this.onPressed,
     this.compact = false,
     this.expanded,
+    this.chevronWithTrailing = false,
+    this.titleFlex = 1,
+    this.fitTitle = false,
   });
 
   final String title;
   final String? subtitle;
+  final String? subtitleSuffix;
   final Glyph glyph;
   final Color? iconColor;
   final Object? iconHeroTag;
@@ -406,6 +411,9 @@ class LedgerOption extends StatelessWidget {
   final VoidCallback? onPressed;
   final bool compact;
   final bool? expanded;
+  final bool chevronWithTrailing;
+  final int titleFlex;
+  final bool fitTitle;
 
   @override
   Widget build(BuildContext context) {
@@ -414,7 +422,9 @@ class LedgerOption extends StatelessWidget {
       dimension: compact ? 28 : 36,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: compact ? const Color(0x00000000) : colors.highlight,
+          color: compact
+              ? const Color(0x00000000)
+              : iconColor?.withValues(alpha: .12) ?? colors.highlight,
           borderRadius: LedgerSpace.tile,
         ),
         child: Center(
@@ -440,12 +450,35 @@ class LedgerOption extends StatelessWidget {
             badge,
           const SizedBox(width: LedgerSpace.sm),
           Expanded(
+            flex: titleFlex,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: LedgerType.body(colors.ink)),
+                if (fitTitle)
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      title,
+                      style: LedgerType.item(colors.ink),
+                      maxLines: 1,
+                    ),
+                  )
+                else
+                  Text(title, style: LedgerType.item(colors.ink)),
                 if (subtitle != null)
-                  Text(subtitle!, style: LedgerType.label(colors.muted)),
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: LedgerSpace.xxs,
+                    children: [
+                      Text(subtitle!, style: LedgerType.label(colors.muted)),
+                      if (subtitleSuffix != null)
+                        Text(
+                          '· $subtitleSuffix',
+                          style: LedgerType.label(colors.muted),
+                        ),
+                    ],
+                  ),
               ],
             ),
           ),
@@ -453,7 +486,7 @@ class LedgerOption extends StatelessWidget {
             const SizedBox(width: LedgerSpace.xs),
             trailing!,
           ],
-          if (trailing == null && onPressed != null)
+          if (onPressed != null && (trailing == null || chevronWithTrailing))
             Transform.rotate(
               angle: expanded == true ? math.pi : 0,
               child: GlyphIcon(
@@ -487,11 +520,13 @@ class DetailValue extends StatelessWidget {
     this.value, {
     super.key,
     this.animateValue = false,
+    this.monetary = false,
   });
 
   final String label;
   final String value;
   final bool animateValue;
+  final bool monetary;
 
   @override
   Widget build(BuildContext context) {
@@ -508,12 +543,25 @@ class DetailValue extends StatelessWidget {
               ),
               const SizedBox(width: LedgerSpace.md),
               Flexible(
-                child: LedgerMotionAmount(
-                  value,
-                  animate: animateValue && !AmountPrivacy.hides(context),
-                  textAlign: TextAlign.end,
-                  style: LedgerType.amount(colors.ink),
-                ),
+                child: monetary
+                    ? LedgerMotionAmount(
+                        value,
+                        animate: animateValue && !AmountPrivacy.hides(context),
+                        textAlign: TextAlign.end,
+                        style: LedgerType.amount(colors.ink),
+                      )
+                    : LedgerMotionSwap(
+                        duration: animateValue && !AmountPrivacy.hides(context)
+                            ? LedgerMotion.quick
+                            : Duration.zero,
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: Text(
+                          value,
+                          key: ValueKey(value),
+                          textAlign: TextAlign.end,
+                          style: LedgerType.body(colors.ink),
+                        ),
+                      ),
               ),
             ],
           ),
@@ -525,16 +573,23 @@ class DetailValue extends StatelessWidget {
 }
 
 class LedgerMetric extends StatelessWidget {
-  const LedgerMetric(this.label, this.value, {super.key, this.tone});
+  const LedgerMetric(
+    this.label,
+    this.value, {
+    super.key,
+    this.tone,
+    this.labelTone,
+  });
   final String label;
   final String value;
   final Color? tone;
+  final Color? labelTone;
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(label, style: LedgerType.label(context.tones.muted)),
+      Text(label, style: LedgerType.label(labelTone ?? context.tones.muted)),
       const SizedBox(height: LedgerSpace.xxs),
       LedgerMotionAmount(
         value,
@@ -554,10 +609,11 @@ class LedgerMetrics extends StatelessWidget {
     builder: (context, box) {
       final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
       final gap = LedgerSpace.sm;
-      final columns = ((box.maxWidth + gap) / (82 * scale + gap)).floor().clamp(
-        1,
-        metrics.length,
-      );
+      final columns =
+          ((box.maxWidth + gap) /
+                  ((metrics.length == 3 ? 68 : 82) * scale + gap))
+              .floor()
+              .clamp(1, metrics.length);
       final width = (box.maxWidth - gap * (columns - 1)) / columns;
       return Wrap(
         spacing: gap,
@@ -568,4 +624,126 @@ class LedgerMetrics extends StatelessWidget {
       );
     },
   );
+}
+
+class LedgerPanel extends StatelessWidget {
+  const LedgerPanel({
+    super.key,
+    required this.child,
+    this.inset = const EdgeInsets.all(LedgerSpace.md),
+  });
+  final Widget child;
+  final EdgeInsetsGeometry inset;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: context.tones.surface,
+      borderRadius: LedgerSpace.panel,
+      border: Border.all(color: context.tones.line.withValues(alpha: .62)),
+    ),
+    child: Padding(padding: inset, child: child),
+  );
+}
+
+class LedgerBalancePanel extends StatelessWidget {
+  const LedgerBalancePanel({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.breakdown,
+    this.caption,
+  });
+  final String label;
+  final String value;
+  final String? caption;
+  final List<(String, String)> breakdown;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.tones;
+    return ClipRRect(
+      borderRadius: LedgerSpace.panel,
+      child: ColoredBox(
+        color: colors.balance,
+        child: CustomPaint(
+          painter: _BalanceAccent(colors.balanceInk),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 20,
+              vertical: LedgerSpace.md,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: LedgerSpace.xs,
+                  runSpacing: LedgerSpace.xxs,
+                  children: [
+                    Text(label, style: LedgerType.body(colors.balanceMuted)),
+                    if (caption != null)
+                      Text(
+                        caption!,
+                        style: LedgerType.label(colors.balanceMuted),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: LedgerSpace.xxs),
+                LedgerMotionAmount(
+                  value,
+                  style: LedgerType.amount(
+                    colors.balanceInk,
+                    size: 36,
+                    emphasized: true,
+                  ),
+                  animate: !AmountPrivacy.hides(context),
+                ),
+                const SizedBox(height: LedgerSpace.xs),
+                SizedBox(
+                  height: 1,
+                  child: ColoredBox(
+                    color: colors.balanceInk.withValues(alpha: .30),
+                  ),
+                ),
+                const SizedBox(height: LedgerSpace.xs),
+                LedgerMetrics(
+                  metrics: [
+                    for (final (label, value) in breakdown)
+                      LedgerMetric(
+                        label,
+                        value,
+                        tone: colors.balanceInk,
+                        labelTone: colors.balanceMuted,
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BalanceAccent extends CustomPainter {
+  const _BalanceAccent(this.ink);
+  final Color ink;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final path = Path()
+      ..moveTo(w, 0)
+      ..lineTo(w, h * .26)
+      ..cubicTo(w * .76, h * .23, w * .76, h * .58, w * .52, h * .62)
+      ..cubicTo(w * .68, h * .40, w * .68, h * .12, w, 0)
+      ..close();
+    canvas.drawPath(path, Paint()..color = ink.withValues(alpha: .08));
+  }
+
+  @override
+  bool shouldRepaint(_BalanceAccent oldDelegate) => ink != oldDelegate.ink;
 }

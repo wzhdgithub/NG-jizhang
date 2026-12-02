@@ -311,4 +311,38 @@ abstract final class LedgerGlyphs {
     GlyphCircle(6, 12, .6, solid: true),
     GlyphCircle(18, 12, .6, solid: true),
   ]);
+  static const filter = Glyph([
+    GlyphPolyline([
+      GlyphVertex(4, 5),
+      GlyphVertex(20, 5),
+      GlyphVertex(14, 12),
+      GlyphVertex(14, 19),
+      GlyphVertex(10, 17),
+      GlyphVertex(10, 12),
+    ], closed: true),
+  ]);
+
+  static const creditCard = Glyph([
+    GlyphBox(3.5, 6, 20.5, 18, 2.5),
+    GlyphPolyline([GlyphVertex(4, 10), GlyphVertex(20, 10)]),
+    GlyphPolyline([GlyphVertex(7, 14), GlyphVertex(10, 14)]),
+    GlyphCircle(17, 14, .8, solid: true),
+  ]);
+
+  static const chat = Glyph([
+    GlyphPolyline([
+      GlyphVertex(3.5, 13),
+      GlyphVertex(3.5, 7, 3),
+      GlyphVertex(7, 4, 3),
+      GlyphVertex(16, 4, 3),
+      GlyphVertex(20.5, 8, 3),
+      GlyphVertex(20.5, 13, 3),
+      GlyphVertex(16, 16, 3),
+      GlyphVertex(9, 16),
+      GlyphVertex(5, 19),
+      GlyphVertex(5, 15),
+    ], closed: true),
+    GlyphCircle(9, 10, .8, solid: true),
+    GlyphCircle(15, 10, .8, solid: true),
+  ]);
 }

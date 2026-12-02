@@ -121,7 +121,6 @@ class LiveDashboardPage extends ConsumerWidget {
               LedgerIconButton(
                 glyph: Glyphs.search,
                 label: strings.search,
-                quiet: true,
                 onPressed: () => context.push('/activity?global=true'),
               ),
               const SizedBox(width: LedgerSpace.xxs),
@@ -147,9 +146,12 @@ class LiveDashboardPage extends ConsumerWidget {
                   padding: const EdgeInsets.only(top: LedgerSpace.md),
                   child: Row(
                     children: [
-                      Expanded(child: SectionHeading(strings.flow)),
+                      Expanded(
+                        child: SectionHeading(strings.dashboardActivity),
+                      ),
                       LedgerButton(
                         label: strings.filtersLabel,
+                        glyph: LedgerGlyphs.filter,
                         onPressed: () => context.push('/activity'),
                       ),
                     ],
@@ -172,21 +174,22 @@ class LiveProfilePage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final strings = context.strings;
     final pending = ref.watch(pendingCaptureCountProvider).value ?? 0;
+    final books = ref.watch(bookProfilesProvider).value;
     return _CatalogPage(
       title: strings.profile,
       content: (context, catalog) => [
-        if (pending > 0) ...[
+        _ProfileSummary(bookName: catalog.book.name, bookCount: books?.length),
+        const SizedBox(height: LedgerSpace.sm),
+        _ProfileGroup(strings.bookAndBudget, [
+          BudgetShortcut(book: catalog.book),
           _option(
             context,
             strings.captureTitle,
             LedgerGlyphs.inbox,
             '/capture',
-            subtitle: strings.pendingEntryCount(pending),
+            subtitle: pending > 0 ? strings.pendingEntryCount(pending) : null,
+            pending: pending > 0,
           ),
-          const LedgerRule(),
-        ],
-        _ProfileGroup(strings.bookAndBudget, [
-          BudgetShortcut(book: catalog.book),
           _option(
             context,
             strings.manageBooks,
@@ -204,13 +207,6 @@ class LiveProfilePage extends ConsumerWidget {
           _option(context, strings.recycleBin, LedgerGlyphs.delete, '/recycle'),
         ]),
         _ProfileGroup(strings.entryTools, [
-          if (pending == 0)
-            _option(
-              context,
-              strings.captureTitle,
-              LedgerGlyphs.inbox,
-              '/capture',
-            ),
           _option(
             context,
             strings.recurringEntries,
@@ -278,13 +274,73 @@ class LiveProfilePage extends ConsumerWidget {
     Glyph glyph,
     String path, {
     String? subtitle,
+    bool pending = false,
   }) => LedgerOption(
     title: label,
     subtitle: subtitle,
     glyph: glyph,
-    compact: true,
+    iconColor: pending ? context.tones.warm : null,
     onPressed: () => context.push(path),
   );
+}
+
+class _ProfileSummary extends StatelessWidget {
+  const _ProfileSummary({required this.bookName, required this.bookCount});
+
+  final String bookName;
+  final int? bookCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.tones;
+    return ColoredBox(
+      color: const Color(0x00000000),
+      child: prism.PressSurface(
+        fill: colors.balance,
+        shape: RoundedRectangleBorder(borderRadius: LedgerSpace.panel),
+        padding: const EdgeInsets.all(LedgerSpace.md),
+        onPressed: () => context.push('/books'),
+        child: Row(
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.balanceInk.withValues(alpha: .12),
+                shape: BoxShape.circle,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(LedgerSpace.sm),
+                child: GlyphIcon(
+                  LedgerGlyphs.book,
+                  color: colors.balanceInk,
+                  size: 24,
+                ),
+              ),
+            ),
+            const SizedBox(width: LedgerSpace.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(bookName, style: LedgerType.section(colors.balanceInk)),
+                  if (bookCount != null)
+                    Text(
+                      context.strings.profileBooks(bookCount!),
+                      style: LedgerType.label(colors.balanceMuted),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: LedgerSpace.xs),
+            GlyphIcon(
+              Glyphs.chevronForward,
+              color: colors.balanceInk,
+              size: 18,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _ProfileGroup extends StatelessWidget {
@@ -300,10 +356,17 @@ class _ProfileGroup extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeading(title),
-        for (final (index, row) in rows.indexed) ...[
-          if (index != 0) const LedgerRule(),
-          row,
-        ],
+        LedgerPanel(
+          inset: const EdgeInsets.symmetric(horizontal: LedgerSpace.sm),
+          child: Column(
+            children: [
+              for (final (index, row) in rows.indexed) ...[
+                if (index != 0) const LedgerRule(),
+                row,
+              ],
+            ],
+          ),
+        ),
       ],
     ),
   );
@@ -712,7 +775,10 @@ class _ActivityRow extends StatelessWidget {
       key: ValueKey(entry.cursor.id),
       iconHeroTag: shared ? 'ledger-entry-${entry.cursor.id}' : null,
       title: title,
-      subtitle: label.isEmpty ? null : label,
+      subtitle: label.isEmpty ? account?.name : label,
+      subtitleSuffix: label.isEmpty ? null : account?.name,
+      chevronWithTrailing: true,
+      titleFlex: 3,
       glyph: profile != null
           ? ledgerSymbol(profile.decoration.symbol)
           : positive
@@ -726,6 +792,7 @@ class _ActivityRow extends StatelessWidget {
           ? null
           : ledgerTint(context, profile.decoration.tint),
       trailing: Flexible(
+        flex: 2,
         child: Align(
           alignment: AlignmentDirectional.centerEnd,
           child: Column(
@@ -750,14 +817,6 @@ class _ActivityRow extends StatelessWidget {
                         ? colors.warm
                         : colors.ink,
                   ),
-                ),
-              if (account != null)
-                Text(
-                  account.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.end,
-                  style: LedgerType.label(colors.muted),
                 ),
             ],
           ),

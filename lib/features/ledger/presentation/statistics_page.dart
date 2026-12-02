@@ -60,6 +60,7 @@ class _StatisticsState extends ConsumerState<StatisticsPage> {
               Expanded(
                 child: LedgerOption(
                   title: insightRangeLabel(_range),
+                  fitTitle: true,
                   subtitle: scope.bookId == null
                       ? '${strings.allBooks} · ${scope.currency.code}'
                       : '${selected?.book.name ?? book!.name} · ${scope.currency.code}',
@@ -213,17 +214,38 @@ class _ReportBody extends ConsumerWidget {
           children: [
             _Summary(report: report, scope: scope),
             const SizedBox(height: LedgerSpace.sm),
-            LedgerOption(
-              title: strings.reportGrain,
-              subtitle: _grainLabel(strings, grain),
-              compact: true,
-              glyph: LedgerGlyphs.chart,
-              onPressed: onGrain,
+            LedgerPanel(
+              child: ReportTrend(
+                currency: scope.currency,
+                points: report.points,
+                control: LedgerButton(
+                  label: _grainLabel(strings, grain),
+                  onPressed: onGrain,
+                ),
+                onDrill: (point, flow) => open(point.range, flow: flow),
+              ),
             ),
-            ReportTrend(
-              currency: scope.currency,
-              points: report.points,
-              onDrill: (point, flow) => open(point.range, flow: flow),
+            const SizedBox(height: LedgerSpace.sm),
+            LedgerPanel(
+              child: ReportShares(
+                title: strings.categoryBreakdown,
+                chartLabel: strings.positiveShare,
+                currency: scope.currency,
+                slices: [
+                  for (final item in spending)
+                    (
+                      label: item.name,
+                      id: (item.bookId, item.id),
+                      minor: item.minor,
+                      onDrill: () => open(
+                        report.periods.current,
+                        bookId: item.bookId,
+                        category: item.id,
+                        flow: CategoryKind.expense,
+                      ),
+                    ),
+                ],
+              ),
             ),
             LedgerOption(
               title: strings.reportComparison,
@@ -236,26 +258,6 @@ class _ReportBody extends ConsumerWidget {
               child: showComparison ? _Comparisons(report: report) : null,
             ),
             const SizedBox(height: LedgerSpace.sm),
-            ReportShares(
-              title: strings.categoryBreakdown,
-              chartLabel: strings.positiveShare,
-              currency: scope.currency,
-              slices: [
-                for (final item in spending)
-                  (
-                    label: item.name,
-                    id: (item.bookId, item.id),
-                    minor: item.minor,
-                    onDrill: () => open(
-                      report.periods.current,
-                      bookId: item.bookId,
-                      category: item.id,
-                      flow: CategoryKind.expense,
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: LedgerSpace.lg),
             SectionHeading(strings.reportRank),
             if (report.largest.isEmpty)
               Text(
@@ -336,44 +338,19 @@ class _Summary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = context.strings;
-    final colors = context.tones;
     final totals = report.total;
     String value(BigInt minor) =>
         visibleLedgerMoney(context, scope.currency, minor, strings.localeName);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          spacing: LedgerSpace.xs,
-          children: [
-            Text(strings.periodBalance, style: LedgerType.label(colors.muted)),
-            Text(
-              strings.reportThrough(
-                ledgerDay(civilShift(report.periods.current.end, -1)),
-              ),
-              style: LedgerType.label(colors.muted),
-            ),
-          ],
-        ),
-        const SizedBox(height: LedgerSpace.xxs),
-        LedgerMotionAmount(
-          value(totals.income - totals.expense),
-          style: LedgerType.amount(colors.ink, size: 34, emphasized: true),
-          animate: !AmountPrivacy.hides(context),
-        ),
-        const SizedBox(height: LedgerSpace.sm),
-        LedgerMetrics(
-          metrics: [
-            LedgerMetric(
-              strings.income,
-              value(totals.income),
-              tone: colors.positive,
-            ),
-            LedgerMetric(strings.expense, value(totals.expense)),
-            LedgerMetric(strings.dailyAverage, value(report.dailyExpense)),
-          ],
-        ),
+    return LedgerBalancePanel(
+      label: strings.periodBalance,
+      caption: strings.reportThrough(
+        ledgerDay(civilShift(report.periods.current.end, -1)),
+      ),
+      value: value(totals.income - totals.expense),
+      breakdown: [
+        (strings.income, value(totals.income)),
+        (strings.expense, value(totals.expense)),
+        (strings.dailyAverage, value(report.dailyExpense)),
       ],
     );
   }
@@ -484,6 +461,7 @@ class _BudgetReport extends ConsumerWidget {
                       strings.localeName,
                     ),
                     animateValue: true,
+                    monetary: true,
                   ),
                 ],
               ],

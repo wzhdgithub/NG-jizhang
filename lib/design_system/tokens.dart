@@ -12,10 +12,10 @@ abstract final class LedgerSpace {
   static const xl = 32.0;
   static const maxWidth = 640.0;
   static const dockMaxWidth = 460.0;
-  static const dockHeight = 54.0;
+  static const dockHeight = 58.0;
   static const dockGutter = 12.0;
   static const controlHeight = 48.0;
-  static final panel = BorderRadius.circular(16);
+  static final panel = BorderRadius.circular(20);
   static final tile = BorderRadius.circular(10);
   static final pill = BorderRadius.circular(99);
 }
@@ -48,14 +48,14 @@ class LedgerColors {
 
   static Color backgroundFor(Brightness brightness) =>
       brightness == Brightness.dark
-      ? const Color(0xFF141917)
-      : const Color(0xFFF6F7F4);
+      ? const Color(0xFF111A16)
+      : const Color(0xFFF0F5F1);
 
   Color get background => _theme.scaffoldBackgroundColor;
-  Color get surface => _color(0xFFFFFFFF, 0xFF1D2521);
-  Color get ink => _color(0xFF17241E, 0xFFEFF4F0);
-  Color get muted => _color(0xFF55635C, 0xFFACB9B1);
-  Color get line => _color(0xFFDCE2DD, 0xFF38443D);
+  Color get surface => _color(0xFFFFFFFF, 0xFF1A2922);
+  Color get ink => _color(0xFF10241B, 0xFFEFF4F0);
+  Color get muted => _color(0xFF52625A, 0xFFACB9B1);
+  Color get line => _color(0xFFDCE8E0, 0xFF38443D);
   Color get accent => _theme.colorScheme.primary;
   Color get accentInk => _theme.colorScheme.onPrimary;
   Color get highlight => Color.alphaBlend(
@@ -63,57 +63,48 @@ class LedgerColors {
     surface,
   );
   Color get highlightInk => accent;
-  Color get balance => _color(0xFF15382E, 0xFF20392E);
-  Color get balanceInk => const Color(0xFFF4FAEB);
-  Color get balanceMuted => const Color(0xFFC4D8CC);
-  Color get positive => _color(0xFF286444, 0xFFA9DCA7);
-  Color get warm => _color(0xFF9A473B, 0xFFF4AF9E);
+  Color get balance => _color(0xFF0B4936, 0xFF173B2E);
+  Color get balanceInk => const Color(0xFFF6FFFA);
+  Color get balanceMuted => const Color(0xFFCCE4D8);
+  Color get positive => _color(0xFF146848, 0xFF9CDFB4);
+  Color get gold => _color(0xFFBF8734, 0xFFF2C273);
+  Color get softGreen => _color(0xFFDDEBE4, 0xFF2B4437);
+  Color get warm => _color(0xFFB44233, 0xFFF5AA97);
 }
 
 abstract final class LedgerType {
-  static TextStyle title(Color color) => TextStyle(
-    color: color,
-    fontSize: 28,
-    height: 1.15,
-    fontWeight: FontWeight.w700,
-    letterSpacing: -0.6,
-  );
+  static const family = 'Ledger Sans';
+  static const fallback = ['Ledger Han', 'sans-serif'];
 
-  static TextStyle section(Color color) => TextStyle(
-    color: color,
-    fontSize: 18,
-    height: 1.25,
-    fontWeight: FontWeight.w700,
-    letterSpacing: -0.24,
-  );
-
-  static TextStyle body(Color color) => TextStyle(
-    color: color,
-    fontSize: 14,
-    height: 1.42,
-    fontWeight: FontWeight.w400,
-  );
-
-  static TextStyle label(Color color) => TextStyle(
-    color: color,
-    fontSize: 12,
-    height: 1.32,
-    fontWeight: FontWeight.w600,
-  );
+  static TextStyle title(Color color) => _style(color, 28, 700, 1.18);
+  static TextStyle section(Color color) => _style(color, 18, 650, 1.26);
+  static TextStyle body(Color color) => _style(color, 14, 400, 1.42);
+  static TextStyle item(Color color) => _style(color, 14, 600, 1.38);
+  static TextStyle label(Color color) => _style(color, 12, 450, 1.35);
 
   static TextStyle amount(
     Color color, {
     double size = 16,
     bool emphasized = false,
-  }) => TextStyle(
-    color: color,
-    fontSize: size,
-    height: 1.16,
-    letterSpacing: size >= 30 ? -0.85 : -0.15,
-    fontWeight: emphasized ? FontWeight.w700 : FontWeight.w600,
+  }) => _style(color, size, emphasized ? 750 : 650, 1.20).copyWith(
     fontFeatures: const [
       FontFeature.tabularFigures(),
       FontFeature.liningFigures(),
     ],
+  );
+
+  static TextStyle _style(
+    Color color,
+    double size,
+    double weight,
+    double height,
+  ) => TextStyle(
+    color: color,
+    fontFamily: family,
+    fontFamilyFallback: fallback,
+    fontSize: size,
+    height: height,
+    fontWeight: FontWeight.values[(weight / 100).round() - 1],
+    fontVariations: [FontVariation('wght', weight)],
   );
 }

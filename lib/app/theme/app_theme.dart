@@ -71,6 +71,8 @@ class _PrismThemeState extends State<_PrismTheme>
 
   prism.ThemeData _createTheme() => prism.ThemeData(
     brightness: widget.brightness,
+    fontFamily: LedgerType.family,
+    fontFamilyFallback: LedgerType.fallback,
     colorScheme: prism.ColorScheme.fromSeed(
       seedColor: widget.seedColor,
       brightness: widget.brightness,
@@ -153,7 +155,10 @@ class _PrismThemeState extends State<_PrismTheme>
                       systemNavigationBarColor: const Color(0x00000000),
                       systemNavigationBarContrastEnforced: false,
                     ),
-            child: child!,
+            child: DefaultTextStyle(
+              style: LedgerType.body(palette.colorScheme.onSurface),
+              child: child!,
+            ),
           ),
         ),
       );
