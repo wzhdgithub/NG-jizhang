@@ -124,7 +124,23 @@ Future<void> showWalletForm(
         CheckAction(
           strings.paymentReminder,
           selected: reminder,
-          onChanged: (value) => redraw(() => reminder = value),
+          onChanged: (value) async {
+            if (!value || payment != null) {
+              redraw(() => reminder = value);
+              return;
+            }
+            final selection = await pickLedgerDayOfMonth(
+              dialog,
+              strings.paymentDay,
+              null,
+            );
+            if (dialog.mounted && selection?.day != null) {
+              redraw(() {
+                payment = selection!.day;
+                reminder = true;
+              });
+            }
+          },
         ),
       ],
       if (existing != null)

@@ -101,10 +101,10 @@ class PrivacyController extends AsyncNotifier<PrivacyState> {
     return approved;
   }
 
-  Future<void> configure({required bool hidden, required bool secure}) async {
+  Future<void> configure({bool? hidden, bool? secure}) async {
     await securityChannel.invokeMethod<void>('privacy', {
-      'hidden': hidden,
-      'secure': secure,
+      'hidden': ?hidden,
+      'secure': ?secure,
     });
     await refresh();
   }

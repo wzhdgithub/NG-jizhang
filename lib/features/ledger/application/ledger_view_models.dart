@@ -87,6 +87,15 @@ final ledgerDetailsProvider = FutureProvider.autoDispose
       return ref.watch(ledgerRepositoryProvider).find(id);
     });
 
+final entryRefundCapacityProvider = FutureProvider.autoDispose
+    .family<bool, String>((ref, id) async {
+      ref.watch(ledgerRevisionProvider);
+      final remaining = await ref
+          .watch(ledgerRepositoryProvider)
+          .refundCapacity(id);
+      return remaining.values.any((minor) => minor > 0);
+    });
+
 final ledgerMonthProvider = FutureProvider.autoDispose
     .family<BookTotals, String>((ref, bookId) {
       ref.watch(ledgerRevisionProvider);

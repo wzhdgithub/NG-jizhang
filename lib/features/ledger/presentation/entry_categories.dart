@@ -125,10 +125,9 @@ class _EntryCategoriesState extends State<EntryCategories> {
   }
 
   void _choose(Category item, bool hasChildren) {
-    setState(
-      () => _expanded = hasChildren && _expanded != item.id ? item.id : null,
-    );
-    widget.onChanged!(item.id);
+    final collapse = _expanded == item.id;
+    setState(() => _expanded = hasChildren && !collapse ? item.id : null);
+    if (!collapse) widget.onChanged!(item.id);
   }
 }
 

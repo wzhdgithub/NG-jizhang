@@ -142,31 +142,40 @@ extension LedgerBatch on DriftLedgerRepository {
         accountMap[wallet.id] = matches.single.account.id;
       }
       final categoryMap = <String, String>{};
-      for (final allocation in entry.plan.allocations) {
-        final profile = sourceCategories[allocation.categoryId]!;
-        final category =
-            sourceCategories[profile.mergedId]?.category ?? profile.category;
+      Future<String> mapCategory(CategoryProfile original) async {
+        final profile = sourceCategories[original.mergedId] ?? original;
+        final category = profile.category;
+        if (categoryMap[category.id] case final mapped?) return mapped;
+        final parent = sourceCategories[profile.parentId];
+        final parentId = parent == null ? null : await mapCategory(parent);
         final candidates = targetCategories.where(
           (item) =>
+              item.parentId == parentId &&
               item.category.name == category.name &&
               item.category.kind == category.kind,
         );
         if (candidates.length > 1) {
           throw const LedgerException(LedgerError.incompatibleMove);
         }
-        if (candidates.isEmpty) {
-          final created = await createCategory(
-            bookId: target.id,
-            name: category.name,
-            kind: category.kind,
-          );
-          final added = (await categoryProfiles(target.id))
-              .firstWhere((item) => item.category.id == created.id);
-          targetCategories.add(added);
-          categoryMap[allocation.categoryId] = created.id;
-        } else {
-          categoryMap[allocation.categoryId] = candidates.single.category.id;
-        }
+        final destination =
+            candidates.singleOrNull ??
+            await saveCategory(
+              bookId: target.id,
+              name: category.name,
+              kind: category.kind,
+              parentId: parentId,
+              position: profile.position,
+              hidden: false,
+              archived: false,
+              decoration: profile.decoration,
+            );
+        if (candidates.isEmpty) targetCategories.add(destination);
+        return categoryMap[category.id] = destination.category.id;
+      }
+
+      for (final allocation in entry.plan.allocations) {
+        final profile = sourceCategories[allocation.categoryId]!;
+        categoryMap[allocation.categoryId] = await mapCategory(profile);
       }
       final draft = _draftFromEntry(
         entry,

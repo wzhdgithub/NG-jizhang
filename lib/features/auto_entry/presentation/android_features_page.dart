@@ -182,6 +182,7 @@ class _AndroidFeaturesPageState extends ConsumerState<AndroidFeaturesPage> {
   }
 
   Future<void> _act(Future<void> Function() action) async {
+    if (_busy) return;
     final failure = context.strings.androidActionFailed;
     setState(() {
       _busy = true;

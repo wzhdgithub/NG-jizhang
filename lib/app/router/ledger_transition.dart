@@ -23,6 +23,7 @@ class _LedgerTransitionState extends State<LedgerTransition>
     with WidgetsBindingObserver {
   ModalRoute<Object?>? _gestureRoute;
   SwipeEdge? _gestureEdge;
+  double? _gestureExitStart;
 
   @override
   void initState() {
@@ -47,6 +48,7 @@ class _LedgerTransitionState extends State<LedgerTransition>
     }
     _gestureRoute = route;
     _gestureEdge = backEvent.swipeEdge;
+    _gestureExitStart = null;
     route.handleStartBackGesture(progress: 1 - backEvent.progress);
     return true;
   }
@@ -66,7 +68,13 @@ class _LedgerTransitionState extends State<LedgerTransition>
 
   @override
   void handleCommitBackGesture() {
-    _gestureRoute?.handleCommitBackGesture();
+    final route = _gestureRoute;
+    if (route?.isCurrent == true) {
+      // Flutter restarts the route's reverse controller at 1 on commit.
+      // Finish from the last rendered position of the gesture.
+      _gestureExitStart = widget.animation.value;
+    }
+    route?.handleCommitBackGesture();
     _gestureRoute = null;
   }
 
@@ -81,7 +89,7 @@ class _LedgerTransitionState extends State<LedgerTransition>
         final position = widget.animation.value;
         final interactive = route?.popGestureInProgress == true;
         final progress = interactive
-            ? position
+            ? position * (_gestureExitStart ?? 1)
             : LedgerMotion.curve.transform(position);
         final edge = _gestureEdge;
         if (interactive && edge != null && !widget.sheet) {

@@ -43,7 +43,7 @@ class LedgerDock extends StatelessWidget {
 
   static double heightOf(BuildContext context) =>
       LedgerSpace.dockHeight +
-      (MediaQuery.textScalerOf(context).scale(11) - 11).clamp(0, 30);
+      (2 * (MediaQuery.textScalerOf(context).scale(12) - 12)).clamp(0, 36);
 
   @override
   Widget build(BuildContext context) {
@@ -59,17 +59,26 @@ class LedgerDock extends StatelessWidget {
           children: [
             Expanded(
               child: RepaintBoundary(
-                child: reduceMotion
-                    ? _StillDock(
-                        destinations: destinations,
-                        index: index,
-                        onSelected: onSelected,
-                      )
-                    : prism.FloatingNavigationBar(
-                        destinations: destinations,
-                        selectedIndex: index,
-                        onSelected: onSelected,
-                      ),
+                child: LayoutBuilder(
+                  builder: (context, bounds) {
+                    // Prism's lens is at least 84 dp wide. On a narrow bar it
+                    // covers part of the adjacent destination's icon.
+                    final compact = bounds.maxWidth < 260;
+                    final largeLabels =
+                        MediaQuery.textScalerOf(context).scale(12) > 16;
+                    return compact || reduceMotion || largeLabels
+                        ? _StillDock(
+                            destinations: destinations,
+                            index: index,
+                            onSelected: onSelected,
+                          )
+                        : prism.FloatingNavigationBar(
+                            destinations: destinations,
+                            selectedIndex: index,
+                            onSelected: onSelected,
+                          );
+                  },
+                ),
               ),
             ),
             const SizedBox(width: LedgerSpace.xs),
@@ -162,7 +171,7 @@ class _StillDock extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.tones;
     final tabs = Padding(
-      padding: const EdgeInsets.all(LedgerSpace.xxs),
+      padding: const EdgeInsets.all(2),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -173,6 +182,7 @@ class _StillDock extends StatelessWidget {
                     ? colors.highlight
                     : const Color(0x00000000),
                 shape: prism.AppShape.full,
+                padding: const EdgeInsets.symmetric(horizontal: 2),
                 selected: position == index,
                 onPressed: () => onSelected(position),
                 child: Column(
@@ -185,12 +195,14 @@ class _StillDock extends StatelessWidget {
                           ? colors.highlightInk
                           : colors.ink,
                     ),
-                    Text(
-                      destination.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: LedgerType.label(
-                        position == index ? colors.highlightInk : colors.ink,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        destination.label,
+                        maxLines: 1,
+                        style: LedgerType.label(
+                          position == index ? colors.highlightInk : colors.ink,
+                        ),
                       ),
                     ),
                   ],

@@ -13,6 +13,7 @@ import 'package:accounting/features/ledger/presentation/ledger_date_picker.dart'
 import 'package:accounting/features/ledger/presentation/ledger_format.dart';
 import 'package:accounting/features/ledger/presentation/ledger_pages.dart';
 import 'package:accounting/features/ledger/presentation/management_components.dart';
+import 'package:accounting/features/security/presentation/privacy_scope.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -133,6 +134,7 @@ class BudgetOverrunNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (AmountPrivacy.hides(context)) return const SizedBox.shrink();
     final strings = context.strings;
     final names = active
         .where((item) => item.remaining.isNegative)
@@ -182,7 +184,8 @@ class _BudgetDetails extends StatelessWidget {
           total: available,
           overspent: item.remaining.isNegative,
         ),
-        if (item.remaining.isNegative) LedgerFormError(strings.budgetOverspent),
+        if (item.remaining.isNegative && !AmountPrivacy.hides(context))
+          LedgerFormError(strings.budgetOverspent),
         DetailValue(strings.budgetSpent, amount(item.spent)),
         DetailValue(strings.budgetAvailable, amount(available)),
         if (plan.rollover)
@@ -231,6 +234,7 @@ class BudgetProgress extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (AmountPrivacy.hides(context)) return const SizedBox.shrink();
     final limit = spent.isNegative
         ? BigInt.zero
         : spent > total

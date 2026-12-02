@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:accounting/core/security/backup_envelope.dart';
@@ -85,12 +86,13 @@ final class CloudMedia {
         await ledger.savePosition(_write, pos.ordinal, sequence);
         continue;
       }
+      final published = await ledger.position(_key(local));
       final body = <String, Object?>{
         'protocol': 1,
         'space': dav.profile.space,
         'device': local,
         'ordinal': pos.ordinal,
-        'sequence': sequence,
+        'sequence': max(sequence, published.cursor + 1),
         'attachment': attachment,
         'transaction': bill,
         'removed': removed,
@@ -208,17 +210,28 @@ final class CloudMedia {
     await ledger.savePosition(_key(peer), ordinal + 1, sequence);
     if (own) {
       final current = await ledger.position(_write);
-      final local = await db.one(
-        '''
-            SELECT sequence FROM sync_assets WHERE attachment_id = ? AND transaction_id = ?
-              AND removed = ? AND sequence = ?
-          ''',
-        [id, bill, removed ? 1 : 0, sequence],
-      );
-      if (local == null || current.ordinal != ordinal) {
+      if (current.ordinal != ordinal) {
         throw const DavFailure(DavProblem.damaged);
       }
-      await ledger.savePosition(_write, ordinal + 1, sequence);
+      // A restored backup may predate a valid publication. A replay advances
+      // the local queue only when it acknowledges the next unpublished event.
+      final next = await db.one(
+        '''
+        SELECT sequence, attachment_id, transaction_id, removed FROM sync_assets
+        WHERE sequence > ? ORDER BY sequence LIMIT 1
+        ''',
+        [current.cursor],
+      );
+      final matches =
+          next != null &&
+          next.read<String>('attachment_id') == id &&
+          next.read<String>('transaction_id') == bill &&
+          next.read<int>('removed') == (removed ? 1 : 0);
+      await ledger.savePosition(
+        _write,
+        ordinal + 1,
+        matches ? next.read<int>('sequence') : current.cursor,
+      );
     }
     await _drain();
   });

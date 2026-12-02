@@ -182,16 +182,13 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
                 const SizedBox(height: LedgerSpace.sm),
                 ActivityCalendar(
                   book: catalog.book,
+                  filter: filter,
                   onDate: (range) =>
                       _update(filter.change(text: filter.text, range: range)),
                 ),
               ],
               if (range != null && widget.initialFilter == null)
-                _PeriodSummary(
-                  catalog: catalog,
-                  range: range,
-                  global: filter.bookId == null,
-                ),
+                _PeriodSummary(filter: filter, catalog: catalog),
               const SizedBox(height: LedgerSpace.md),
               Wrap(
                 spacing: LedgerSpace.xs,
@@ -252,7 +249,13 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
         LedgerResult.sliver(
           value: viewRef.watch(request),
           retry: () => viewRef.invalidate(request),
-          builder: (matches) => _results(matches, catalog, filter),
+          builder: (matches) => _results(
+            matches,
+            filter,
+            drillCategory: widget.initialFilter?.categoryId == null
+                ? null
+                : catalog.categories[filter.categoryId]?.name,
+          ),
         ),
       ],
     );
@@ -260,9 +263,9 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
 
   Widget _results(
     List<ActivityHit> matches,
-    LedgerCatalog catalog,
-    ActivityFilter filter,
-  ) {
+    ActivityFilter filter, {
+    required String? drillCategory,
+  }) {
     final strings = context.strings;
     final hasNext = matches.length > ledgerPageSize;
     final page = matches.take(ledgerPageSize).toList();
@@ -285,7 +288,7 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (showDay) SectionHeading(day),
-                _row(hit, catalog, filter.bookId == null, byDate),
+                _row(hit, filter, byDate, drillCategory),
                 const LedgerRule(),
               ],
             );
@@ -332,15 +335,19 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
 
   Widget _row(
     ActivityHit hit,
-    LedgerCatalog catalog,
-    bool global,
+    ActivityFilter filter,
     bool byDate,
+    String? drillCategory,
   ) {
     final strings = context.strings;
     final entry = hit.entry;
     final kind = ledgerKind(strings, entry.kind);
     final id = entry.cursor.id;
-    final category = catalog.categories[entry.categoryId]?.name;
+    final category = drillCategory ?? hit.categoryName;
+    final contribution = drillCategory == null
+        ? null
+        : hit.categoryContribution;
+    final memo = entry.memo?.trim() ?? '';
     final amount = entry.amount;
     final display = amount == null
         ? '—'
@@ -351,27 +358,55 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
             strings.localeName,
           );
     final selected = _selected.containsKey(id);
+    final showBookValue =
+        amount != null &&
+        amount.currency != hit.bookCurrency &&
+        (filter.minimum != null || filter.maximum != null || !byDate);
     return Semantics(
       selected: _bulk ? selected : null,
       child: LedgerOption(
         key: ValueKey('browse-$id'),
-        title: entry.memo?.trim().isNotEmpty == true
-            ? entry.memo!.trim()
-            : category ?? kind,
+        title: memo.isNotEmpty ? memo : category ?? kind,
         subtitle: [
-          if (global) hit.bookName,
+          if (filter.bookId == null) hit.bookName,
           if (!byDate) ledgerDay(entry.cursor.occurredAt),
           kind,
+          if (memo.isNotEmpty && category != null) category,
         ].join(' · '),
         glyph: selected ? LedgerGlyphs.add : LedgerGlyphs.book,
         iconColor: selected ? context.tones.accent : null,
         trailing: Flexible(
           child: Align(
             alignment: AlignmentDirectional.centerEnd,
-            child: Text(
-              display,
-              style: LedgerType.amount(context.tones.ink),
-              textAlign: TextAlign.end,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  contribution == null
+                      ? display
+                      : '${strings.billAmount} · $display',
+                  style: LedgerType.amount(context.tones.ink),
+                  textAlign: TextAlign.end,
+                ),
+                if (contribution != null)
+                  Text(
+                    '${strings.categoryContribution} · ${visibleLedgerMoney(context, hit.bookCurrency, BigInt.from(contribution), strings.localeName)}',
+                    style: LedgerType.label(context.tones.muted),
+                    textAlign: TextAlign.end,
+                  ),
+                if (showBookValue)
+                  Text(
+                    visibleLedgerMoney(
+                      context,
+                      hit.bookCurrency,
+                      BigInt.from(hit.worth),
+                      strings.localeName,
+                    ),
+                    style: LedgerType.label(context.tones.muted),
+                    textAlign: TextAlign.end,
+                  ),
+              ],
             ),
           ),
         ),
@@ -400,39 +435,35 @@ String _rangeLabel(DateRange range) {
 }
 
 class _PeriodSummary extends ConsumerWidget {
-  const _PeriodSummary({
-    required this.catalog,
-    required this.range,
-    required this.global,
-  });
+  const _PeriodSummary({required this.catalog, required this.filter});
   final LedgerCatalog catalog;
-  final DateRange range;
-  final bool global;
+  final ActivityFilter filter;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final strings = context.strings;
-    final book = catalog.book;
-    final local = rangeTotalsProvider((bookId: book.id, range: range));
-    final all = crossBookTotalsProvider(range);
-    final value = global
-        ? ref.watch(all)
-        : ref.watch(local).whenData((value) => {book.currency: value});
+    final request = activityTotalsProvider(filter);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeading(strings.rangeSummary),
         LedgerResult(
-          value: value,
-          retry: () {
-            if (global) {
-              ref.invalidate(all);
-            } else {
-              ref.invalidate(local);
-            }
-          },
+          value: ref
+              .watch(request)
+              .whenData(
+                (value) => value.isEmpty && filter.bookId != null
+                    ? {
+                        catalog.book.currency: (
+                          income: BigInt.zero,
+                          expense: BigInt.zero,
+                        ),
+                      }
+                    : value,
+              ),
+          retry: () => ref.invalidate(request),
           builder: (sums) => Column(
             children: [
+              if (sums.isEmpty) Text(strings.noResults),
               for (final item in sums.entries) ...[
                 DetailValue(
                   '${strings.income} · ${item.key.code}',

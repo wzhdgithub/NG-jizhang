@@ -1,10 +1,18 @@
+import 'package:accounting/app/theme/app_theme.dart';
 import 'package:accounting/core/database/ledger_database.dart';
 import 'package:accounting/core/money/money.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
 import 'package:accounting/features/ledger/domain/insight_models.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/features/ledger/domain/ledger_management.dart';
+import 'package:accounting/features/ledger/presentation/budget_page.dart';
+import 'package:accounting/features/ledger/presentation/report_charts.dart';
+import 'package:accounting/features/security/presentation/privacy_scope.dart';
+import 'package:accounting/l10n/generated/app_localizations.dart';
 import 'package:drift/native.dart';
+import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/ledger_fixture.dart';
@@ -22,6 +30,101 @@ void main() {
     book = fixture.book;
   });
   tearDown(() => db.close());
+
+  testWidgets('budget proportional display is removed in amount privacy', (
+    tester,
+  ) async {
+    Widget screen(bool hidden) => ProviderScope(
+      child: WidgetsApp(
+        color: AppTheme.seed,
+        locale: const Locale('en'),
+        localizationsDelegates: const [AppLocalizations.delegate],
+        supportedLocales: AppLocalizations.supportedLocales,
+        pageRouteBuilder: <T>(settings, builder) => PageRouteBuilder<T>(
+          settings: settings,
+          pageBuilder: (context, _, _) => builder(context),
+        ),
+        home: AppTheme(
+          child: AmountPrivacy(
+            hidden: hidden,
+            child: Center(
+              child: SizedBox(
+                width: 200,
+                child: BudgetProgress(
+                  spent: BigInt.from(50),
+                  total: BigInt.from(100),
+                  overspent: false,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final semantics = tester.ensureSemantics();
+    try {
+      await tester.pumpWidget(screen(false));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Budget usage'), findsOneWidget);
+      expect(find.byType(FractionallySizedBox), findsOneWidget);
+      await tester.pumpWidget(screen(true));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Budget usage'), findsNothing);
+      expect(find.byType(FractionallySizedBox), findsNothing);
+    } finally {
+      semantics.dispose();
+    }
+  });
+
+  testWidgets('trend highlights the segment selected in the date control', (
+    tester,
+  ) async {
+    final points = [
+      for (var day = 1; day <= 2; day++)
+        (
+          range: calendarDay(DateTime(2026, 12, day)),
+          flow: (
+            income: BigInt.from(day * 100),
+            expense: BigInt.from(day * 75),
+          ),
+          netAssets: BigInt.zero,
+        ),
+    ];
+    DateRange? opened;
+    await tester.pumpWidget(
+      ProviderScope(
+        child: WidgetsApp(
+          color: AppTheme.seed,
+          locale: const Locale('en'),
+          localizationsDelegates: const [AppLocalizations.delegate],
+          supportedLocales: AppLocalizations.supportedLocales,
+          pageRouteBuilder: <T>(settings, builder) => PageRouteBuilder<T>(
+            settings: settings,
+            pageBuilder: (context, _, _) => builder(context),
+          ),
+          home: AppTheme(
+            child: ReportTrend(
+              currency: book.currency,
+              points: points,
+              onDrill: (point, _) => opened = point.range,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    LineChartData chart() =>
+        tester.widget<LineChart>(find.byType(LineChart)).data;
+    expect(chart().extraLinesData.verticalLines.single.x, 1);
+    expect(chart().lineBarsData.last.dashArray, isNotEmpty);
+    await tester.tap(find.text(insightRangeLabel(points.last.range)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(insightRangeLabel(points.first.range)));
+    await tester.pumpAndSettle();
+    expect(chart().extraLinesData.verticalLines.single.x, 0);
+    await tester.tap(find.text('View matching bills'));
+    expect(opened, points.first.range);
+  });
 
   test('report summaries reconcile refunds, ranking, drilldown and book-minor assets', () async {
     final month = calendarMonth(DateTime(2026, 11));
@@ -78,6 +181,25 @@ void main() {
     expect(
       report.assets.fold(BigInt.zero, (sum, row) => sum + row.minor),
       BigInt.from(11300),
+    );
+    final cashAsset = report.assets.singleWhere(
+      (row) => row.id == fixture.cash.id,
+    );
+    expect(cashAsset.firstDay, DateTime(2025, 11));
+    final assetHistory = await repo.searchActivity(
+      ActivityFilter(
+        bookId: book.id,
+        accountId: cashAsset.id,
+        range: (start: cashAsset.firstDay, end: month.end),
+      ),
+    );
+    expect(
+      assetHistory.last.entry.cursor.occurredAt.toLocal(),
+      cashAsset.firstDay,
+    );
+    expect(
+      assetHistory.any((hit) => hit.entry.kind == TransactionKind.opening),
+      isTrue,
     );
     expect(report.expenses.single.minor, BigInt.from(1000));
     expect(report.largest.single.entry.cursor.id, expense.id);

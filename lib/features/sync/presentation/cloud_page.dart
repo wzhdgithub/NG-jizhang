@@ -228,6 +228,8 @@ class _CloudPageState extends ConsumerState<CloudPage> {
       _report(strings.cloudMissingCurrent);
       return;
     }
+    final details = await ledger.compare(item);
+    if (!mounted) return;
     final chooseIncoming = await showLedgerDialog<bool>(
       context,
       title: strings.cloudConflicts,
@@ -236,9 +238,9 @@ class _CloudPageState extends ConsumerState<CloudPage> {
         children: [
           Text(strings.cloudConflictHelp),
           SectionHeading(strings.cloudLocalVersion),
-          Text(_version(context, current)),
+          ..._versionDetails(dialog, current, details.current),
           SectionHeading(strings.cloudIncomingVersion),
-          Text(_version(context, item.incoming)),
+          ..._versionDetails(dialog, item.incoming, details.incoming),
           LedgerButton(
             label: strings.cloudKeepLocal,
             onPressed: () => Navigator.of(dialog).pop(false),
@@ -251,30 +253,85 @@ class _CloudPageState extends ConsumerState<CloudPage> {
       ),
     );
     if (chooseIncoming == null || !mounted) return;
-    await ledger.resolve(
-      item.operationId,
-      expectedVersion: current.version,
-      useIncoming: chooseIncoming,
-    );
+    try {
+      await ledger.resolve(
+        item.operationId,
+        expectedVersion: current.version,
+        useIncoming: chooseIncoming,
+      );
+    } on LedgerException catch (error) {
+      _report(ledgerProblem(strings, error));
+      return;
+    }
     _refreshLedger();
     _report(strings.cloudOk);
   }
 
   String _version(BuildContext context, LedgerTransaction entry) {
     final strings = context.strings;
-    final amount = entry.plan.postings.first;
+    final amount = entry.plan.postings.firstOrNull;
     return [
       ledgerDate(entry.occurredAt),
       ledgerKind(strings, entry.plan.kind),
-      visibleLedgerMoney(
-        context,
-        amount.currency,
-        BigInt.from(amount.minor.abs()),
-        strings.localeName,
-      ),
+      if (amount != null)
+        visibleLedgerMoney(
+          context,
+          amount.currency,
+          BigInt.from(amount.minor.abs()),
+          strings.localeName,
+        ),
       entry.deletedAt == null ? strings.cloudActive : strings.cloudDeleted,
       if (entry.memo?.isNotEmpty ?? false) entry.memo!,
     ].join(' · ');
+  }
+
+  List<Widget> _versionDetails(
+    BuildContext context,
+    LedgerTransaction entry,
+    SyncVersionDetails? details,
+  ) {
+    final strings = context.strings;
+    final plan = entry.plan;
+    final accounts = plan.postings.where((row) => row.accountId != null);
+    final currency = accounts.firstOrNull?.currency;
+    return [
+      Text(_version(context, entry)),
+      for (final (index, account) in accounts.indexed)
+        DetailValue(
+          plan.kind == TransactionKind.transfer
+              ? index == 0
+                    ? strings.fromAccount
+                    : strings.toAccount
+              : strings.wallet,
+          '${details?.accounts[account.accountId] ?? strings.entryMissing} · '
+          '${visibleLedgerMoney(context, account.currency, BigInt.from(account.minor).abs(), strings.localeName)}',
+        ),
+      if (currency != null)
+        for (final allocation in plan.allocations)
+          DetailValue(
+            details?.categories[allocation.categoryId] ?? strings.category,
+            visibleLedgerMoney(
+              context,
+              currency,
+              BigInt.from(allocation.minor),
+              strings.localeName,
+            ),
+          ),
+      if (details != null) ...[
+        DetailValue(
+          strings.tagsLabel,
+          details.tags.isEmpty ? '—' : details.tags.join(' · '),
+        ),
+        if (plan.kind == TransactionKind.expense &&
+            details.reimbursement != null)
+          DetailValue(
+            strings.reimbursements,
+            details.reimbursement!
+                ? strings.cloudReimbursementMarked
+                : strings.cloudReimbursementUnmarked,
+          ),
+      ],
+    ];
   }
 
   Future<void> _logs(CloudProfile profile) async {

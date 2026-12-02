@@ -53,6 +53,17 @@ abstract final class LedgerGlyphs {
     GlyphPolyline([GlyphVertex(5.5, 12), GlyphVertex(18.5, 12)]),
   ]);
 
+  static const tag = Glyph([
+    GlyphPolyline([
+      GlyphVertex(4, 4),
+      GlyphVertex(12, 4),
+      GlyphVertex(21, 13, 2),
+      GlyphVertex(13, 21, 2),
+      GlyphVertex(4, 12),
+    ], closed: true),
+    GlyphCircle(8.5, 8.5, 1),
+  ]);
+
   static const calendar = Glyph([
     GlyphBox(4, 5.5, 20, 20.5, 3),
     GlyphPolyline([GlyphVertex(4.5, 10), GlyphVertex(19.5, 10)]),

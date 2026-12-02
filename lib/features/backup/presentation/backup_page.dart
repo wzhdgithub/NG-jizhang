@@ -13,6 +13,7 @@ import 'package:accounting/features/ledger/presentation/ledger_format.dart';
 import 'package:accounting/features/ledger/presentation/ledger_pages.dart';
 import 'package:accounting/features/ledger/presentation/management_components.dart';
 import 'package:accounting/features/security/application/privacy_controller.dart';
+import 'package:accounting/features/sync/application/cloud_tasks.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -125,11 +126,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       strings.backupReady,
       strings.exportFile,
     )) {
-      await saveLedgerDocument(
-        file,
-        file.uri.pathSegments.last,
-        'application/octet-stream',
-      );
+      return await _export(file) ?? strings.backupReady;
     }
     return strings.backupReady;
   });
@@ -148,11 +145,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     if (!mounted || choice == null) return null;
     if (choice == 0) return _restore(record.file);
     if (choice == 1) {
-      await saveLedgerDocument(
-        record.file,
-        record.file.uri.pathSegments.last,
-        'application/octet-stream',
-      );
+      return _export(record.file);
     } else if (await confirmLedgerAction(
           context,
           strings.deleteBackup,
@@ -174,6 +167,20 @@ class _BackupPageState extends ConsumerState<BackupPage> {
       await file.delete();
     }
   });
+
+  Future<String?> _export(File file) async {
+    final strings = context.strings;
+    try {
+      final saved = await saveLedgerDocument(
+        file,
+        file.uri.pathSegments.last,
+        'application/octet-stream',
+      );
+      return saved ? strings.fileSaved : null;
+    } catch (_) {
+      return strings.fileSaveFailure;
+    }
+  }
 
   Future<String?> _restore(File file) async {
     if (!mounted) return null;
@@ -228,6 +235,10 @@ class _BackupPageState extends ConsumerState<BackupPage> {
 
   Future<void> _clear() => _perform(() async {
     final strings = context.strings;
+    if (await loadCloudProfile(securityChannel) != null) {
+      return strings.clearRequiresCloudDisconnect;
+    }
+    if (!mounted) return null;
     if (!await confirmLedgerAction(
           context,
           strings.clearLedgerHint,

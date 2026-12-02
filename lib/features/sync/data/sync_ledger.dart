@@ -18,6 +18,13 @@ typedef CloudConflict = ({
   LedgerTransaction? current,
 });
 
+typedef SyncVersionDetails = ({
+  Map<String, String> accounts,
+  Map<String, String> categories,
+  List<String> tags,
+  bool? reimbursement,
+});
+
 final class SyncLedger {
   SyncLedger(this.db, this.scope)
     : _outbox = LedgerOutbox(db),
@@ -416,6 +423,63 @@ final class SyncLedger {
       operationId: parsed.id,
       incoming: parsed.toTransaction(),
       current: await _store.read(parsed.transactionId),
+    );
+  }
+
+  Future<({SyncVersionDetails? current, SyncVersionDetails incoming})> compare(
+    CloudConflict conflict,
+  ) => db.transaction(() async {
+    final row = await db.one(
+      "SELECT payload FROM sync_inbox WHERE scope = ? AND operation_id = ? AND status = 'conflict'",
+      [scope, conflict.operationId],
+    );
+    if (row == null) throw const LedgerException(LedgerError.staleVersion);
+    final incoming = SyncOperation.fromJson(
+      jsonDecode(row.read<String>('payload')) as Map<String, Object?>,
+    );
+    final version = conflict.current?.version;
+    final current = version == null
+        ? null
+        : await db.one('SELECT payload FROM sync_outbox WHERE version_id = ?', [
+            version,
+          ]);
+    final snapshot = current == null
+        ? null
+        : jsonDecode(current.read<String>('payload')) as Map<String, Object?>;
+    return (
+      current: snapshot == null
+          ? null
+          : _details(snapshot, await _directory.capture(snapshot)),
+      incoming: _details(incoming.snapshot, incoming.directory),
+    );
+  });
+
+  SyncVersionDetails _details(
+    Map<String, Object?> snapshot,
+    Map<String, Object?> directory,
+  ) {
+    Map<String, String> names(Object? values) => {
+      for (final row in syncRows(values ?? []))
+        if (row['id'] case final String id)
+          if (row['name'] case final String name) id: name,
+    };
+    final rows = syncRows(directory['categories'] ?? []);
+    final categories = names(rows);
+    return (
+      accounts: names(directory['accounts']),
+      categories: {
+        for (final row in rows)
+          if (row['id'] case final String id)
+            if (categories[id] case final String name)
+              id: [
+                if (categories[row['parent_id']] case final String parent)
+                  parent,
+                name,
+              ].join(' / '),
+      },
+      tags: names(snapshot['tags']).values.toList(),
+      reimbursement:
+          (snapshot['reimbursement'] ?? directory['legacyClaim']) as bool?,
     );
   }
 

@@ -1,4 +1,5 @@
 import 'package:accounting/core/database/ledger_database.dart';
+import 'package:accounting/core/money/money.dart';
 import 'package:accounting/features/ledger/application/entry_editor.dart';
 import 'package:accounting/features/ledger/application/ledger_view_models.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
@@ -110,6 +111,57 @@ void main() {
         (await repo.balance(catalog.accounts.single.id)).minor,
         BigInt.zero,
       );
+    },
+  );
+
+  test(
+    'changing a transfer source preserves the selected receiving leg',
+    () async {
+      final initial = await repo.openCatalog(seed);
+      final id = initial.book.id;
+      final usd = await repo.saveWallet(
+        bookId: id,
+        currency: Currency('USD', 2),
+        settings: WalletSettings(
+          name: 'QA USD',
+          type: WalletType.bank,
+          valuationRate: ExchangeRate.parse('7.2'),
+        ),
+        occurredAt: LedgerFixture.at,
+      );
+      final other = await repo.createAccount(
+        bookId: id,
+        name: 'QA reserve',
+        currency: initial.book.currency,
+        kind: AccountKind.asset,
+      );
+      final editor = EntryEditor(
+        catalog: await repo.catalogForBook(id),
+        mode: EditorMode.create,
+        anchor: null,
+        available: const {},
+        key: (bookId: id, scope: 'new'),
+        actions: EntryActions(repo, () {}),
+        persistence: DraftPersistence(repo),
+        saved: null,
+      );
+      addTearDown(editor.dispose);
+      editor.setKind(TransactionKind.transfer);
+      expect(editor.target?.id, usd.account.id);
+      expect(editor.input.targetRate, '36/5');
+      editor.update(
+        editor.input.copyWith(targetAmount: '6.50', targetRate: '7'),
+      );
+      editor.selectAccount(other);
+      editor.selectAccount(usd.account, receiving: true);
+      expect(editor.input.targetAmount, '6.50');
+      expect(editor.input.targetRate, '7');
+      editor.pressKey('5');
+      editor.pressKey('0');
+      expect(await editor.submit(continuous: false), isTrue);
+      expect((await repo.balance(usd.account.id)).minor, BigInt.from(650));
+      expect((await repo.balance(other.id)).minor, BigInt.from(-5000));
+      expect(await repo.checkIntegrity(), isEmpty);
     },
   );
 

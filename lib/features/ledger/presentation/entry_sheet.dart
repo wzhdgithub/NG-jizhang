@@ -99,6 +99,7 @@ class _EditorBody extends StatelessWidget {
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     final availableHeight =
         MediaQuery.sizeOf(context).height - safe.top - safe.bottom - keyboard;
+    final pinActions = availableHeight >= 400;
     final pinKeypad =
         availableHeight >= 610 &&
         MediaQuery.textScalerOf(context).scale(16) <= 21;
@@ -117,6 +118,41 @@ class _EditorBody extends StatelessWidget {
         : editor.draftError
         ? strings.draftFailure
         : null;
+    final actions = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (problem != null) _EntryProblem(problem),
+        Row(
+          children: [
+            if (editor.canContinue) ...[
+              Expanded(
+                child: LedgerButton(
+                  label: strings.saveAndContinue,
+                  onPressed: canSave
+                      ? () => editor.submit(continuous: true)
+                      : null,
+                ),
+              ),
+              const SizedBox(width: LedgerSpace.xs),
+            ],
+            Expanded(
+              child: LedgerButton(
+                label: editor.busy ? strings.sendingEntry : strings.saveEntry,
+                primary: true,
+                glyph: Glyphs.check,
+                onPressed: canSave
+                    ? () async {
+                        final saved = await editor.submit(continuous: false);
+                        if (saved && context.mounted) context.pop(true);
+                      }
+                    : null,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
     return PopScope<bool>(
       canPop: !editor.busy,
       child: _SheetFrame(
@@ -142,60 +178,28 @@ class _EditorBody extends StatelessWidget {
             },
           ),
         ),
-        footer: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (pinSelectors) ...[
-              selectors,
-              const SizedBox(height: LedgerSpace.xs),
-            ],
-            if (pinKeypad) ...[
-              amount,
-              if (!editor.fixedAmounts) ...[
-                const SizedBox(height: LedgerSpace.xs),
-                keypad,
-              ],
-              const SizedBox(height: LedgerSpace.xs),
-            ],
-            if (problem != null) _EntryProblem(problem),
-            Row(
-              children: [
-                if (editor.canContinue) ...[
-                  Expanded(
-                    child: LedgerButton(
-                      label: strings.saveAndContinue,
-                      onPressed: canSave
-                          ? () => editor.submit(continuous: true)
-                          : null,
-                    ),
-                  ),
-                  const SizedBox(width: LedgerSpace.xs),
+        footer: !pinActions
+            ? null
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (pinSelectors) ...[
+                    selectors,
+                    const SizedBox(height: LedgerSpace.xs),
+                  ],
+                  if (pinKeypad) ...[
+                    amount,
+                    if (!editor.fixedAmounts) ...[
+                      const SizedBox(height: LedgerSpace.xs),
+                      keypad,
+                    ],
+                    const SizedBox(height: LedgerSpace.xs),
+                  ],
+                  actions,
                 ],
-                Expanded(
-                  child: LedgerButton(
-                    label: editor.busy
-                        ? strings.sendingEntry
-                        : strings.saveEntry,
-                    primary: true,
-                    glyph: Glyphs.check,
-                    onPressed: canSave
-                        ? () async {
-                            final saved = await editor.submit(
-                              continuous: false,
-                            );
-                            if (saved && context.mounted) context.pop(true);
-                          }
-                        : null,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
+              ),
         children: [
-          if (editor.mode == EditorMode.create)
-            EntryTemplateAction(editor: editor),
           if (editor.mode == EditorMode.capture)
             Padding(
               padding: const EdgeInsets.only(bottom: LedgerSpace.sm),
@@ -222,24 +226,19 @@ class _EditorBody extends StatelessWidget {
               ledgerKind(strings, input.kind),
               style: LedgerType.body(context.tones.accent),
             ),
-          if (editor.canSplit &&
-              ((editor.categories.length > 1 &&
-                      (editor.calculated?.minor ?? 0) > 0) ||
-                  editor.splits.isNotEmpty))
-            Padding(
-              padding: const EdgeInsets.only(top: LedgerSpace.xs),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: LedgerButton(
-                  label: editor.splits.isEmpty
-                      ? strings.editSplits
-                      : strings.splitCount(editor.splits.length),
-                  onPressed: enabled && (editor.calculated?.minor ?? 0) > 0
-                      ? () => editEntrySplits(context, editor)
-                      : null,
-                ),
-              ),
-            ),
+          if (!pinKeypad) ...[
+            const SizedBox(height: LedgerSpace.xs),
+            amount,
+            if (!editor.fixedAmounts) ...[
+              const SizedBox(height: LedgerSpace.xs),
+              keypad,
+            ],
+            const SizedBox(height: LedgerSpace.sm),
+          ],
+          if (!pinActions) ...[actions, const SizedBox(height: LedgerSpace.sm)],
+          if (!pinSelectors && !pinKeypad) selectors,
+          if (editor.mode == EditorMode.create)
+            EntryTemplateAction(editor: editor),
           if (!editor.transfer &&
               !editor.fixedAmounts &&
               editor.splits.isEmpty) ...[
@@ -262,6 +261,22 @@ class _EditorBody extends StatelessWidget {
                 style: LedgerType.label(context.tones.muted),
               ),
             ),
+          if (editor.canSplit &&
+              (editor.categories.length > 1 || editor.splits.isNotEmpty))
+            Padding(
+              padding: const EdgeInsets.only(top: LedgerSpace.xs),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: LedgerButton(
+                  label: editor.splits.isEmpty
+                      ? strings.editSplits
+                      : strings.splitCount(editor.splits.length),
+                  onPressed: enabled && (editor.calculated?.minor ?? 0) > 0
+                      ? () => editEntrySplits(context, editor)
+                      : null,
+                ),
+              ),
+            ),
           if (editor.hasDraft)
             Align(
               alignment: AlignmentDirectional.centerStart,
@@ -281,17 +296,9 @@ class _EditorBody extends StatelessWidget {
                       },
               ),
             ),
-          if (!pinSelectors) ...[
+          if (!pinSelectors && pinKeypad) ...[
             const SizedBox(height: LedgerSpace.sm),
             selectors,
-          ],
-          if (!pinKeypad) ...[
-            const SizedBox(height: LedgerSpace.sm),
-            amount,
-            if (!editor.fixedAmounts) ...[
-              const SizedBox(height: LedgerSpace.xs),
-              keypad,
-            ],
           ],
         ],
       ),
@@ -326,6 +333,13 @@ class _EntryAmount extends StatelessWidget {
     final maxRefund = editor.available[input.categoryId];
     final hidden = AmountPrivacy.hides(context);
     final currency = editor.currency;
+    final hasExpression = input.amount.contains(RegExp('[+−×÷]'));
+    final unfinished = RegExp(r'[+−×÷.]$').hasMatch(input.amount);
+    final invalidAmount =
+        !editor.fixedAmounts &&
+        !unfinished &&
+        input.amount.isNotEmpty &&
+        (calculated == null || (hasExpression && calculated.minor <= 0));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -334,21 +348,37 @@ class _EntryAmount extends StatelessWidget {
           value: hidden ? '••••' : input.amount,
           liveRegion: true,
           child: ExcludeSemantics(
-            child: Text(
-              hidden
-                  ? '••••'
-                  : "${currency.code == 'CNY' ? '¥' : '${currency.code} '}${input.amount}",
-              key: const ValueKey('entry-expression'),
-              textAlign: TextAlign.end,
-              style: LedgerType.amount(
-                colors.ink,
-                size: input.amount.length > 14 ? 22 : 32,
-                emphasized: true,
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: SingleChildScrollView(
+                reverse: true,
+                scrollDirection: Axis.horizontal,
+                child: Text(
+                  hidden
+                      ? '••••'
+                      : "${currency.code == 'CNY' ? '¥' : '${currency.code} '}${input.amount}",
+                  key: const ValueKey('entry-expression'),
+                  textAlign: TextAlign.end,
+                  style: LedgerType.amount(
+                    colors.ink,
+                    size: input.amount.length > 14 ? 22 : 32,
+                    emphasized: true,
+                  ),
+                ),
               ),
             ),
           ),
         ),
-        if (calculated != null && input.amount.contains(RegExp('[+−×÷]')))
+        if (invalidAmount)
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              strings.entryAmountError,
+              textAlign: TextAlign.end,
+              style: LedgerType.label(colors.warm),
+            ),
+          )
+        else if (calculated != null && hasExpression)
           Text(
             "${strings.expressionResult}  ${visibleLedgerMoney(context, currency, BigInt.from(calculated.minor), strings.localeName)}",
             textAlign: TextAlign.end,
@@ -589,11 +619,14 @@ class _SheetFrame extends StatelessWidget {
                     Flexible(
                       fit: fullHeight ? FlexFit.tight : FlexFit.loose,
                       child: SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(
+                        padding: EdgeInsets.fromLTRB(
                           LedgerSpace.lg,
                           0,
                           LedgerSpace.lg,
-                          LedgerSpace.xs,
+                          LedgerSpace.xs +
+                              (footer == null
+                                  ? MediaQuery.viewPaddingOf(context).bottom
+                                  : 0),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,

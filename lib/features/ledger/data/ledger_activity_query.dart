@@ -6,8 +6,39 @@ typedef ActivityHit = ({
   String bookId,
   String bookName,
   Currency bookCurrency,
+  String? categoryName,
+  int? categoryContribution,
   int worth,
 });
+
+typedef _ActivityScope = ({String? search, String where, List<Object> values});
+const _worth = 'ABS(e.book_minor)';
+const _activityIncome = "CASE WHEN t.kind = 'income' THEN $_worth ELSE 0 END";
+const _activityExpense =
+    "CASE t.kind WHEN 'expense' THEN $_worth WHEN 'refund' THEN -$_worth ELSE 0 END";
+const _activityTables = '''
+  FROM transactions t
+  JOIN transaction_entries e ON e.transaction_id = t.id AND e.ordinal = 0
+  JOIN books b ON b.id = t.book_id
+''';
+const _activitySplits = '''
+  FROM transaction_splits s
+  JOIN categories k ON s.category_id = k.id
+  LEFT JOIN categories target ON k.merged_id = target.id
+''';
+
+String _activityCategoryMatch(ActivityFilter filter) {
+  if (filter.rawCategory) return 'k.id = ?';
+  const canonical = 'COALESCE(k.merged_id, k.id) = ?';
+  return filter.includeCategoryChildren
+      ? '($canonical OR (CASE WHEN k.merged_id IS NULL THEN k.parent_id ELSE target.parent_id END) = ?)'
+      : canonical;
+}
+
+List<String> _activityCategoryArgs(ActivityFilter filter) => [
+  filter.categoryId!,
+  if (filter.includeCategoryChildren && !filter.rawCategory) filter.categoryId!,
+];
 
 extension LedgerActivitySearch on DriftLedgerRepository {
   Future<List<ActivityHit>> searchActivity(
@@ -17,13 +48,145 @@ extension LedgerActivitySearch on DriftLedgerRepository {
     bool deleted = false,
   }) async {
     RangeError.checkValueInInterval(limit, 1, 200, 'limit');
-    final primary = 'ABS(e.book_minor)';
-    final ranged = filter.range;
     final newest = filter.order == EntryOrder.newest;
     final byDate = newest || filter.order == EntryOrder.oldest;
     final descending = newest || filter.order == EntryOrder.highest;
     final direction = descending ? 'DESC' : 'ASC';
     final cursorOperator = descending ? '<' : '>';
+    final scope = await _activityScope(filter, deleted: deleted);
+    final cursor = after == null
+        ? ''
+        : byDate
+        ? 'AND (t.occurred_at, t.id) $cursorOperator (?, ?)'
+        : 'AND ($_worth, t.occurred_at, t.id) $cursorOperator (?, ?, ?)';
+    final rows = await _db.rows(
+      '''
+      ${scope.search == null ? '' : _searchNames}
+      SELECT t.*, e.account_id, e.minor, e.currency_code, c.scale,
+        b.name AS book_name, b.currency_code AS valuation_currency, bc.scale AS valuation_scale,
+        $_worth AS worth, category.id AS category_id, category.name AS category_name,
+        parent.name AS parent_name,
+        ${filter.categoryId == null ? 'NULL' : '(SELECT SUM(s.book_minor) $_activitySplits WHERE s.transaction_id = t.id AND ${_activityCategoryMatch(filter)})'} AS category_contribution
+      $_activityTables
+      JOIN currencies c ON c.code = e.currency_code
+      JOIN currencies bc ON bc.code = b.currency_code
+      LEFT JOIN categories category ON category.id = (
+        SELECT COALESCE(k.merged_id, s.category_id)
+        FROM transaction_splits s JOIN categories k ON k.id = s.category_id
+        WHERE s.transaction_id = t.id ORDER BY s.category_id LIMIT 1
+      )
+      LEFT JOIN categories parent ON parent.id = category.parent_id
+      WHERE ${scope.where} $cursor
+      ORDER BY ${byDate ? '' : '$_worth $direction, '}t.occurred_at $direction, t.id $direction
+      LIMIT ?
+      ''',
+      [
+        ?scope.search,
+        if (filter.categoryId != null) ..._activityCategoryArgs(filter),
+        ...scope.values,
+        if (after != null) ...[
+          if (!byDate) after.worth,
+          after.occurredAt.millisecondsSinceEpoch,
+          after.id,
+        ],
+        limit,
+      ],
+    );
+    return rows.map((row) {
+      final entry = _summaryRow(row);
+      final category = row.readNullable<String>('category_name');
+      final parent = row.readNullable<String>('parent_name');
+      final contribution = row.readNullable<int>('category_contribution');
+      return (
+        entry: entry,
+        bookId: row.read<String>('book_id'),
+        bookName: row.read<String>('book_name'),
+        bookCurrency: Currency(
+          row.read<String>('valuation_currency'),
+          row.read<int>('valuation_scale'),
+        ),
+        categoryName: parent == null ? category : '$parent · $category',
+        categoryContribution:
+            contribution != null && entry.kind == TransactionKind.refund
+            ? -contribution
+            : contribution,
+        worth: row.read<int>('worth'),
+      );
+    }).toList();
+  }
+
+  Future<Map<Currency, BookTotals>> activityTotals(
+    ActivityFilter filter,
+  ) async {
+    final scope = await _activityScope(filter);
+    final rows = await _db.rows(
+      '''
+      ${scope.search == null ? '' : _searchNames}
+      SELECT b.currency_code, c.scale,
+        ${LedgerStore.sumSql(_activityIncome, 'income')},
+        ${LedgerStore.sumSql(_activityExpense, 'expense')}
+      $_activityTables
+      JOIN currencies c ON c.code = b.currency_code
+      WHERE ${scope.where}
+      GROUP BY b.currency_code, c.scale
+      ''',
+      [?scope.search, ...scope.values],
+    );
+    return {
+      for (final row in rows)
+        Currency(row.read<String>('currency_code'), row.read<int>('scale')): (
+          income: LedgerStore.sumValue(row, 'income'),
+          expense: LedgerStore.sumValue(row, 'expense'),
+        ),
+    };
+  }
+
+  Future<Map<int, BookTotals>> activityTotalsByDay(
+    ActivityFilter filter,
+    DateTime month,
+  ) async {
+    final days = DateTime(month.year, month.month + 1, 0).day;
+    final scope = await _activityScope(
+      filter.change(text: filter.text, range: calendarMonth(month)),
+    );
+    final windows = List.filled(days, '(?, ?, ?)').join(', ');
+    final rows = await _db.rows(
+      '''
+      ${scope.search == null ? 'WITH' : '$_searchNames,'} days(day, start, end) AS (VALUES $windows)
+      SELECT d.day,
+        ${LedgerStore.sumSql(_activityIncome, 'income')},
+        ${LedgerStore.sumSql(_activityExpense, 'expense')}
+      $_activityTables
+      JOIN days d ON t.occurred_at >= d.start AND t.occurred_at < d.end
+      WHERE ${scope.where} AND t.kind IN ('income', 'expense', 'refund')
+      GROUP BY d.day
+      ''',
+      [
+        ?scope.search,
+        for (var day = 1; day <= days; day++) ...[
+          day,
+          DateTime(month.year, month.month, day).millisecondsSinceEpoch,
+          DateTime(month.year, month.month, day + 1).millisecondsSinceEpoch,
+        ],
+        ...scope.values,
+      ],
+    );
+    return {
+      for (final row in rows)
+        row.read<int>('day'): (
+          income: LedgerStore.sumValue(row, 'income'),
+          expense: LedgerStore.sumValue(row, 'expense'),
+        ),
+    };
+  }
+
+  Future<_ActivityScope> _activityScope(
+    ActivityFilter filter, {
+    bool deleted = false,
+  }) async {
+    final ranged = filter.range;
+    final byDate =
+        filter.order == EntryOrder.newest || filter.order == EntryOrder.oldest;
     final text = filter.text.trim();
     final searching = text.isNotEmpty;
     final book = filter.bookId == null ? null : await _book(filter.bookId!);
@@ -51,12 +214,8 @@ extension LedgerActivitySearch on DriftLedgerRepository {
       if (filter.categoryId != null)
         '''
         EXISTS (
-          SELECT 1 FROM transaction_splits s
-          JOIN categories k ON s.category_id = k.id
-          LEFT JOIN categories target ON k.merged_id = target.id
-          WHERE s.transaction_id = t.id AND (
-            ${filter.rawCategory ? 'k.id' : 'COALESCE(k.merged_id, k.id)'} = ? OR ${filter.includeCategoryChildren && !filter.rawCategory ? '(CASE WHEN k.merged_id IS NULL THEN k.parent_id ELSE target.parent_id END) = ?' : '0'}
-          )
+          SELECT 1 $_activitySplits
+          WHERE s.transaction_id = t.id AND ${_activityCategoryMatch(filter)}
         )
       ''',
       if (filter.tagId != null)
@@ -79,33 +238,13 @@ extension LedgerActivitySearch on DriftLedgerRepository {
            WHERE x.transaction_id = t.id AND x.tag_id IN (SELECT id FROM named_tags)
          ) END)
       ''',
-      if (filter.minimum != null) '$primary >= ?',
-      if (filter.maximum != null) '$primary <= ?',
-      if (after != null)
-        byDate
-            ? '(t.occurred_at, t.id) $cursorOperator (?, ?)'
-            : '($primary, t.occurred_at, t.id) $cursorOperator (?, ?, ?)',
+      if (filter.minimum != null) '$_worth >= ?',
+      if (filter.maximum != null) '$_worth <= ?',
     ];
-    final rows = await _db.rows(
-      '''
-      ${searching ? _searchNames : ''}
-      SELECT t.*, e.account_id, e.minor, e.currency_code, c.scale,
-        b.name AS book_name, b.currency_code AS valuation_currency, bc.scale AS valuation_scale,
-        $primary AS worth,
-        (SELECT COALESCE(k.merged_id, s.category_id)
-          FROM transaction_splits s JOIN categories k ON s.category_id = k.id
-          WHERE s.transaction_id = t.id ORDER BY s.category_id LIMIT 1) AS category_id
-      FROM transactions t
-      JOIN transaction_entries e ON e.transaction_id = t.id AND e.ordinal = 0
-      JOIN currencies c ON c.code = e.currency_code
-      JOIN books b ON b.id = t.book_id
-      JOIN currencies bc ON bc.code = b.currency_code
-      WHERE ${clauses.join(' AND ')}
-      ORDER BY ${byDate ? '' : '$primary $direction, '}t.occurred_at $direction, t.id $direction
-      LIMIT ?
-    ''',
-      [
-        if (searching) text,
+    return (
+      search: searching ? text : null,
+      where: clauses.join(' AND '),
+      values: [
         if (book != null) book.id,
         if (filter.valuationCurrency != null) filter.valuationCurrency!,
         if (ranged != null) ...[
@@ -114,35 +253,12 @@ extension LedgerActivitySearch on DriftLedgerRepository {
         ],
         if (filter.kind != null) filter.kind!.name,
         if (filter.accountId != null) filter.accountId!,
-        if (filter.categoryId != null) ...[
-          filter.categoryId!,
-          if (filter.includeCategoryChildren && !filter.rawCategory)
-            filter.categoryId!,
-        ],
+        if (filter.categoryId != null) ..._activityCategoryArgs(filter),
         if (filter.tagId != null) filter.tagId!,
         if (filter.minimum != null) filter.minimum!,
         if (filter.maximum != null) filter.maximum!,
-        if (after != null) ...[
-          if (!byDate) after.worth,
-          after.occurredAt.millisecondsSinceEpoch,
-          after.id,
-        ],
-        limit,
       ],
     );
-    return [
-      for (final row in rows)
-        (
-          entry: _summaryRow(row),
-          bookId: row.read<String>('book_id'),
-          bookName: row.read<String>('book_name'),
-          bookCurrency: Currency(
-            row.read<String>('valuation_currency'),
-            row.read<int>('valuation_scale'),
-          ),
-          worth: row.read<int>('worth'),
-        ),
-    ];
   }
 
   Future<Map<int, BookTotals>> totalsByDay(

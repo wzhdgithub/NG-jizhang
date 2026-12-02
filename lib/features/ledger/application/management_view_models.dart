@@ -55,26 +55,21 @@ final activitySearchProvider = FutureProvider.autoDispose
           .searchActivity(request.filter, after: request.after);
     });
 
-typedef CalendarRequest = ({String bookId, DateTime month});
+typedef CalendarRequest = ({ActivityFilter filter, DateTime month});
 final calendarTotalsProvider = FutureProvider.autoDispose
     .family<Map<int, BookTotals>, CalendarRequest>((ref, request) {
       ref.watch(ledgerRevisionProvider);
+      ref.watch(catalogRevisionProvider);
       return ref
           .watch(ledgerRepositoryProvider)
-          .totalsByDay(request.bookId, request.month);
+          .activityTotalsByDay(request.filter, request.month);
     });
 
-typedef SummaryRequest = ({String bookId, DateRange range});
-final rangeTotalsProvider = FutureProvider.autoDispose
-    .family<BookTotals, SummaryRequest>((ref, request) {
+final activityTotalsProvider = FutureProvider.autoDispose
+    .family<Map<Currency, BookTotals>, ActivityFilter>((ref, filter) {
       ref.watch(ledgerRevisionProvider);
-      return ref
-          .watch(ledgerRepositoryProvider)
-          .totals(
-            request.bookId,
-            start: request.range.start,
-            end: request.range.end,
-          );
+      ref.watch(catalogRevisionProvider);
+      return ref.watch(ledgerRepositoryProvider).activityTotals(filter);
     });
 
 final crossBookTotalsProvider = FutureProvider.autoDispose

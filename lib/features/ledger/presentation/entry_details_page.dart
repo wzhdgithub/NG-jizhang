@@ -87,11 +87,21 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
                     final catalogProvider = catalogForBookProvider(
                       entry.bookId,
                     );
+                    final refundAvailable =
+                        !moved &&
+                            entry.deletedAt == null &&
+                            entry.plan.kind == TransactionKind.expense
+                        ? ref.watch(entryRefundCapacityProvider(entry.id))
+                        : null;
                     return LedgerResult(
                       value: ref.watch(catalogProvider),
                       retry: () => ref.invalidate(catalogProvider),
-                      builder: (catalog) =>
-                          _content(entry, catalog, moved: moved),
+                      builder: (catalog) => _content(
+                        entry,
+                        catalog,
+                        moved: moved,
+                        refundAvailable: refundAvailable,
+                      ),
                     );
                   },
                 ),
@@ -104,6 +114,7 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
     LedgerTransaction entry,
     LedgerCatalog catalog, {
     required bool moved,
+    required AsyncValue<bool>? refundAvailable,
   }) {
     final strings = context.strings;
     final colors = context.tones;
@@ -140,6 +151,58 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
           const SizedBox(height: LedgerSpace.xs),
           Text(amount(first), style: LedgerType.amount(colors.ink, size: 36)),
         ],
+        const SizedBox(height: LedgerSpace.md),
+        if (_message != null) ...[
+          Semantics(
+            liveRegion: true,
+            child: Text(_message!, style: LedgerType.body(colors.accent)),
+          ),
+          const SizedBox(height: LedgerSpace.sm),
+        ],
+        Wrap(
+          spacing: LedgerSpace.sm,
+          runSpacing: LedgerSpace.xs,
+          children: [
+            if (moved)
+              Text(strings.movedBill, style: LedgerType.body(colors.muted))
+            else if (deleted)
+              LedgerButton(
+                label: _canUndo ? strings.undoDeletion : strings.restoreEntry,
+                primary: true,
+                onPressed: _busy ? null : () => _change(entry, restore: true),
+              )
+            else ...[
+              if (canEdit)
+                LedgerButton(
+                  label: strings.editEntry,
+                  primary: true,
+                  onPressed: _busy
+                      ? null
+                      : () => context.push('/edit/${entry.id}'),
+                ),
+              if (refundAvailable?.value == false)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: LedgerSpace.sm),
+                  child: Text(
+                    strings.fullyRefunded,
+                    style: LedgerType.label(colors.muted),
+                  ),
+                )
+              else if (refundAvailable != null)
+                LedgerButton(
+                  label: strings.refund,
+                  onPressed: _busy || refundAvailable.isLoading
+                      ? null
+                      : () => context.push('/refund/${entry.id}'),
+                ),
+              LedgerButton(
+                label: strings.deleteEntry,
+                onPressed: _busy ? null : () => _change(entry, restore: false),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: LedgerSpace.md),
         DetailValue(strings.entryTime, ledgerDate(entry.occurredAt)),
         for (var index = 0; index < postings.length; index++) ...[
           DetailValue(
@@ -192,50 +255,6 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
             glyph: LedgerGlyphs.book,
             onPressed: () => context.push('/details/$original'),
           ),
-        const SizedBox(height: LedgerSpace.md),
-        if (_message != null) ...[
-          Semantics(
-            liveRegion: true,
-            child: Text(_message!, style: LedgerType.body(colors.accent)),
-          ),
-          const SizedBox(height: LedgerSpace.sm),
-        ],
-        Wrap(
-          spacing: LedgerSpace.sm,
-          runSpacing: LedgerSpace.xs,
-          children: [
-            if (moved)
-              Text(strings.movedBill, style: LedgerType.body(colors.muted))
-            else if (deleted)
-              LedgerButton(
-                label: _canUndo ? strings.undoDeletion : strings.restoreEntry,
-                primary: true,
-                onPressed: _busy ? null : () => _change(entry, restore: true),
-              )
-            else ...[
-              if (canEdit)
-                LedgerButton(
-                  label: strings.editEntry,
-                  primary: true,
-                  onPressed: _busy
-                      ? null
-                      : () => context.push('/edit/${entry.id}'),
-                ),
-              if (kind == TransactionKind.expense)
-                LedgerButton(
-                  label: strings.refund,
-                  onPressed: _busy
-                      ? null
-                      : () => context.push('/refund/${entry.id}'),
-                ),
-              LedgerButton(
-                label: strings.deleteEntry,
-                onPressed: _busy ? null : () => _change(entry, restore: false),
-              ),
-            ],
-          ],
-        ),
-        const SizedBox(height: LedgerSpace.md),
         if (kind == TransactionKind.expense && !moved && !deleted)
           EntryReimbursement(entry, catalog),
         if (!moved) EntryAttachments(entry),

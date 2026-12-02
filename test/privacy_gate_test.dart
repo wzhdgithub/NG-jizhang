@@ -82,8 +82,45 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('应用已锁定'), findsOneWidget);
       expect(find.text('QA ledger'), findsNothing);
+
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 480);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+      addTearDown(tester.view.reset);
+      await tester.pumpAndSettle();
+      final unlock = find.text('解锁');
+      await tester.ensureVisible(unlock);
+      await tester.pumpAndSettle();
+      expect(tester.getBottomLeft(unlock).dy, lessThan(200));
     },
   );
+
+  testWidgets('changing separate privacy controls keeps both changes', (
+    tester,
+  ) async {
+    final platform =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final settings = {'hidden': false, 'secure': false};
+    platform.setMockMethodCallHandler(securityChannel, (call) async {
+      if (call.method == 'privacy') {
+        settings.addAll(Map<String, bool>.from(call.arguments as Map));
+      }
+      return call.method == 'state' ? {...settings} : null;
+    });
+    addTearDown(() => platform.setMockMethodCallHandler(securityChannel, null));
+    final scope = ProviderContainer.test(
+      overrides: [nativePrivacyProvider.overrideWithValue(true)],
+    );
+    await scope.read(privacyControllerProvider.future);
+    final policy = scope.read(privacyControllerProvider.notifier);
+    await Future.wait([
+      policy.configure(hidden: true),
+      policy.configure(secure: true),
+    ]);
+    final current = scope.read(privacyControllerProvider).requireValue;
+    expect(current.hidden, isTrue);
+    expect(current.secure, isTrue);
+  });
 }
 
 class _SyntheticLedger extends StatelessWidget {

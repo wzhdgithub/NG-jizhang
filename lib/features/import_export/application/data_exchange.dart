@@ -53,7 +53,7 @@ Future<ImportPreview> prepareExchange(
   return repository.prepareImport(bookId, parsed, choice);
 }
 
-Future<void> saveCsvFile(
+Future<bool> saveCsvFile(
   Directory directory,
   List<List<String>> rows,
   String name,
@@ -65,7 +65,7 @@ Future<void> saveCsvFile(
     );
     final file = File.fromUri(staging.uri.resolve('ledger.csv'));
     await file.writeAsString('\uFEFF$csv', flush: true);
-    await saveLedgerDocument(file, name, 'text/csv');
+    return await saveLedgerDocument(file, name, 'text/csv');
   } finally {
     await staging.delete(recursive: true);
   }

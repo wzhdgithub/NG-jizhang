@@ -265,6 +265,34 @@ Release 通过三个 ABI、`zipalign -c -P 16 4`、64 位 ELF 的 16 KiB 装载�
 
 常规 Debug APK 已使用默认 Impeller 在 Android 15 模拟器覆盖安装并启动。通过系统无障碍树确认首页及快记实际可达，截图位于 `.phase11/screens/home-320.png` 与 `.phase11/screens/quick-entry-320.png`。签名和分发许可待用户后续确认，Release 运行和从候选向正式包的迁移待签名包验证。
 
+## 发布前产品体验审计
+
+2026-12-02。使用 Flutter 3.50.1、Windows、Android 15 API 35 4 KiB 模拟器，竖屏 320×640、mdpi。Android 操作通过隔离的 `dev.localfinance.accounting.settingsqa` 及独立 SQLite 测试库执行。实体 Redmi 在初查时连接，回归时已从 ADB 断开。
+
+| 命令或场景 | 结果 |
+| --- | --- |
+| `dart format --output=none --set-exit-if-changed lib test integration_test tool`、`flutter analyze --no-pub`、`git diff --check` | 格式和分析通过，无静态分析问题。 |
+| `flutter test --no-pub --reporter expanded` | 100/100。新增分类层级迁移、跨账本筛选合计及拆分下钻、周期引用修复、隐私和本地清空、旧备份附件同步、窄底栏及预测性返回回归。 |
+| `android/gradlew.bat :app:testDebugUnitTest --rerun` | JBR 21，5/5。Gradle 仍报告未来 Gradle 10 兼容性提示。 |
+| `flutter test --no-pub --no-uninstall --no-enable-impeller --dart-define=ACCOUNTING_SETTINGS_SANDBOX=true integration_test/release_suite.dart -d emulator-5554 --reporter expanded` | 基线 9/9，审计版断网回归 10/10，最后一批布局修复后重跑 10/10。新增空账本下四个主导航及「我的」各组页面的实际到达和返回。覆盖中文 OCR 复核、加密恢复、拆分报销、退款回收站、历史补记、统计预算和旧库。断网批次在 Wi-Fi 和移动数据关闭时运行，随后恢复原设置。 |
+| `flutter test --no-pub --reporter expanded tool/release_stress_test.dart` | 1/1，100,000 笔合成账单的 500 页、搜索、余额和汇总、删除恢复、加密归档、坏口令原账保护及第二库迁移。建库及检查 4,348 ms，全量分页 1,087 ms，备份 14,852 ms，第二库恢复 26,006 ms。Windows 单次记录。 |
+| 普通启动和进程重开 | 实际系统键盘打开即聚焦。两笔连续操作后月支出为 ¥3.00；Home 进入后台后强制结束进程并重新启动，原合计与未提交的 7 元草稿均保留。使用独立测试包和合成记录。 |
+| 系统字号和横屏 | 默认 Android 渲染设置下切换为 1.65 倍字号。320×640 下四个底栏项均可点击，640×320 横屏可在打开快记后输入首位，向下滚动可达保存。复测进程未出现 `RenderFlex overflowed`，旋转和字体恢复原设置。 |
+| 系统外观和返回 | 普通启动验证系统深色、系统取色开关及 Android `KEYCODE_BACK` 从外观回到我的。预测性返回进度、取消及提交由 Widget 测试验证，模拟器注入边缘滑动未触发返回。 |
+
+### 本地产物
+
+| `build/product-audit/` 下的文件 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| `app-debug.apk` | 198,495,899 | `886578a8c9d0d6f8276a5199328ac1c2995fe353d45f1c8d84f731c72d28ae5e` |
+| `app-release-unsigned.apk` | 88,301,936 | `45bd42a8e2317ba7fd569c63b37b777485dc73be7852c6b2ba74e40110492d9c` |
+
+使用 `flutter build apk --debug --no-pub --target-platform android-arm,android-arm64,android-x64` 和对应的有 Pub Release 构建。Release 核对三个 ABI、API 24/36、`zipalign -c -P 16 4`、64 位 ELF 装载段、原生及 Dart 许可证、OCR 模型、调试插件排除和无签名结果。
+
+`build/product-audit/screens/` 保存小屏前后、我的、深色快记、草稿重新打开、大字竖屏及大字横屏截图。原始运行记录在同目录上一级。图片使用合成账本。
+
+Debug 备份集成仍有 Drift 多实例提示，涉及独立数据库文件，备份恢复事务和原账检查通过。WebDAV 使用回环 HTTPS 测试账号及两个隔离数据库。未联系真实云账号。签名和分发待确认，未签名 APK、实体设备帧率及 16 KiB 设备运行范围详见 [产品体验审计](PRODUCT_AUDIT.md)。
+
 ## 后续策略
 
 | 测试层 | 范围 |

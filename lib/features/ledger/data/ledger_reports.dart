@@ -1,6 +1,12 @@
 part of 'drift_ledger_repository.dart';
 
-typedef AssetSlice = ({String id, String bookId, String name, BigInt minor});
+typedef AssetSlice = ({
+  String id,
+  String bookId,
+  String name,
+  BigInt minor,
+  DateTime firstDay,
+});
 typedef LedgerReport = ({
   BookTotals total,
   BookTotals previous,
@@ -155,7 +161,8 @@ extension LedgerReports on DriftLedgerRepository {
   ) async {
     final rows = await _db.rows(
       '''
-      SELECT a.id, a.book_id, a.name, b.name AS book_name, ${LedgerStore.sumSql('e.book_minor', 'asset')}
+      SELECT a.id, a.book_id, a.name, b.name AS book_name,
+        MIN(t.occurred_at) AS first_posting, ${LedgerStore.sumSql('e.book_minor', 'asset')}
       FROM transactions t JOIN transaction_entries e ON t.id = e.transaction_id
       JOIN accounts a ON e.account_id = a.id JOIN books b ON a.book_id = b.id
       WHERE t.deleted_at IS NULL AND t.occurred_at < ? AND ${_reportBookClause(scope)}
@@ -173,6 +180,11 @@ extension LedgerReports on DriftLedgerRepository {
                     ? row.read<String>('name')
                     : "${row.read<String>('book_name')} · ${row.read<String>('name')}",
                 minor: LedgerStore.sumValue(row, 'asset'),
+                firstDay: calendarDay(
+                  DateTime.fromMillisecondsSinceEpoch(
+                    row.read<int>('first_posting'),
+                  ),
+                ).start,
               ),
           ]
           ..removeWhere((item) => item.minor == BigInt.zero)

@@ -107,3 +107,9 @@ go_router 间接解析到 `material_ui`、`cupertino_ui`，当前界面由 Flutt
 - 外观、语言和账本默认账户存入 Android 私有 SharedPreferences。首次构建按保存值初始化，写入按顺序确认。失败时界面回到最近一次已保存的状态。账本默认账户只参与新草稿选择，已保存草稿及指定转账来源优先，归档或不存在的账户自动跳过。
 - Android 原生配置桥接使用 Flutter 背景任务队列。触感开关控制 Flutter Android 引擎用于系统触感的 DecorView 设置。应用版本来自包管理器；关于页合并 Flutter 许可证列表、OCR 许可及上游 Prism NOTICE。 [Flutter Android PlatformPlugin](https://github.com/flutter/flutter/blob/4d35714800/engine/src/flutter/shell/platform/android/io/flutter/plugin/platform/PlatformPlugin.java) · [Prism UI 0.1.3 NOTICE](https://github.com/chen08209/prism_ui/blob/v0.1.3/NOTICE)
 - 依用户选择保留原开发标识生成未签名 Release。Release 入口隐藏 Playground 和原型路由，Flutter 构建的 Release 注册表排除调试集成插件。正式签名和 GPL 分发方案需要确认。 [发布候选验收](RELEASE_ACCEPTANCE.md)
+
+## 发布前产品体验审计
+
+- 保留 Prism 宿主、四项目的地、快记按钮及常规尺寸下的弹簧透镜。窄窗口和放大字号采用同一玻璃材质下的分项选中样式，给每个图标和标签独立空间。短屏先展示金额和键盘，极短窗口使用一条滚动路径到达保存及其余控件。
+- 流水分页与汇总共享 SQL 条件，合计按账本币种分开。统计下钻明确拆分贡献与整笔金额。跨账本迁移在原事务按完整分类路径建映射。历史预算、模板和周期规则引用参与分类删除校验。
+- 本地清空前确认 WebDAV 已断开，继续由数据库事务排除运行中的同步任务。附件同步区分远端已发布事件和本地待上传序列，允许旧备份重放。变更沿用 SQLite v8 及锁定依赖。

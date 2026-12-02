@@ -248,12 +248,14 @@ class _DataExchangeState extends ConsumerState<DataExchangePage> {
           label: strings.downloadImportErrors,
           onPressed: _busy ? null : () => _errors(preview),
         ),
-      const SizedBox(height: LedgerSpace.sm),
-      LedgerButton(
-        label: strings.confirmImport,
-        primary: true,
-        onPressed: _busy || valid == 0 ? null : () => _commit(preview, valid),
-      ),
+      if (preview.candidates.isNotEmpty) ...[
+        const SizedBox(height: LedgerSpace.sm),
+        LedgerButton(
+          label: strings.confirmImport,
+          primary: true,
+          onPressed: _busy || valid == 0 ? null : () => _commit(preview, valid),
+        ),
+      ],
     ];
   }
 
@@ -344,23 +346,25 @@ class _DataExchangeState extends ConsumerState<DataExchangePage> {
     ref.read(ledgerRevisionProvider.notifier).changed();
     setState(() {
       _message = strings.importDone(result.imported);
-      _preview = (
-        bookId: preview.bookId,
-        candidates: [],
-        issues: preview.issues,
-      );
+      _sheet = null;
+      _choice = null;
+      _columns = {};
+      _preview = preview.issues.isEmpty
+          ? null
+          : (bookId: preview.bookId, candidates: [], issues: preview.issues);
     });
   });
 
   Future<void> _errors(ImportPreview preview) => _action(() async {
     final strings = context.strings;
     final directory = await ref.read(privateDataDirectoryProvider.future);
-    await saveCsvFile(directory, [
+    final saved = await saveCsvFile(directory, [
       ['row', 'reason'],
       for (final item in preview.issues.entries)
         [item.key.toString(), _issueLabel(strings, item.value)],
     ], 'accounting-import-issues.csv');
-  });
+    if (saved && mounted) setState(() => _message = strings.fileSaved);
+  }, savingFile: true);
 
   Future<void> _export(LedgerCatalog catalog) => _action(() async {
     final strings = context.strings;
@@ -374,16 +378,21 @@ class _DataExchangeState extends ConsumerState<DataExchangePage> {
     }
     final repo = ref.read(ledgerRepositoryProvider);
     final directory = await ref.read(privateDataDirectoryProvider.future);
-    await saveCsvFile(
+    final saved = await saveCsvFile(
       directory,
       await repo.csvExportRows(catalog.book.id),
       'accounting.csv',
     );
-  });
+    if (saved && mounted) setState(() => _message = strings.fileSaved);
+  }, savingFile: true);
 
-  Future<void> _action(Future<void> Function() operation) async {
+  Future<void> _action(
+    Future<void> Function() operation, {
+    bool savingFile = false,
+  }) async {
     if (_busy) return;
-    final error = context.strings.importFailure;
+    final strings = context.strings;
+    final error = savingFile ? strings.fileSaveFailure : strings.importFailure;
     setState(() {
       _busy = true;
       _message = null;

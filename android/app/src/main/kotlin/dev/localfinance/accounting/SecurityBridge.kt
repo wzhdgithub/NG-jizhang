@@ -33,7 +33,7 @@ internal class SecurityBridge(private val activity: Activity, messenger: BinaryM
             when (call.method) {
                 "state" -> reply.success(vault.state() + ("biometricAvailable" to available()))
                 "privacy" -> {
-                    vault.configure(call.argument<Boolean>("hidden") == true, call.argument<Boolean>("secure") == true)
+                    vault.configure(call.argument<Boolean>("hidden"), call.argument<Boolean>("secure"))
                     updateScreenshotPolicy()
                     reply.success(null)
                 }

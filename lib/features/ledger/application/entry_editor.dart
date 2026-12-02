@@ -389,7 +389,7 @@ final class EntryEditor extends ChangeNotifier {
         categoryId: _defaultCategory(kind),
         targetId: other,
         targetAmount: '',
-        targetRate: '',
+        targetRate: _rateText(catalog.walletProfiles[other]?.valuationRate),
       ),
     );
   }
@@ -397,6 +397,7 @@ final class EntryEditor extends ChangeNotifier {
   void selectAccount(Account value, {bool receiving = false}) {
     if (!receiving && splits.isNotEmpty && value.currency != currency) return;
     if (receiving) {
+      if (value.id == input.targetId) return;
       update(
         input.copyWith(
           targetId: value.id,
@@ -407,15 +408,22 @@ final class EntryEditor extends ChangeNotifier {
         ),
       );
     } else {
+      if (value.id == input.accountId) return;
+      final targetChanges = value.id == input.targetId;
+      final destination = targetChanges
+          ? _otherAccount(value.id)
+          : input.targetId;
+      final keepReceived =
+          !targetChanges && mixedTransfer && value.currency != target!.currency;
       update(
         input.copyWith(
           accountId: value.id,
           rate: _rateText(catalog.walletProfiles[value.id]?.valuationRate),
-          targetId: value.id == input.targetId
-              ? _otherAccount(value.id)
-              : input.targetId,
-          targetAmount: '',
-          targetRate: '',
+          targetId: destination,
+          targetAmount: keepReceived ? input.targetAmount : '',
+          targetRate: targetChanges
+              ? _rateText(catalog.walletProfiles[destination]?.valuationRate)
+              : input.targetRate,
         ),
       );
     }

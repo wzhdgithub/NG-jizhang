@@ -29,14 +29,14 @@ class PrivacyPage extends ConsumerWidget {
             strings.hideAmounts,
             selected: current.hidden,
             onChanged: (hidden) =>
-                _changePrivacy(context, policy, current, hidden: hidden),
+                _changePrivacy(context, policy, hidden: hidden),
           ),
           const SizedBox(height: LedgerSpace.xs),
           CheckAction(
             strings.secureScreens,
             selected: current.secure,
             onChanged: (secure) =>
-                _changePrivacy(context, policy, current, secure: secure),
+                _changePrivacy(context, policy, secure: secure),
           ),
           const SizedBox(height: LedgerSpace.md),
           LedgerButton(
@@ -163,24 +163,19 @@ class QuickAmountPrivacy extends ConsumerWidget {
     return LedgerIconButton(
       glyph: privacy.hidden ? LedgerGlyphs.hide : LedgerGlyphs.eye,
       label: privacy.hidden ? strings.showAmounts : strings.hideAmounts,
-      onPressed: () =>
-          _changePrivacy(context, policy, privacy, hidden: !privacy.hidden),
+      onPressed: () => _changePrivacy(context, policy, hidden: !privacy.hidden),
     );
   }
 }
 
 Future<void> _changePrivacy(
   BuildContext context,
-  PrivacyController policy,
-  PrivacyState state, {
+  PrivacyController policy, {
   bool? hidden,
   bool? secure,
 }) async {
   try {
-    await policy.configure(
-      hidden: hidden ?? state.hidden,
-      secure: secure ?? state.secure,
-    );
+    await policy.configure(hidden: hidden, secure: secure);
   } catch (_) {
     if (!context.mounted) return;
     await showLedgerDialog<void>(

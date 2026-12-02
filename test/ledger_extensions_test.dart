@@ -1,6 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:accounting/app/bootstrap/app.dart';
+import 'package:accounting/app/bootstrap/ledger_storage.dart';
+import 'package:accounting/app/router/app_router.dart';
+import 'package:accounting/app/theme/visual_settings.dart';
 import 'package:accounting/core/database/ledger_database.dart';
 import 'package:accounting/features/ledger/application/entry_editor.dart';
 import 'package:accounting/features/ledger/application/ledger_view_models.dart';
@@ -8,6 +12,8 @@ import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/features/ledger/domain/ledger_extensions.dart';
 import 'package:drift/native.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/ledger_fixture.dart';
@@ -171,6 +177,112 @@ void main() {
       expect((await repo.generateDue(date)).entered, 0);
     },
   );
+
+  test(
+    'a blocked rule can recover with compatible account and splits',
+    () async {
+      final book = fixture.book.id;
+      final next = DateTime(2026, 12, 1, 8);
+      final blueprint = EntryBlueprint(
+        kind: TransactionKind.expense,
+        account: LedgerFixture.amount(fixture.cash, 300),
+        allocations: [LedgerFixture.split(fixture.food, 300)],
+      );
+      await repo.saveRecurringRule(
+        bookId: book,
+        name: 'Trip',
+        interval: RecurringInterval.weekly,
+        next: next,
+        enabled: true,
+        remind: false,
+        entry: blueprint,
+      );
+      await repo.removeCategory(book, fixture.food.id);
+      expect((await repo.generateDue(next)).entered, 0);
+      final blocked = (await repo.recurringRules(book)).single;
+      expect(blocked.blocked, isTrue);
+      await repo.saveRecurringRule(
+        bookId: book,
+        name: blocked.name,
+        interval: blocked.interval,
+        next: blocked.next,
+        enabled: true,
+        remind: false,
+        previous: blocked,
+        entry: EntryBlueprint(
+          kind: blueprint.kind,
+          account: AccountAmount(fixture.card.id, blueprint.account.amount),
+          allocations: [LedgerFixture.split(fixture.travel, 300)],
+        ),
+      );
+      expect((await repo.generateDue(next)).entered, 1);
+      expect((await repo.generateDue(next)).entered, 0);
+      final bill = (await repo.list(book)).single;
+      expect(bill.accountId, fixture.card.id);
+      expect(bill.categoryId, fixture.travel.id);
+      expect(
+        (await repo.recurringRules(book)).single.next,
+        DateTime(2026, 12, 8, 8),
+      );
+      expect(await repo.checkIntegrity(), isEmpty);
+    },
+  );
+
+  testWidgets('edit recurring can repair an archived category in place', (
+    tester,
+  ) async {
+    final book = fixture.book.id;
+    final next = DateTime.now().subtract(const Duration(days: 1));
+    await tester.runAsync(() async {
+      await repo.activateBook(book);
+      await repo.saveRecurringRule(
+        bookId: book,
+        name: 'QA recurring repair',
+        interval: RecurringInterval.weekly,
+        next: next,
+        enabled: true,
+        remind: false,
+        entry: EntryBlueprint(
+          kind: TransactionKind.expense,
+          account: LedgerFixture.amount(fixture.cash, 300),
+          allocations: [LedgerFixture.split(fixture.food, 300)],
+        ),
+      );
+      await repo.removeCategory(book, fixture.food.id);
+      await repo.generateDue(next);
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          initialLocationProvider.overrideWithValue('/recurring'),
+          ledgerDatabaseProvider.overrideWithValue(db),
+          deviceAppearanceProvider.overrideWith(
+            (ref) async => (accent: null, lowMemory: true),
+          ),
+        ],
+        child: const AccountingApp(locale: Locale('en')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final rule = find.text('QA recurring repair');
+    await tester.tap(rule);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(fixture.food.name));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(fixture.travel.name));
+    await tester.pumpAndSettle();
+    final apply = find.text('Apply');
+    await tester.ensureVisible(apply);
+    await tester.tap(apply);
+    await tester.pumpAndSettle();
+    expect(find.text('Edit recurring rule'), findsNothing);
+    await tester.runAsync(() async {
+      final repaired = (await repo.recurringRules(book)).single;
+      expect(repaired.blocked, isFalse);
+      expect(repaired.entry.allocations.single.categoryId, fixture.travel.id);
+      expect((await repo.list(book)).single.categoryId, fixture.travel.id);
+    });
+  });
 
   test('partial reimbursement offsets expense, credits chosen account and supports recovery', () async {
     final book = fixture.book.id;

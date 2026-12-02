@@ -80,9 +80,11 @@ class _PrivacyGateState extends ConsumerState<PrivacyGate>
                             )
                           : Text(context.strings.pleaseWait),
                     )
-                  : _UnlockScreen(
-                      biometric:
-                          current.biometric && current.biometricAvailable,
+                  : Overlay.wrap(
+                      child: _UnlockScreen(
+                        biometric:
+                            current.biometric && current.biometricAvailable,
+                      ),
                     ),
             ),
           ),
@@ -142,38 +144,43 @@ class _UnlockState extends ConsumerState<_UnlockScreen> {
   Widget build(BuildContext context) {
     final strings = context.strings;
     return SafeArea(
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(LedgerSpace.lg),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 370),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                PageHeading(title: strings.lockTitle),
-                LedgerTextField(
-                  label: strings.appPassword,
-                  initial: '',
-                  password: true,
-                  onChanged: (value) => _value = value,
-                  onSubmitted: (_) => _attempt(biometric: false),
-                ),
-                if (_error != null)
-                  Text(_error!, style: LedgerType.label(context.tones.warm)),
-                const SizedBox(height: LedgerSpace.md),
-                LedgerButton(
-                  label: strings.unlock,
-                  primary: true,
-                  onPressed: _busy ? null : () => _attempt(biometric: false),
-                ),
-                if (widget.biometric) ...[
-                  const SizedBox(height: LedgerSpace.xs),
-                  LedgerButton(
-                    label: strings.fingerprint,
-                    onPressed: _busy ? null : () => _attempt(biometric: true),
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(LedgerSpace.lg),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 370),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  PageHeading(title: strings.lockTitle),
+                  LedgerTextField(
+                    label: strings.appPassword,
+                    initial: '',
+                    password: true,
+                    onChanged: (value) => _value = value,
+                    onSubmitted: (_) => _attempt(biometric: false),
                   ),
+                  if (_error != null)
+                    Text(_error!, style: LedgerType.label(context.tones.warm)),
+                  const SizedBox(height: LedgerSpace.md),
+                  LedgerButton(
+                    label: strings.unlock,
+                    primary: true,
+                    onPressed: _busy ? null : () => _attempt(biometric: false),
+                  ),
+                  if (widget.biometric) ...[
+                    const SizedBox(height: LedgerSpace.xs),
+                    LedgerButton(
+                      label: strings.fingerprint,
+                      onPressed: _busy ? null : () => _attempt(biometric: true),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),

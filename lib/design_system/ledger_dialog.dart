@@ -1,6 +1,7 @@
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/security/presentation/privacy_scope.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
@@ -110,6 +111,8 @@ class LedgerTextField extends StatefulWidget {
     this.password = false,
     this.sensitiveAmount = false,
     this.autocorrect = true,
+    this.autofocus = false,
+    this.showLabel = true,
   });
 
   final String label;
@@ -121,6 +124,8 @@ class LedgerTextField extends StatefulWidget {
   final bool password;
   final bool sensitiveAmount;
   final bool autocorrect;
+  final bool autofocus;
+  final bool showLabel;
 
   @override
   State<LedgerTextField> createState() => _LedgerTextFieldState();
@@ -140,11 +145,16 @@ class _LedgerTextFieldState extends State<LedgerTextField> {
   @override
   Widget build(BuildContext context) {
     final colors = context.tones;
+    final obscured =
+        widget.password ||
+        (widget.sensitiveAmount && AmountPrivacy.hides(context));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(widget.label, style: LedgerType.label(colors.muted)),
-        const SizedBox(height: LedgerSpace.xs),
+        if (widget.showLabel) ...[
+          Text(widget.label, style: LedgerType.label(colors.muted)),
+          const SizedBox(height: LedgerSpace.xs),
+        ],
         DecoratedBox(
           decoration: BoxDecoration(
             color: colors.background,
@@ -155,22 +165,27 @@ class _LedgerTextFieldState extends State<LedgerTextField> {
             padding: const EdgeInsets.all(LedgerSpace.sm),
             child: Semantics(
               label: widget.label,
-              child: EditableText(
+              child: prism.TextField(
+                decoration: null,
                 controller: _controller,
                 focusNode: _focus,
                 style: LedgerType.body(colors.ink),
                 cursorColor: colors.accent,
-                backgroundCursorColor: colors.muted,
-                selectionColor: colors.accent.withValues(alpha: .25),
                 keyboardType: widget.keyboard,
-                obscureText:
-                    widget.password ||
-                    (widget.sensitiveAmount && AmountPrivacy.hides(context)),
-                enableSuggestions: !widget.password && widget.autocorrect,
-                autocorrect: !widget.password && widget.autocorrect,
+                autofocus: widget.autofocus,
+                obscureText: obscured,
+                enableSuggestions: !obscured && widget.autocorrect,
+                autocorrect: !obscured && widget.autocorrect,
+                enableIMEPersonalizedLearning:
+                    !widget.password &&
+                    !widget.sensitiveAmount &&
+                    widget.autocorrect,
+                textInputAction: widget.multiline
+                    ? TextInputAction.newline
+                    : TextInputAction.done,
                 onChanged: widget.onChanged,
                 onSubmitted: widget.onSubmitted,
-                maxLines: widget.multiline ? 4 : 1,
+                maxLines: widget.multiline && !obscured ? 4 : 1,
                 minLines: 1,
               ),
             ),
@@ -193,27 +208,39 @@ Future<String?> askLedgerText(
   return showLedgerDialog<String>(
     context,
     title: label,
-    body: (dialog) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        LedgerTextField(
-          label: label,
-          initial: initial,
-          keyboard: keyboard,
-          multiline: multiline,
-          sensitiveAmount: sensitiveAmount,
-          onChanged: (input) => value = input,
-          onSubmitted: multiline
-              ? null
-              : (input) => Navigator.of(dialog).pop(input),
-        ),
-        const SizedBox(height: LedgerSpace.md),
-        LedgerButton(
-          label: dialog.strings.apply,
-          primary: true,
-          onPressed: () => Navigator.of(dialog).pop(value),
-        ),
-      ],
-    ),
+    body: (dialog) {
+      final route = ModalRoute.of(dialog)!;
+      void submit(String input) {
+        if (!route.isActive) return;
+        final navigator = Navigator.of(dialog);
+        // The selection toolbar is a Prism popup route. A keyboard submit
+        // can arrive while it still sits above this dialog.
+        navigator.popUntil((candidate) => identical(candidate, route));
+        navigator.pop(input);
+      }
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LedgerTextField(
+            label: label,
+            initial: initial,
+            keyboard: keyboard,
+            autofocus: true,
+            showLabel: false,
+            multiline: multiline,
+            sensitiveAmount: sensitiveAmount,
+            onChanged: (input) => value = input,
+            onSubmitted: multiline ? null : submit,
+          ),
+          const SizedBox(height: LedgerSpace.md),
+          LedgerButton(
+            label: dialog.strings.apply,
+            primary: true,
+            onPressed: () => submit(value),
+          ),
+        ],
+      );
+    },
   );
 }

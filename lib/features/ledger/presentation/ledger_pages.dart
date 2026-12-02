@@ -16,6 +16,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:prism_ui/icons/glyph.dart';
 import 'package:prism_ui/icons/glyphs.dart';
 import 'package:prism_ui/icons/glyph_icon.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
@@ -117,81 +118,133 @@ class LiveProfilePage extends StatelessWidget {
     return _CatalogPage(
       title: strings.profile,
       content: (context, catalog) => [
-        BudgetShortcut(book: catalog.book),
-        const LedgerRule(),
-        LedgerOption(
-          title: strings.manageBooks,
-          glyph: LedgerGlyphs.book,
-          onPressed: () => context.push('/books'),
-        ),
-        const LedgerRule(),
-        LedgerOption(
-          title: strings.manageCategories,
-          glyph: LedgerGlyphs.bag,
-          onPressed: () => context.push('/categories'),
-        ),
-        const LedgerRule(),
-        LedgerOption(
-          title: strings.manageTags,
-          glyph: LedgerGlyphs.chart,
-          onPressed: () => context.push('/tags'),
-        ),
-        const LedgerRule(),
-        LedgerOption(
-          title: strings.recycleBin,
-          glyph: LedgerGlyphs.delete,
-          onPressed: () => context.push('/recycle'),
-        ),
-        if (!kReleaseMode) ...[
-          const LedgerRule(),
-          LedgerOption(
-            title: strings.playground,
-            glyph: LedgerGlyphs.glass,
-            onPressed: () => context.push('/playground'),
+        _ProfileGroup(strings.bookAndBudget, [
+          BudgetShortcut(book: catalog.book),
+          _option(context, strings.manageBooks, LedgerGlyphs.book, '/books'),
+          _option(
+            context,
+            strings.manageCategories,
+            LedgerGlyphs.bag,
+            '/categories',
           ),
-        ],
-        for (final (label, glyph, route) in [
-          (
-            context.strings.recurringEntries,
+          _option(context, strings.manageTags, LedgerGlyphs.tag, '/tags'),
+          _option(context, strings.recycleBin, LedgerGlyphs.delete, '/recycle'),
+        ]),
+        _ProfileGroup(strings.entryTools, [
+          _option(
+            context,
+            strings.captureTitle,
+            LedgerGlyphs.phone,
+            '/capture',
+          ),
+          _option(
+            context,
+            strings.recurringEntries,
             LedgerGlyphs.calendar,
             '/recurring',
           ),
-          (context.strings.entryTemplates, LedgerGlyphs.book, '/templates'),
-          (
-            context.strings.reimbursements,
+          _option(
+            context,
+            strings.entryTemplates,
+            LedgerGlyphs.book,
+            '/templates',
+          ),
+          _option(
+            context,
+            strings.reimbursements,
             LedgerGlyphs.wallet,
             '/reimbursements',
           ),
-        ]) ...[
-          const LedgerRule(),
-          LedgerOption(
-            title: label,
-            glyph: glyph,
-            onPressed: () => context.push(route),
+        ]),
+        _ProfileGroup(strings.dataAndPrivacy, [
+          _option(context, strings.privacyCenter, LedgerGlyphs.eye, '/privacy'),
+          _option(context, strings.dataCenter, LedgerGlyphs.book, '/backups'),
+          _option(context, strings.cloudTitle, LedgerGlyphs.chart, '/webdav'),
+          _option(
+            context,
+            strings.transferCsv,
+            LedgerGlyphs.wallet,
+            '/data-exchange',
           ),
-        ],
-        for (final (label, glyph, route) in [
-          (strings.privacyCenter, LedgerGlyphs.eye, '/privacy'),
-          (strings.captureTitle, LedgerGlyphs.book, '/capture'),
-          (strings.androidServices, LedgerGlyphs.phone, '/android'),
-          (strings.dataCenter, LedgerGlyphs.book, '/backups'),
-          (strings.cloudTitle, LedgerGlyphs.chart, '/webdav'),
-          (strings.transferCsv, LedgerGlyphs.wallet, '/data-exchange'),
-        ]) ...[
-          const LedgerRule(),
-          LedgerOption(
-            title: label,
-            glyph: glyph,
-            onPressed: () => context.push(route),
+        ]),
+        _ProfileGroup(strings.appPreferences, [
+          _option(
+            context,
+            strings.appearance,
+            LedgerGlyphs.glass,
+            '/preferences',
           ),
+          _option(
+            context,
+            strings.androidServices,
+            LedgerGlyphs.phone,
+            '/android',
+          ),
+          _option(context, strings.aboutApp, LedgerGlyphs.book, '/about'),
+          if (!kReleaseMode)
+            _option(
+              context,
+              strings.playground,
+              LedgerGlyphs.glass,
+              '/playground',
+            ),
+        ]),
+      ],
+    );
+  }
+
+  Widget _option(
+    BuildContext context,
+    String label,
+    Glyph glyph,
+    String path,
+  ) => LedgerOption(
+    title: label,
+    glyph: glyph,
+    compact: true,
+    onPressed: () => context.push(path),
+  );
+}
+
+class _ProfileGroup extends StatelessWidget {
+  const _ProfileGroup(this.title, this.rows);
+
+  final String title;
+  final List<Widget> rows;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: LedgerSpace.sm),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeading(title),
+        for (final (index, row) in rows.indexed) ...[
+          if (index != 0) const LedgerRule(),
+          row,
         ],
-        SectionHeading(strings.appearance),
-        AppearanceControls(catalog: catalog),
-        const LedgerRule(),
-        LedgerOption(
-          title: strings.aboutApp,
-          glyph: LedgerGlyphs.book,
-          onPressed: () => context.push('/about'),
+      ],
+    ),
+  );
+}
+
+class AppearanceSettingsPage extends ConsumerWidget {
+  const AppearanceSettingsPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final provider = ledgerCatalogProvider(context.strings.localeName);
+    return LedgerScroll(
+      heading: PageHeading(
+        title: context.strings.appearance,
+        compact: true,
+        onBack: () => ledgerBack(context),
+      ),
+      children: [
+        LedgerResult(
+          value: ref.watch(provider),
+          retry: () => ref.invalidate(provider),
+          builder: (catalog) => AppearanceControls(catalog: catalog),
         ),
       ],
     );
@@ -242,7 +295,7 @@ class _CatalogPage extends ConsumerWidget {
     return LedgerScroll(
       bottomSpace: LedgerDock.contentInset(context),
       children: [
-        PageHeading(title: title, eyebrow: catalog.value?.book.name),
+        PageHeading(title: title, compact: true),
         LedgerResult(
           value: catalog,
           retry: () => ref.invalidate(provider),

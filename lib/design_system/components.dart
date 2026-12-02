@@ -345,6 +345,7 @@ class LedgerOption extends StatelessWidget {
     this.iconColor,
     this.trailing,
     this.onPressed,
+    this.compact = false,
   });
 
   final String title;
@@ -353,19 +354,20 @@ class LedgerOption extends StatelessWidget {
   final Color? iconColor;
   final Widget? trailing;
   final VoidCallback? onPressed;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.tones;
     final row = Padding(
-      padding: const EdgeInsets.symmetric(
-        vertical: LedgerSpace.sm,
+      padding: EdgeInsets.symmetric(
+        vertical: compact ? LedgerSpace.xs : LedgerSpace.sm,
         horizontal: LedgerSpace.xxs,
       ),
       child: Row(
         children: [
           SizedBox.square(
-            dimension: 40,
+            dimension: compact ? 32 : 40,
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: colors.highlight,

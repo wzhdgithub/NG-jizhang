@@ -100,6 +100,13 @@ void main() {
         await screen.see(find.text('收入 ¥2,450.00'));
         await screenshot('home');
         await screen.tap(find.text('记一笔'));
+        expect(find.text('1').hitTestable(), findsOneWidget);
+        await screen.typeAmount('1÷0');
+        await screen.see(find.text('请输入有效金额'));
+        for (var digit = 0; digit < 3; digit++) {
+          await screen.tap(labeled('删除一位'));
+        }
+        expect(screen.amount, '¥0');
         await screen.see(find.text('居住'));
         await screenshot('categories');
         await screen.tap(find.text('餐饮').last);

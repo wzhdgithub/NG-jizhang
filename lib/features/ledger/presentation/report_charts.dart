@@ -58,11 +58,17 @@ class _ReportTrendState extends State<ReportTrend> {
       (max, value) => value.abs() > max ? value.abs() : max,
     );
     final negative = values.any((value) => value.isNegative);
-    final point = widget.points[_selected ?? widget.points.length - 1];
+    final selection = _selected ?? widget.points.length - 1;
+    final point = widget.points[selection];
     final show =
         max > BigInt.one || values.any((value) => value != BigInt.zero);
     String amount(BigInt minor) =>
         visibleLedgerMoney(context, widget.currency, minor, strings.localeName);
+    final drillLabel = switch (_flow) {
+      CategoryKind.income => '${strings.reportSegment} · ${strings.income}',
+      CategoryKind.expense => '${strings.reportSegment} · ${strings.expense}',
+      null => strings.reportSegment,
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -92,6 +98,16 @@ class _ReportTrendState extends State<ReportTrend> {
                     getDrawingHorizontalLine: (_) =>
                         FlLine(color: colors.line, strokeWidth: 1),
                   ),
+                  extraLinesData: ExtraLinesData(
+                    extraLinesOnTop: false,
+                    verticalLines: [
+                      VerticalLine(
+                        x: selection.toDouble(),
+                        color: colors.muted,
+                        strokeWidth: 1,
+                      ),
+                    ],
+                  ),
                   lineBarsData: [
                     for (final (index, series) in lines.indexed)
                       LineChartBarData(
@@ -103,8 +119,11 @@ class _ReportTrendState extends State<ReportTrend> {
                             ),
                         ],
                         color: index == 0 ? colors.accent : colors.warm,
+                        dashArray: index == 0 ? null : const [5, 3],
                         barWidth: 2.5,
-                        dotData: FlDotData(show: series.length <= 12),
+                        dotData: FlDotData(
+                          checkToShowDot: (spot, _) => spot.x == selection,
+                        ),
                       ),
                   ],
                   lineTouchData: LineTouchData(
@@ -139,8 +158,17 @@ class _ReportTrendState extends State<ReportTrend> {
         if (widget.assets)
           DetailValue(strings.reportCloseValue, amount(point.netAssets))
         else ...[
-          DetailValue(strings.income, amount(point.flow.income)),
-          DetailValue(strings.expense, amount(point.flow.expense)),
+          _TrendValue(
+            label: strings.income,
+            amount: amount(point.flow.income),
+            color: show ? colors.accent : null,
+          ),
+          _TrendValue(
+            label: strings.expense,
+            amount: amount(point.flow.expense),
+            color: show ? colors.warm : null,
+            dashed: true,
+          ),
         ],
         const SizedBox(height: LedgerSpace.xs),
         Wrap(
@@ -170,11 +198,47 @@ class _ReportTrendState extends State<ReportTrend> {
                     },
             ),
             LedgerButton(
-              label: strings.reportSegment,
+              label: drillLabel,
               onPressed: () => widget.onDrill(point, _flow),
             ),
           ],
         ),
+      ],
+    );
+  }
+}
+
+class _TrendValue extends StatelessWidget {
+  const _TrendValue({
+    required this.label,
+    required this.amount,
+    required this.color,
+    this.dashed = false,
+  });
+
+  final String label;
+  final String amount;
+  final Color? color;
+  final bool dashed;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = DetailValue(label, amount);
+    if (color == null) return value;
+    Widget mark(double width) => ColoredBox(
+      color: color!,
+      child: SizedBox(width: width, height: 2),
+    );
+    return Row(
+      children: [
+        if (dashed) ...[
+          mark(6),
+          const SizedBox(width: 3),
+          mark(6),
+        ] else
+          mark(15),
+        const SizedBox(width: LedgerSpace.xs),
+        Expanded(child: value),
       ],
     );
   }

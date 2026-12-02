@@ -4,6 +4,7 @@ import 'package:accounting/app/theme/visual_settings.dart';
 import 'package:accounting/design_system/glass/ledger_dock.dart';
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/glass/glass_playground_page.dart';
+import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/features/prototype/accounts/accounts_page.dart';
 import 'package:accounting/features/prototype/insights/insights_page.dart';
 import 'package:accounting/features/prototype/ledger/dashboard_page.dart';
@@ -156,6 +157,54 @@ void main() {
     },
   );
 
+  testWidgets('keeps the compact dock destinations independently tappable', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.65;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _start(tester, locale: const Locale('en'));
+    final dock = find.byType(LedgerDock);
+    for (final (label, page) in [
+      ('Insights', InsightsPage),
+      ('Assets', AccountsPage),
+      ('Profile', ProfilePage),
+      ('Ledger', DashboardPage),
+    ]) {
+      await _tap(tester, find.descendant(of: dock, matching: find.text(label)));
+      expect(find.byType(page), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('opens a single-field dialog ready to type and select text', (
+    tester,
+  ) async {
+    await _start(tester, locale: const Locale('en'));
+    final context = tester.element(find.byType(DashboardPage));
+    String? result;
+    askLedgerText(context, 'Memo', 'Market shopping').then((value) {
+      result = value;
+    });
+    await tester.pumpAndSettle();
+    final field = find.byType(EditableText);
+    expect(tester.widget<EditableText>(field).focusNode.hasFocus, isTrue);
+    expect(find.text('Memo'), findsOneWidget);
+    await tester.longPress(field);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<EditableText>(field).controller.selection.isCollapsed,
+      isFalse,
+    );
+    await tester.enterText(field, 'Groceries');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(result, 'Groceries');
+  });
+
   testWidgets(
     'loads the independent playground and retains the stage 00 capture probe',
     (tester) async {
@@ -219,9 +268,12 @@ void main() {
       expect(find.text('预算上限'), findsOneWidget);
 
       expect(await gesture('startBackGesture', 0), isTrue);
-      await gesture('updateBackGestureProgress', .8);
+      await gesture('updateBackGestureProgress', .45);
       await tester.pump();
+      final position = tester.getCenter(find.text('预算上限'));
       await gesture('commitBackGesture');
+      await tester.pump();
+      expect(tester.getCenter(find.text('预算上限')).dx, closeTo(position.dx, 1));
       await tester.pumpAndSettle();
       expect(find.byType(DashboardPage), findsOneWidget);
       expect(find.text('预算上限'), findsNothing);

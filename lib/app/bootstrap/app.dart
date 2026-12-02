@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:accounting/app/bootstrap/ledger_storage.dart';
 import 'package:accounting/app/router/app_router.dart';
 import 'package:accounting/app/theme/app_theme.dart';
+import 'package:accounting/app/theme/prism_strings.dart';
 import 'package:accounting/app/theme/visual_settings.dart';
 import 'package:accounting/features/backup/application/backup_actions.dart';
 import 'package:accounting/features/auto_entry/application/android_feature_lifecycle.dart';
@@ -65,6 +66,7 @@ class AccountingApp extends ConsumerWidget {
       locale: locale ?? (language == null ? null : Locale(language)),
       localizationsDelegates: const [
         AppLocalizations.delegate,
+        PrismStrings.delegate,
         GlobalWidgetsLocalizations.delegate,
       ],
       supportedLocales: AppLocalizations.supportedLocales,

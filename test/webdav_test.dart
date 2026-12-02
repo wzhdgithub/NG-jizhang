@@ -144,10 +144,16 @@ void main() {
       occurredAt: LedgerFixture.at,
       memo: 'A',
     );
+    final remoteCard = await remote.createAccount(
+      bookId: draft.book.id,
+      name: draft.card.name,
+      currency: draft.card.currency,
+      kind: draft.card.kind,
+    );
     await remote.replace(
       id: initial.id,
       expectedVersion: original.version,
-      draft: draft.expense(1350),
+      draft: draft.expense(1350, account: remoteCard),
       occurredAt: LedgerFixture.at,
       memo: 'B',
     );
@@ -157,6 +163,11 @@ void main() {
     final conflict = (await a.conflicts()).single;
     expect(conflict.current?.memo, 'A');
     expect(conflict.incoming.memo, 'B');
+    final comparison = await a.compare(conflict);
+    expect(comparison.current?.accounts[draft.cash.id], draft.cash.name);
+    expect(comparison.incoming.accounts[remoteCard.id], remoteCard.name);
+    expect(comparison.incoming.categories[draft.food.id], draft.food.name);
+    expect(comparison.incoming.reimbursement, isTrue);
     await a.resolve(
       conflict.operationId,
       expectedVersion: conflict.current!.version,
@@ -219,6 +230,62 @@ void main() {
       expect(await draft.repo.attachments(bill.id), isEmpty);
     },
   );
+
+  test('an older restore resumes the same attachment stream without losing locally queued images', () async {
+    final source = await LedgerFixture.create(first);
+    final bill = await source.post(source.expense(1000));
+    final backups = LedgerBackups(firstDir, first);
+    final profile = dav.profile(attachments: true);
+    final sender = CloudSync(
+      connection(profile),
+      SyncLedger(first, profile.scope),
+      firstDir,
+    );
+    final target = CloudSync(
+      connection(profile),
+      SyncLedger(second, profile.scope),
+      secondDir,
+    );
+    final receiver = DriftLedgerRepository(second);
+
+    Future<void> attach(int value) => source.repo.addAttachment(bill.id, (
+      image: Uint8List.fromList([value]),
+      thumbnail: Uint8List.fromList([value]),
+    ));
+
+    await attach(1);
+    final older = await backups.create();
+    await attach(2);
+    await sender.run();
+    await target.run();
+    final before = await receiver.attachments(bill.id);
+    expect(
+      before.map((image) => image.thumbnail.single),
+      unorderedEquals([1, 2]),
+    );
+    final sentId = before
+        .singleWhere((image) => image.thumbnail.single == 2)
+        .id;
+    await source.repo.removeAttachment(bill.id, sentId);
+    await attach(3);
+    await sender.run();
+    await target.run();
+
+    await backups.restore(older);
+    await attach(4);
+    for (var i = 0; i < 2; i++) {
+      await sender.run();
+      await target.run();
+    }
+    for (final repo in [source.repo, receiver]) {
+      expect(
+        (await repo.attachments(bill.id))
+            .map((image) => image.thumbnail.single),
+        unorderedEquals([1, 3, 4]),
+      );
+      expect(await repo.checkIntegrity(), isEmpty);
+    }
+  });
 
   test('encrypted stream requires the shared password and uses a separate plain namespace', () async {
     final draft = await LedgerFixture.create(first);

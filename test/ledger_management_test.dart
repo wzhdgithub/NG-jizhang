@@ -4,6 +4,7 @@ import 'package:accounting/core/database/ledger_database.dart';
 import 'package:accounting/core/money/money.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
+import 'package:accounting/features/ledger/domain/ledger_extensions.dart';
 import 'package:accounting/features/ledger/domain/ledger_management.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -31,6 +32,100 @@ void main() {
     book = fixture.book.id;
   });
   tearDown(() => db.close());
+
+  test(
+    'filtered period and calendar totals match searches across currencies',
+    () async {
+      final first = DateTime(2026, 11, 27, 12);
+      final next = DateTime(2026, 11, 28, 12);
+      final tag = await repo.saveTag(book, 'Synthetic tagged purchase');
+      final original = await repo.post(
+        bookId: book,
+        draft: CashFlow.expense(LedgerFixture.amount(fixture.cash, 900), [
+          LedgerFixture.split(fixture.food, 700),
+          LedgerFixture.split(fixture.travel, 200),
+        ]),
+        occurredAt: first,
+        memo: _term,
+      );
+      final refund = await repo.post(
+        bookId: book,
+        draft: Refund(original.id, [LedgerFixture.split(fixture.food, 300)]),
+        occurredAt: next,
+        memo: _term,
+      );
+      for (final bill in [original, refund]) {
+        await repo.setEntryTags(pick(bill), {tag.id});
+      }
+      await fixture.post(
+        fixture.expense(200, account: fixture.card),
+        occurredAt: first,
+      );
+      await fixture.post(fixture.expense(950), occurredAt: first);
+
+      final usd = Currency('USD', 2);
+      final other = await repo.createBook('Synthetic USD ledger', usd);
+      final wallet = await repo.createAccount(
+        bookId: other.id,
+        name: 'QA USD cash',
+        currency: usd,
+        kind: AccountKind.asset,
+      );
+      final category = await repo.createCategory(
+        bookId: other.id,
+        name: 'Synthetic USD category',
+        kind: CategoryKind.expense,
+      );
+      await repo.post(
+        bookId: other.id,
+        draft: CashFlow.expense(LedgerFixture.amount(wallet, 1000), [
+          LedgerFixture.split(category, 1000),
+        ]),
+        occurredAt: first,
+        memo: _term,
+      );
+
+      final filter = ActivityFilter(
+        text: '%',
+        range: calendarMonth(first),
+        accountId: fixture.cash.id,
+        categoryId: fixture.food.id,
+        tagId: tag.id,
+        flow: CategoryKind.expense,
+        valuationCurrency: fixture.book.currency.code,
+        minimum: 300,
+        maximum: 900,
+      );
+      final hits = await repo.searchActivity(filter, limit: 1);
+      expect(hits.single.entry.cursor.id, refund.id);
+      expect(hits.single.categoryContribution, -300);
+      final purchase = (await repo.searchActivity(filter)).last;
+      expect(purchase.entry.cursor.id, original.id);
+      expect(purchase.worth, 900);
+      expect(purchase.categoryContribution, 700);
+      final total = (await repo.activityTotals(filter)).values.single;
+      expect(total.expense, BigInt.from(600));
+      expect(total.income, BigInt.zero);
+      final byDay = await repo.activityTotalsByDay(filter, first);
+      expect(byDay.map((day, total) => MapEntry(day, total.expense)), {
+        first.day: BigInt.from(900),
+        next.day: BigInt.from(-300),
+      });
+      final crossBook = ActivityFilter(text: '%', range: calendarMonth(first));
+      final otherHit = (await repo.searchActivity(crossBook))
+          .singleWhere((hit) => hit.bookId == other.id);
+      expect(otherHit.categoryName, category.name);
+      expect(
+        (await repo.activityTotals(crossBook))[usd]?.expense,
+        BigInt.from(1000),
+      );
+      expect(
+        (await repo.activityTotals(ActivityFilter(valuationCurrency: 'USD')))
+            .keys,
+        [usd],
+      );
+    },
+  );
 
   test(
     'category aliases retain historical allocations and tags are versioned',
@@ -369,6 +464,118 @@ void main() {
       expect(await repo.checkIntegrity(), isEmpty);
     },
   );
+
+  test('cross-book move matches the complete category path', () async {
+    final target = await repo.createBook('Travel', fixture.book.currency);
+    await repo.createAccount(
+      bookId: target.id,
+      name: fixture.cash.name,
+      currency: fixture.cash.currency,
+      kind: fixture.cash.kind,
+    );
+    Future<CategoryProfile> child(String bookId, String root) =>
+        repo.saveCategory(
+          bookId: bookId,
+          name: 'Coffee',
+          kind: CategoryKind.expense,
+          parentId: root,
+          position: 0,
+          hidden: false,
+          archived: false,
+          decoration: decoration,
+        );
+    final source = await child(book, fixture.food.id);
+    final wrongRoot = await repo.createCategory(
+      bookId: target.id,
+      name: 'Gifts',
+      kind: CategoryKind.expense,
+    );
+    final wrongLeaf = await child(target.id, wrongRoot.id);
+    final bill = await fixture.post(
+      CashFlow.expense(LedgerFixture.amount(fixture.cash, 375), [
+        LedgerFixture.split(source.category, 375),
+      ]),
+    );
+
+    await repo.moveEntries([pick(bill)], target.id);
+
+    final moved = (await repo.list(target.id)).single;
+    final catalog = await repo.catalogForBook(target.id);
+    final leaf = catalog.categoryProfiles[moved.categoryId]!;
+    expect(leaf.category.id, isNot(wrongLeaf.category.id));
+    expect(leaf.category.name, source.category.name);
+    expect(catalog.categories[leaf.parentId]?.name, fixture.food.name);
+    expect((await repo.totals(target.id)).expense, BigInt.from(375));
+    expect((await repo.totals(book)).expense, BigInt.zero);
+    expect(await repo.checkIntegrity(), isEmpty);
+  });
+
+  test('category removal preserves budget and preset references', () async {
+    final budgetCategory = fixture.food;
+    final templateCategory = fixture.travel;
+    final recurringCategory = await repo.createCategory(
+      bookId: book,
+      name: 'Subscriptions',
+      kind: CategoryKind.expense,
+    );
+    EntryBlueprint blueprint(Category category) => EntryBlueprint(
+      kind: TransactionKind.expense,
+      account: LedgerFixture.amount(fixture.cash, 100),
+      allocations: [LedgerFixture.split(category, 100)],
+    );
+    await repo.saveBudget(
+      bookId: book,
+      categoryId: budgetCategory.id,
+      range: calendarMonth(DateTime(2026, 12)),
+      minor: 200,
+      monthly: true,
+      rollover: false,
+    );
+    await repo.saveTemplate(book, 'Travel', blueprint(templateCategory));
+    await repo.saveRecurringRule(
+      bookId: book,
+      name: 'Subscription',
+      entry: blueprint(recurringCategory),
+      interval: RecurringInterval.monthly,
+      next: DateTime(2026, 12, 15),
+      enabled: true,
+      remind: false,
+    );
+    final protected = {
+      budgetCategory.id,
+      templateCategory.id,
+      recurringCategory.id,
+    };
+    for (final id in protected) {
+      await repo.removeCategory(book, id);
+    }
+
+    expect(
+      (await repo.categoryProfiles(book))
+          .where((item) => item.archived)
+          .map((item) => item.category.id)
+          .toSet(),
+      protected,
+    );
+    expect(
+      (await repo.budgets(book, DateTime(2026, 12))).single.plan.categoryId,
+      budgetCategory.id,
+    );
+    expect(
+      (await repo.templates(book)).single.entry.allocations.single.categoryId,
+      templateCategory.id,
+    );
+    expect(
+      (await repo.recurringRules(book))
+          .single
+          .entry
+          .allocations
+          .single
+          .categoryId,
+      recurringCategory.id,
+    );
+    expect(await repo.checkIntegrity(), isEmpty);
+  });
 
   test('asset valuation uses manual rates and falls back to original currency totals', () async {
     final usd = Currency('USD', 2);

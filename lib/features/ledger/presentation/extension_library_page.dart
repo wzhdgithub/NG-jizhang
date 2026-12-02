@@ -5,8 +5,10 @@ import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/ledger/application/entry_editor.dart';
 import 'package:accounting/features/ledger/application/extension_actions.dart';
 import 'package:accounting/features/ledger/application/ledger_view_models.dart';
+import 'package:accounting/features/ledger/application/management_view_models.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/features/ledger/domain/ledger_extensions.dart';
+import 'package:accounting/features/ledger/domain/ledger_management.dart';
 import 'package:accounting/features/ledger/presentation/entry_reimbursement.dart';
 import 'package:accounting/features/ledger/presentation/ledger_date_picker.dart';
 import 'package:accounting/features/ledger/presentation/ledger_format.dart';
@@ -239,6 +241,7 @@ Future<void> editRecurringRule(
   var enabled = previous?.enabled ?? true;
   var remind = previous?.remind ?? false;
   var interval = previous?.interval ?? RecurringInterval.monthly;
+  var blueprint = entry;
   await showManagementForm(
     context,
     previous == null ? strings.newRecurring : strings.editRecurring,
@@ -249,6 +252,12 @@ Future<void> editRecurringRule(
         initial: title,
         onChanged: (text) => title = text,
       ),
+      if (previous != null)
+        _RecurringReferences(
+          book: book,
+          entry: blueprint,
+          onChanged: (value) => redraw(() => blueprint = value),
+        ),
       LedgerButton(
         label: _interval(strings, interval),
         onPressed: () async {
@@ -309,7 +318,7 @@ Future<void> editRecurringRule(
     () => actions.saveRecurring(
       name: title,
       book: book,
-      entry: entry,
+      entry: blueprint,
       interval: interval,
       next: next,
       enabled: enabled,
@@ -317,6 +326,145 @@ Future<void> editRecurringRule(
       previous: previous,
     ),
   );
+}
+
+class _RecurringReferences extends ConsumerWidget {
+  const _RecurringReferences({
+    required this.book,
+    required this.entry,
+    required this.onChanged,
+  });
+
+  final String book;
+  final EntryBlueprint entry;
+  final ValueChanged<EntryBlueprint> onChanged;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final request = catalogForBookProvider(book);
+    return LedgerResult(
+      value: ref.watch(request),
+      retry: () => ref.invalidate(request),
+      builder: (catalog) {
+        final strings = context.strings;
+        final account = entry.account;
+        final wallets = catalog.walletProfiles.values.where(
+          (wallet) =>
+              !wallet.archived &&
+              wallet.account.currency == account.amount.currency,
+        );
+        final kind = entry.kind == TransactionKind.expense
+            ? CategoryKind.expense
+            : CategoryKind.income;
+        final categories = catalog.categoryProfiles.values.where(
+          (profile) =>
+              profile.category.kind == kind &&
+              !profile.archived &&
+              catalog.categoryProfiles[profile.parentId]?.archived != true,
+        );
+        final walletIds = wallets.map((wallet) => wallet.account.id).toSet();
+        final categoryIds = categories
+            .map((profile) => profile.category.id)
+            .toSet();
+        final invalidAccount = !walletIds.contains(account.accountId);
+        final invalidCategory = entry.allocations.any(
+          (split) => !categoryIds.contains(split.categoryId),
+        );
+        String categoryName(CategoryProfile? profile) {
+          if (profile == null) return strings.chooseCategory;
+          final parent = catalog.categories[profile.parentId];
+          return [
+            if (parent != null) parent.name,
+            profile.category.name,
+          ].join(' / ');
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (invalidAccount || invalidCategory)
+              LedgerFormError(strings.recurringBlocked),
+            LedgerOption(
+              title: strings.wallet,
+              subtitle:
+                  catalog.walletProfiles[account.accountId]?.account.name ??
+                  strings.chooseAccount,
+              glyph: LedgerGlyphs.wallet,
+              onPressed: wallets.isEmpty
+                  ? null
+                  : () async {
+                      final id = await selectLedgerOption(
+                        context,
+                        strings.chooseAccount,
+                        wallets.map(
+                          (wallet) => (wallet.account.id, wallet.account.name),
+                        ),
+                      );
+                      if (!context.mounted || id == null) return;
+                      onChanged(
+                        EntryBlueprint(
+                          kind: entry.kind,
+                          account: AccountAmount(
+                            id,
+                            account.amount,
+                            rate: account.rate,
+                          ),
+                          allocations: entry.allocations,
+                          memo: entry.memo,
+                        ),
+                      );
+                    },
+            ),
+            for (final (index, split) in entry.allocations.indexed)
+              LedgerOption(
+                title: categoryName(catalog.categoryProfiles[split.categoryId]),
+                subtitle: entry.allocations.length == 1
+                    ? strings.category
+                    : visibleLedgerMoney(
+                        context,
+                        account.amount.currency,
+                        BigInt.from(split.minor),
+                        strings.localeName,
+                      ),
+                glyph: LedgerGlyphs.bag,
+                onPressed: categories.isEmpty
+                    ? null
+                    : () async {
+                        final used = {
+                          for (final (position, other)
+                              in entry.allocations.indexed)
+                            if (position != index) other.categoryId,
+                        };
+                        final id = await selectLedgerOption(
+                          context,
+                          strings.chooseCategory,
+                          [
+                            for (final profile in categories)
+                              if (!used.contains(profile.category.id))
+                                (profile.category.id, categoryName(profile)),
+                          ],
+                        );
+                        if (!context.mounted || id == null) return;
+                        final replacements = [...entry.allocations];
+                        replacements[index] = (
+                          categoryId: id,
+                          minor: split.minor,
+                        );
+                        onChanged(
+                          EntryBlueprint(
+                            kind: entry.kind,
+                            account: account,
+                            allocations: replacements,
+                            memo: entry.memo,
+                          ),
+                        );
+                      },
+              ),
+          ],
+        );
+      },
+    );
+  }
 }
 
 class EntryTemplateAction extends ConsumerWidget {

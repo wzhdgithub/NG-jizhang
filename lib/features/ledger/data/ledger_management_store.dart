@@ -224,7 +224,7 @@ extension LedgerManagementStore on DriftLedgerRepository {
                 parent == null ||
                 parent.category.kind != kind ||
                 parent.parentId != null ||
-                parent.archived ||
+                (parent.archived && current?.parentId != parentId) ||
                 parent.mergedId != null))) {
       throw const LedgerException(LedgerError.invalidManagement);
     }
@@ -304,8 +304,26 @@ extension LedgerManagementStore on DriftLedgerRepository {
           JOIN json_each(o.payload, '\$.splits') s
           WHERE t.book_id = ? AND json_extract(s.value, '\$.categoryId') = ?
         )
+        ${_db.schemaVersion >= 5 ? 'OR EXISTS (SELECT 1 FROM budgets WHERE book_id = ? AND category_id = ?)' : ''}
+        ${_db.schemaVersion >= 6 ? '''
+        OR EXISTS (
+          SELECT 1 FROM entry_templates p JOIN json_each(p.payload, '\$.allocations') a
+          WHERE p.book_id = ? AND json_extract(a.value, '\$[0]') = ?
+        ) OR EXISTS (
+          SELECT 1 FROM recurring_rules p JOIN json_each(p.payload, '\$.allocations') a
+          WHERE p.book_id = ? AND json_extract(a.value, '\$[0]') = ?
+        )
+        ''' : ''}
     ''',
-          [id, id, id, bookId, id],
+          [
+            id,
+            id,
+            id,
+            bookId,
+            id,
+            if (_db.schemaVersion >= 5) ...[bookId, id],
+            if (_db.schemaVersion >= 6) ...[bookId, id, bookId, id],
+          ],
         );
         if (inUse == null) {
           await _db.customStatement(

@@ -12,8 +12,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/icons/glyphs.dart';
 
 class ActivityCalendar extends ConsumerStatefulWidget {
-  const ActivityCalendar({super.key, required this.book, required this.onDate});
+  const ActivityCalendar({
+    super.key,
+    required this.book,
+    required this.filter,
+    required this.onDate,
+  });
   final Book book;
+  final ActivityFilter filter;
   final ValueChanged<DateRange> onDate;
 
   @override
@@ -21,14 +27,29 @@ class ActivityCalendar extends ConsumerStatefulWidget {
 }
 
 class _ActivityCalendarState extends ConsumerState<ActivityCalendar> {
-  DateTime _month = calendarMonth(DateTime.now()).start;
-  DateTime? _selected;
+  late DateTime _month = calendarMonth(
+    widget.filter.range?.start.toLocal() ?? DateTime.now(),
+  ).start;
+
+  @override
+  void didUpdateWidget(ActivityCalendar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final range = widget.filter.range;
+    if (range != null && range != oldWidget.filter.range) {
+      _month = calendarMonth(range.start.toLocal()).start;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final strings = context.strings;
+    final range = widget.filter.range;
+    final selected = range?.start.toLocal();
+    final singleDay =
+        selected != null &&
+        range!.end.isAtSameMomentAs(calendarDay(selected).end);
     final request = calendarTotalsProvider((
-      bookId: widget.book.id,
+      filter: widget.filter,
       month: _month,
     ));
     return Column(
@@ -69,7 +90,7 @@ class _ActivityCalendarState extends ConsumerState<ActivityCalendar> {
           retry: () => ref.invalidate(request),
           builder: (totals) => LedgerCalendarGrid(
             month: _month,
-            start: _selected,
+            start: singleDay ? selected : null,
             markers: {
               for (final (day, total) in totals.entries.map(
                 (row) => (row.key, row.value),
@@ -81,19 +102,13 @@ class _ActivityCalendarState extends ConsumerState<ActivityCalendar> {
                   strings.localeName,
                 ),
             },
-            onSelected: (day) {
-              setState(() => _selected = day);
-              widget.onDate(calendarDay(day));
-            },
+            onSelected: (day) => widget.onDate(calendarDay(day)),
           ),
         ),
         const SizedBox(height: LedgerSpace.xs),
         LedgerButton(
           label: strings.viewMonth,
-          onPressed: () {
-            setState(() => _selected = null);
-            widget.onDate(calendarMonth(_month));
-          },
+          onPressed: () => widget.onDate(calendarMonth(_month)),
         ),
       ],
     );

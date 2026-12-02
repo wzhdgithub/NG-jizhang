@@ -283,8 +283,11 @@ class _ReportBody extends ConsumerWidget {
                   (
                     label: item.name,
                     minor: item.minor,
-                    onDrill: () =>
-                        open(range, bookId: item.bookId, account: item.id),
+                    onDrill: () => open(
+                      (start: item.firstDay, end: range.end),
+                      bookId: item.bookId,
+                      account: item.id,
+                    ),
                   ),
               ],
             ),

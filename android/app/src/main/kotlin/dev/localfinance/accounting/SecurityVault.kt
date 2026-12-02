@@ -35,8 +35,11 @@ internal class SecurityVault(context: Context) {
     fun state() = mapOf("enabled" to enabled, "hidden" to hideAmounts, "secure" to secureScreens,
         "biometric" to biometric, "automatic" to hasAutomatic)
 
-    fun configure(hidden: Boolean, secure: Boolean) {
-        check(prefs.edit().putBoolean("hidden", hidden).putBoolean("secure", secure).commit())
+    fun configure(hidden: Boolean?, secure: Boolean?) {
+        val edit = prefs.edit()
+        if (hidden != null) edit.putBoolean("hidden", hidden)
+        if (secure != null) edit.putBoolean("secure", secure)
+        check(edit.commit())
     }
 
     private fun signature(salt: ByteArray, password: String): ByteArray {

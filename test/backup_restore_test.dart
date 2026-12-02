@@ -1,10 +1,17 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:accounting/app/bootstrap/app.dart';
+import 'package:accounting/app/router/app_router.dart';
 import 'package:accounting/core/database/ledger_database.dart';
 import 'package:accounting/core/security/backup_envelope.dart';
+import 'package:accounting/features/backup/application/backup_actions.dart';
 import 'package:accounting/features/backup/data/ledger_backups.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
+import 'package:accounting/features/security/application/privacy_controller.dart';
+import 'package:accounting/features/sync/domain/cloud_profile.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/ledger_fixture.dart';
@@ -18,6 +25,45 @@ void main() {
         folder = await Directory.systemTemp.createTemp('accounting-backup-qa-'),
   );
   tearDown(() => folder.delete(recursive: true));
+
+  testWidgets('clear local ledgers is blocked while WebDAV is configured', (
+    tester,
+  ) async {
+    final profile = CloudProfile(
+      address: 'https://example.invalid/qa/',
+      user: 'synthetic',
+      appPassword: 'synthetic',
+      space: 'qa',
+      encrypted: false,
+      recovery: null,
+      wifiOnly: false,
+      autoBackup: false,
+      autoSync: true,
+      attachments: false,
+    );
+    final platform = tester.binding.defaultBinaryMessenger;
+    platform.setMockMethodCallHandler(securityChannel, (call) async {
+      return call.method == 'cloudProfile' ? profile.encode() : null;
+    });
+    addTearDown(() => platform.setMockMethodCallHandler(securityChannel, null));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          backupHistoryProvider.overrideWith((ref) async => []),
+          initialLocationProvider.overrideWithValue('/backups'),
+        ],
+        child: const AccountingApp(locale: Locale('en')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final clear = find.text('Clear local ledgers');
+    await tester.ensureVisible(clear);
+    await tester.tap(clear);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Disconnect WebDAV'), findsOneWidget);
+    expect(find.textContaining('Clear all ledgers'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   test('authenticated backup opens on another location and rejects wrong passwords and edits', () async {
     const passphrase = 'Synthetic test phrase 22';

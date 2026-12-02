@@ -20,9 +20,12 @@ final captureInboxProvider = Provider(
 final captureRevisionProvider = NotifierProvider<LedgerRevision, int>(
   LedgerRevision.new,
 );
-final pendingCaptureProvider = FutureProvider.autoDispose((ref) {
+final pendingCaptureProvider = FutureProvider.autoDispose.family((
+  ref,
+  int limit,
+) {
   ref.watch(captureRevisionProvider);
-  return ref.watch(captureInboxProvider).list();
+  return ref.watch(captureInboxProvider).list(limit: limit);
 });
 final androidFeatureStateProvider = FutureProvider.autoDispose((ref) async {
   final native = await androidFeatureChannel.invokeMapMethod<String, Object?>(
