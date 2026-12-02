@@ -1,6 +1,7 @@
 import 'package:accounting/app/bootstrap/ledger_storage.dart';
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
+import 'package:accounting/design_system/motion_section.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/backup/application/backup_actions.dart';
 import 'package:accounting/features/backup/data/ledger_backups.dart';
@@ -44,12 +45,10 @@ class _CloudPageState extends ConsumerState<CloudPage> {
           title: strings.cloudHeading,
           onBack: () => ledgerBack(context),
         ),
-        if (_message != null)
-          Semantics(
-            liveRegion: true,
-            child: Text(_message!, style: LedgerType.body(context.tones.ink)),
-          ),
-        if (_busy) Semantics(liveRegion: true, child: Text(strings.pleaseWait)),
+        LedgerStatus(
+          _busy ? strings.pleaseWait : _message,
+          style: LedgerType.body(context.tones.ink),
+        ),
         LedgerResult(
           value: ref.watch(_cloudProfile),
           retry: () => ref.invalidate(_cloudProfile),
@@ -57,22 +56,35 @@ class _CloudPageState extends ConsumerState<CloudPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _button(strings.cloudSetup, () => _edit(profile)),
-              if (profile != null) ...[
-                Text(
-                  '${profile.endpoint.host} · ${profile.space} · '
-                  '${profile.encrypted ? strings.backupEncrypted : strings.plainBackup}',
-                  style: LedgerType.label(context.tones.muted),
-                ),
-                _button(strings.cloudProbe, () => _probe(profile)),
-                SectionHeading(strings.dataCenter),
-                _button(strings.cloudUpload, () => _backup(profile)),
-                _button(strings.cloudHistory, () => _history(profile)),
-                SectionHeading(strings.cloudSyncSection),
-                _button(strings.cloudSyncNow, () => _sync(profile)),
-                _button(strings.cloudConflicts, () => _conflicts(profile)),
-                _button(strings.cloudLog, () => _logs(profile)),
-                _button(strings.cloudForget, _forget),
-              ],
+              LedgerSection(
+                child: profile == null
+                    ? null
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            '${profile.endpoint.host} · ${profile.space} · '
+                            '${profile.encrypted ? strings.backupEncrypted : strings.plainBackup}',
+                            style: LedgerType.label(context.tones.muted),
+                          ),
+                          _button(strings.cloudProbe, () => _probe(profile)),
+                          SectionHeading(strings.dataCenter),
+                          _button(strings.cloudUpload, () => _backup(profile)),
+                          _button(
+                            strings.cloudHistory,
+                            () => _history(profile),
+                          ),
+                          SectionHeading(strings.cloudSyncSection),
+                          _button(strings.cloudSyncNow, () => _sync(profile)),
+                          _button(
+                            strings.cloudConflicts,
+                            () => _conflicts(profile),
+                          ),
+                          _button(strings.cloudLog, () => _logs(profile)),
+                          _button(strings.cloudForget, _forget),
+                        ],
+                      ),
+              ),
             ],
           ),
         ),

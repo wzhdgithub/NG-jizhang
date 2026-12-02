@@ -2,16 +2,19 @@ import 'package:accounting/design_system/appearance_controls.dart';
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/glass/ledger_dock.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
+import 'package:accounting/design_system/motion_section.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/ledger/application/ledger_view_models.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/features/ledger/domain/ledger_management.dart';
 import 'package:accounting/features/ledger/presentation/dashboard_overview.dart';
+import 'package:accounting/features/ledger/presentation/activity_list.dart';
 import 'package:accounting/features/ledger/presentation/management_components.dart';
 import 'package:accounting/features/ledger/presentation/ledger_format.dart';
 import 'package:accounting/features/ledger/presentation/budget_page.dart';
 import 'package:accounting/features/security/presentation/privacy_page.dart';
+import 'package:accounting/features/security/presentation/privacy_scope.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -53,11 +56,15 @@ class LiveDashboardPage extends ConsumerWidget {
                       ),
                       const SizedBox(width: LedgerSpace.xs),
                       Expanded(
-                        child: Text(
-                          catalog.value?.book.name ?? strings.ledger,
-                          style: LedgerType.section(colors.ink),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
+                        child: LedgerMotionSwap(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(
+                            catalog.value?.book.name ?? strings.ledger,
+                            key: ValueKey(catalog.value?.book.id),
+                            style: LedgerType.section(colors.ink),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       ),
                     ],
@@ -323,6 +330,7 @@ class LedgerResult<T> extends StatelessWidget {
     required this.value,
     required this.builder,
     required this.retry,
+    this.retainOnRefresh = false,
   }) : _sliver = false;
 
   const LedgerResult.sliver({
@@ -330,21 +338,40 @@ class LedgerResult<T> extends StatelessWidget {
     required this.value,
     required this.builder,
     required this.retry,
+    this.retainOnRefresh = false,
   }) : _sliver = true;
 
   final AsyncValue<T> value;
   final Widget Function(T) builder;
   final VoidCallback retry;
+  final bool retainOnRefresh;
   final bool _sliver;
 
-  Widget _status(Widget widget) =>
-      _sliver ? SliverToBoxAdapter(child: widget) : widget;
+  Widget _status(BuildContext context, Widget widget) {
+    final child = TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: LedgerMotion.duration(context, LedgerMotion.quick),
+      curve: LedgerMotion.enter,
+      builder: (context, progress, child) => Opacity(
+        opacity: progress,
+        child: Transform.translate(
+          offset: Offset(0, 4 * (1 - progress)),
+          transformHitTests: false,
+          child: child,
+        ),
+      ),
+      child: Semantics(liveRegion: true, child: widget),
+    );
+    return _sliver ? SliverToBoxAdapter(child: child) : child;
+  }
 
   @override
   Widget build(BuildContext context) => value.when(
+    skipLoadingOnReload: retainOnRefresh,
     data: builder,
-    loading: () => _status(Text(context.strings.pleaseWait)),
+    loading: () => _status(context, Text(context.strings.pleaseWait)),
     error: (_, _) => _status(
+      context,
       Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -368,6 +395,7 @@ class _Activity extends ConsumerStatefulWidget {
 
 class _ActivityState extends ConsumerState<_Activity> {
   final _boundaries = <TransactionCursor?>[null];
+  var _direction = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -379,6 +407,7 @@ class _ActivityState extends ConsumerState<_Activity> {
     ));
     return LedgerResult.sliver(
       value: ref.watch(provider),
+      retainOnRefresh: true,
       retry: () => ref.invalidate(provider),
       builder: (data) {
         final entries = data.entries;
@@ -402,21 +431,28 @@ class _ActivityState extends ConsumerState<_Activity> {
         ];
         return SliverMainAxisGroup(
           slivers: [
-            if (page.isEmpty)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: LedgerSpace.sm),
-                  child: Text(
-                    widget.deleted
-                        ? strings.recycleEmpty
-                        : strings.entriesEmpty,
-                  ),
-                ),
+            SliverToBoxAdapter(
+              child: LedgerSection(
+                child: page.isNotEmpty
+                    ? const SizedBox.shrink()
+                    : Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: LedgerSpace.sm,
+                        ),
+                        child: Text(
+                          widget.deleted
+                              ? strings.recycleEmpty
+                              : strings.entriesEmpty,
+                        ),
+                      ),
               ),
-            SliverList.builder(
-              itemCount: rows.length,
-              itemBuilder: (context, index) {
-                final row = rows[index];
+            ),
+            ActivityList(
+              key: ValueKey(_boundaries.last),
+              items: rows,
+              pageDirection: _direction,
+              identity: (row) => row.entry?.cursor.id ?? row.day,
+              row: (context, index, row) {
                 final entry = row.entry;
                 if (entry == null) {
                   return _ActivityDay(
@@ -443,7 +479,11 @@ class _ActivityState extends ConsumerState<_Activity> {
                     child: Column(
                       children: [
                         if (!row.first) const LedgerRule(),
-                        _ActivityRow(entry: entry, catalog: widget.catalog),
+                        _ActivityRow(
+                          entry: entry,
+                          catalog: widget.catalog,
+                          shared: !widget.deleted,
+                        ),
                       ],
                     ),
                   ),
@@ -461,12 +501,14 @@ class _ActivityState extends ConsumerState<_Activity> {
                       if (_boundaries.length > 1)
                         LedgerButton(
                           label: strings.previousPage,
-                          onPressed: () => _changePage(_boundaries.removeLast),
+                          onPressed: () =>
+                              _changePage(-1, _boundaries.removeLast),
                         ),
                       if (entries.length > ledgerPageSize)
                         LedgerButton(
                           label: strings.nextPage,
                           onPressed: () => _changePage(
+                            1,
                             () => _boundaries.add(page.last.cursor),
                           ),
                         ),
@@ -480,9 +522,12 @@ class _ActivityState extends ConsumerState<_Activity> {
     );
   }
 
-  void _changePage(VoidCallback update) {
+  void _changePage(int direction, VoidCallback update) {
     Scrollable.maybeOf(context)?.position.jumpTo(0);
-    setState(update);
+    setState(() {
+      _direction = direction;
+      update();
+    });
   }
 }
 
@@ -537,13 +582,15 @@ class _ActivityDay extends StatelessWidget {
             Wrap(
               spacing: LedgerSpace.xs,
               children: [
-                Text(
+                LedgerMotionAmount(
                   "${strings.income} ${money(total.income)}",
                   style: LedgerType.label(colors.positive),
+                  animate: !AmountPrivacy.hides(context),
                 ),
-                Text(
+                LedgerMotionAmount(
                   "${strings.expense} ${money(total.expense)}",
                   style: LedgerType.label(colors.warm),
+                  animate: !AmountPrivacy.hides(context),
                 ),
               ],
             ),
@@ -554,9 +601,14 @@ class _ActivityDay extends StatelessWidget {
 }
 
 class _ActivityRow extends StatelessWidget {
-  const _ActivityRow({required this.entry, required this.catalog});
+  const _ActivityRow({
+    required this.entry,
+    required this.catalog,
+    required this.shared,
+  });
   final TransactionSummary entry;
   final LedgerCatalog catalog;
+  final bool shared;
 
   @override
   Widget build(BuildContext context) {
@@ -584,6 +636,7 @@ class _ActivityRow extends StatelessWidget {
     final colors = context.tones;
     return LedgerOption(
       key: ValueKey(entry.cursor.id),
+      iconHeroTag: shared ? 'ledger-entry-${entry.cursor.id}' : null,
       title: title,
       subtitle: label.isEmpty ? null : label,
       glyph: profile != null
@@ -604,7 +657,7 @@ class _ActivityRow extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (amount != null)
-                Text(
+                LedgerMotionAmount(
                   visibleLedgerMoney(
                     context,
                     amount.currency,
@@ -615,6 +668,7 @@ class _ActivityRow extends StatelessWidget {
                     positiveSign: positive,
                   ),
                   textAlign: TextAlign.end,
+                  animate: !AmountPrivacy.hides(context),
                   style: LedgerType.amount(
                     positive
                         ? colors.positive

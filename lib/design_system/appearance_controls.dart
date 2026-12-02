@@ -2,6 +2,7 @@ import 'package:accounting/app/theme/visual_settings.dart';
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
+import 'package:accounting/design_system/motion_section.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
 import 'package:flutter/widgets.dart';
@@ -42,8 +43,7 @@ class _AppearanceControlsState extends ConsumerState<AppearanceControls> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (_error case final error?)
-          Semantics(liveRegion: true, child: Text(error)),
+        LedgerStatus(_error, style: LedgerType.label(colors.warm)),
         Text(strings.theme, style: LedgerType.label(colors.muted)),
         const SizedBox(height: LedgerSpace.xs),
         LedgerSegments<Appearance>(
@@ -217,7 +217,12 @@ class _AppearanceSwitch extends StatelessWidget {
           const SizedBox(width: LedgerSpace.sm),
           prism.Switch(
             value: value,
-            onChanged: enabled ? onChanged : null,
+            onChanged: enabled
+                ? (next) {
+                    LedgerMotion.haptic(context);
+                    onChanged(next);
+                  }
+                : null,
             semanticLabel: title,
           ),
         ],

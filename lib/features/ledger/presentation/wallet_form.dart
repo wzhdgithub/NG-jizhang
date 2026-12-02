@@ -1,6 +1,8 @@
 import 'package:accounting/core/money/money.dart';
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
+import 'package:accounting/design_system/motion_section.dart';
+import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/ledger/application/extension_actions.dart';
 import 'package:accounting/features/ledger/application/management_view_models.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
@@ -77,72 +79,87 @@ Future<void> showWalletForm(
           sensitiveAmount: true,
           keyboard: amountKeyboard,
         ),
-      if (currency != book.currency)
-        LedgerTextField(
-          label:
-              '${strings.valuationQuote} · ${currency.code} → ${book.currency.code}',
-          initial: rate,
-          onChanged: (next) => rate = next,
-        ),
-      if (type.revolving) ...[
-        LedgerTextField(
-          label: strings.creditLimit,
-          initial: limit,
-          onChanged: (next) => limit = next,
-          sensitiveAmount: true,
-          keyboard: amountKeyboard,
-        ),
-        LedgerButton(
-          label: "${strings.statementDay} · ${statement ?? strings.dateUnset}",
-          onPressed: () async {
-            final selection = await pickLedgerDayOfMonth(
-              dialog,
-              strings.statementDay,
-              statement,
-            );
-            if (dialog.mounted && selection != null) {
-              redraw(() => statement = selection.day);
-            }
-          },
-        ),
-        LedgerButton(
-          label: "${strings.paymentDay} · ${payment ?? strings.dateUnset}",
-          onPressed: () async {
-            final selection = await pickLedgerDayOfMonth(
-              dialog,
-              strings.paymentDay,
-              payment,
-            );
-            if (dialog.mounted && selection != null) {
-              redraw(() {
-                payment = selection.day;
-                if (payment == null) reminder = false;
-              });
-            }
-          },
-        ),
-        CheckAction(
-          strings.paymentReminder,
-          selected: reminder,
-          onChanged: (value) async {
-            if (!value || payment != null) {
-              redraw(() => reminder = value);
-              return;
-            }
-            final selection = await pickLedgerDayOfMonth(
-              dialog,
-              strings.paymentDay,
-              null,
-            );
-            if (dialog.mounted && selection?.day != null) {
-              redraw(() {
-                payment = selection!.day;
-                reminder = true;
-              });
-            }
-          },
-        ),
-      ],
+      LedgerSection(
+        key: const ValueKey('wallet-valuation'),
+        child: currency == book.currency
+            ? null
+            : LedgerTextField(
+                label:
+                    '${strings.valuationQuote} · ${currency.code} → ${book.currency.code}',
+                initial: rate,
+                onChanged: (next) => rate = next,
+              ),
+      ),
+      LedgerSection(
+        key: const ValueKey('wallet-credit'),
+        child: type.revolving
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: LedgerSpace.sm,
+                children: [
+                  LedgerTextField(
+                    label: strings.creditLimit,
+                    initial: limit,
+                    onChanged: (next) => limit = next,
+                    sensitiveAmount: true,
+                    keyboard: amountKeyboard,
+                  ),
+                  LedgerButton(
+                    label:
+                        "${strings.statementDay} · ${statement ?? strings.dateUnset}",
+                    onPressed: () async {
+                      final selection = await pickLedgerDayOfMonth(
+                        dialog,
+                        strings.statementDay,
+                        statement,
+                      );
+                      if (dialog.mounted && selection != null) {
+                        redraw(() => statement = selection.day);
+                      }
+                    },
+                  ),
+                  LedgerButton(
+                    label:
+                        "${strings.paymentDay} · ${payment ?? strings.dateUnset}",
+                    onPressed: () async {
+                      final selection = await pickLedgerDayOfMonth(
+                        dialog,
+                        strings.paymentDay,
+                        payment,
+                      );
+                      if (dialog.mounted && selection != null) {
+                        redraw(() {
+                          payment = selection.day;
+                          if (payment == null) reminder = false;
+                        });
+                      }
+                    },
+                  ),
+                  CheckAction(
+                    strings.paymentReminder,
+                    selected: reminder,
+                    onChanged: (value) async {
+                      if (!value || payment != null) {
+                        redraw(() => reminder = value);
+                        return;
+                      }
+                      final selection = await pickLedgerDayOfMonth(
+                        dialog,
+                        strings.paymentDay,
+                        null,
+                      );
+                      if (dialog.mounted && selection?.day != null) {
+                        redraw(() {
+                          payment = selection!.day;
+                          reminder = true;
+                        });
+                      }
+                    },
+                  ),
+                ],
+              )
+            : null,
+      ),
       if (existing != null)
         CheckAction(
           strings.archiveItem,

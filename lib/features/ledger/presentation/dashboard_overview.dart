@@ -8,6 +8,7 @@ import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/features/ledger/presentation/budget_page.dart';
 import 'package:accounting/features/ledger/presentation/ledger_format.dart';
 import 'package:accounting/features/ledger/presentation/ledger_pages.dart';
+import 'package:accounting/features/security/presentation/privacy_scope.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -37,6 +38,7 @@ class DashboardOverview extends ConsumerWidget {
       children: [
         LedgerResult(
           value: ref.watch(totals),
+          retainOnRefresh: true,
           retry: () => ref.invalidate(totals),
           builder: (totals) => DecoratedBox(
             decoration: BoxDecoration(
@@ -53,8 +55,9 @@ class DashboardOverview extends ConsumerWidget {
                     style: LedgerType.label(colors.balanceMuted),
                   ),
                   const SizedBox(height: LedgerSpace.xxs),
-                  Text(
+                  LedgerMotionAmount(
                     value(totals.expense),
+                    animate: !AmountPrivacy.hides(context),
                     style: LedgerType.amount(
                       colors.balanceInk,
                       size: 33,
@@ -142,7 +145,11 @@ class _OverviewMetric extends StatelessWidget {
         children: [
           Text(label, style: LedgerType.label(colors.balanceMuted)),
           const SizedBox(height: LedgerSpace.xxs),
-          Text(value, style: LedgerType.amount(colors.balanceInk, size: 14)),
+          LedgerMotionAmount(
+            value,
+            style: LedgerType.amount(colors.balanceInk, size: 14),
+            animate: !AmountPrivacy.hides(context),
+          ),
         ],
       ),
     );

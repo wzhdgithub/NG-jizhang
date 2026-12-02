@@ -1,3 +1,4 @@
+import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/l10n/generated/app_localizations.dart';
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
@@ -42,8 +43,13 @@ class _GlassProbePageState extends State<GlassProbePage> {
                         fit: StackFit.expand,
                         children: [
                           ColoredBox(color: theme.colorScheme.surface),
-                          Align(
+                          AnimatedAlign(
                             alignment: Alignment(_shifted ? 0.55 : -0.55, 0),
+                            duration: LedgerMotion.duration(
+                              context,
+                              LedgerMotion.standard,
+                            ),
+                            curve: LedgerMotion.enter,
                             child: const ColoredBox(
                               color: Color(0xFF44796B),
                               child: SizedBox(width: 48, height: 144),

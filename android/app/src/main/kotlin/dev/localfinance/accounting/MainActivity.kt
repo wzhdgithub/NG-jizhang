@@ -10,6 +10,7 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private var appearanceChannel: MethodChannel? = null
+    private var motionScale: MotionScaleBridge? = null
     private var ledgerChannel: MethodChannel? = null
     private var recurringChannel: MethodChannel? = null
     private var receiptChannel: MethodChannel? = null
@@ -75,6 +76,7 @@ class MainActivity : FlutterActivity() {
         }
 
         appearanceChannel = appearanceBridge(this, messenger)
+        motionScale = MotionScaleBridge(this, messenger)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -140,6 +142,8 @@ class MainActivity : FlutterActivity() {
         receiptPicker = null
         appearanceChannel?.setMethodCallHandler(null)
         appearanceChannel = null
+        motionScale?.close()
+        motionScale = null
         ledgerChannel?.setMethodCallHandler(null)
         ledgerChannel = null
         super.cleanUpFlutterEngine(flutterEngine)

@@ -1,6 +1,7 @@
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
+import 'package:accounting/design_system/motion_section.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/auto_entry/application/android_features.dart';
 import 'package:accounting/features/auto_entry/domain/capture_candidate.dart';
@@ -42,36 +43,41 @@ class _CapturePageState extends ConsumerState<CapturePage> {
         ),
         Text(strings.captureHelp),
         const SizedBox(height: LedgerSpace.sm),
-        if (native?.shareBusy == true) Text(strings.captureSharePreparing),
-        if (native?.shareFailed == true) Text(strings.captureShareFailed),
-        if (native?.shared == true) ...[
-          LedgerButton(
-            label: strings.captureShared,
-            primary: true,
-            onPressed: _busy || native!.shareBusy
-                ? null
-                : () => _scan(shared: true),
-          ),
-          const SizedBox(height: LedgerSpace.xs),
-          LedgerButton(
-            label: strings.captureRemoveShared,
-            onPressed: _busy ? null : _removeShared,
-          ),
-          const SizedBox(height: LedgerSpace.xs),
-        ],
+        LedgerStatus(
+          native?.shareBusy == true
+              ? strings.captureSharePreparing
+              : native?.shareFailed == true
+              ? strings.captureShareFailed
+              : null,
+        ),
+        LedgerSection(
+          child: native?.shared == true
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    LedgerButton(
+                      label: strings.captureShared,
+                      primary: true,
+                      onPressed: _busy || native!.shareBusy
+                          ? null
+                          : () => _scan(shared: true),
+                    ),
+                    const SizedBox(height: LedgerSpace.xs),
+                    LedgerButton(
+                      label: strings.captureRemoveShared,
+                      onPressed: _busy ? null : _removeShared,
+                    ),
+                    const SizedBox(height: LedgerSpace.xs),
+                  ],
+                )
+              : null,
+        ),
         LedgerButton(
           label: strings.capturePick,
           primary: native?.shared != true,
           onPressed: _busy ? null : () => _scan(shared: false),
         ),
-        if (_scanning || _message != null)
-          Padding(
-            padding: const EdgeInsets.only(top: LedgerSpace.sm),
-            child: Semantics(
-              liveRegion: true,
-              child: Text(_scanning ? strings.captureReading : _message!),
-            ),
-          ),
+        LedgerStatus(_scanning ? strings.captureReading : _message),
         SectionHeading(strings.capturePending),
         LedgerResult(
           value: previous == null ? pending : AsyncData(previous),
@@ -79,9 +85,10 @@ class _CapturePageState extends ConsumerState<CapturePage> {
           builder: (pending) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (pending.isEmpty) Text(strings.captureNone),
+              LedgerStatus(pending.isEmpty ? strings.captureNone : null),
               for (final row in pending.take(_limit)) ...[
                 Row(
+                  key: ValueKey(row.candidate.fingerprint),
                   children: [
                     Expanded(
                       child: LedgerOption(

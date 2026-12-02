@@ -86,7 +86,7 @@ class _GlassPlaygroundPageState extends State<GlassPlaygroundPage>
     final colors = context.tones;
     final strings = context.strings;
     final rate = View.of(context).display.refreshRate;
-    final canAnimate = !MediaQuery.disableAnimationsOf(context);
+    final canAnimate = LedgerMotion.enabled(context);
     if (!canAnimate && _motion.isAnimating) _motion.stop();
     return LedgerScroll(
       children: [
@@ -223,7 +223,13 @@ class _GlassPlaygroundPageState extends State<GlassPlaygroundPage>
                       if (_motion.isAnimating) {
                         _motion.stop();
                       } else {
-                        _motion.repeat(reverse: true);
+                        _motion.repeat(
+                          reverse: true,
+                          period: LedgerMotion.duration(
+                            context,
+                            const Duration(seconds: 2),
+                          ),
+                        );
                       }
                     }),
             ),

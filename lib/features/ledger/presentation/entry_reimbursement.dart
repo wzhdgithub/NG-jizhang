@@ -2,6 +2,7 @@ import 'package:accounting/core/money/money.dart';
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
+import 'package:accounting/design_system/motion_section.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/ledger/application/extension_actions.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
@@ -33,82 +34,97 @@ class EntryReimbursement extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final strings = context.strings;
     final provider = reimbursementProvider(bill.id);
     final actions = ref.read(extensionActionsProvider);
     return LedgerResult(
       value: ref.watch(provider),
       retry: () => ref.invalidate(provider),
-      builder: (claim) {
-        if (claim == null) {
-          if (bill.deletedAt != null) return const SizedBox.shrink();
-          return Align(
+      builder: (claim) => LedgerSection(child: _claim(context, actions, claim)),
+    );
+  }
+
+  Widget? _claim(
+    BuildContext context,
+    ExtensionActions actions,
+    Reimbursement? claim,
+  ) {
+    final strings = context.strings;
+    if (claim == null) {
+      if (bill.deletedAt != null) return null;
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: LedgerButton(
+          label: strings.markReimbursement,
+          onPressed: () => showManagementForm(
+            context,
+            strings.markReimbursement,
+            (_, _) => [Text(strings.reimbursementHint)],
+            () => actions.markReimbursement(bill),
+          ),
+        ),
+      );
+    }
+    final currency = bill.plan.postings.first.currency;
+    String money(int minor) => visibleLedgerMoney(
+      context,
+      currency,
+      BigInt.from(minor),
+      strings.localeName,
+    );
+    final label = reimbursementLabel(strings, claim);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LedgerMotionSwap(
+          alignment: AlignmentDirectional.topStart,
+          child: SectionHeading(label, key: ValueKey(label)),
+        ),
+        DetailValue(
+          strings.reimbursementPaid,
+          money(claim.paidMinor),
+          animateValue: true,
+        ),
+        DetailValue(
+          strings.reimbursementRemaining,
+          money(claim.remainingMinor),
+          animateValue: true,
+        ),
+        for (final receipt in claim.receipts)
+          LedgerOption(
+            key: ValueKey(receipt.id),
+            title: strings.reimbursementReceipt,
+            subtitle:
+                '${ledgerDate(receipt.occurredAt)} · ${money(receipt.plan.postings.first.minor)}',
+            glyph: LedgerGlyphs.wallet,
+            onPressed: () => context.push('/details/${receipt.id}'),
+          ),
+        if (bill.deletedAt == null)
+          Align(
             alignment: AlignmentDirectional.centerStart,
-            child: LedgerButton(
-              label: strings.markReimbursement,
-              onPressed: () => showManagementForm(
-                context,
-                strings.markReimbursement,
-                (_, _) => [Text(strings.reimbursementHint)],
-                () => actions.markReimbursement(bill),
-              ),
+            child: Wrap(
+              spacing: LedgerSpace.xs,
+              runSpacing: LedgerSpace.xs,
+              children: [
+                if (claim.remainingMinor > 0)
+                  LedgerButton(
+                    label: strings.recordReimbursement,
+                    primary: true,
+                    onPressed: () => _record(context, actions, claim, currency),
+                  ),
+                if (claim.receipts.isEmpty)
+                  LedgerButton(
+                    label: strings.unmarkReimbursement,
+                    onPressed: () => showManagementForm(
+                      context,
+                      strings.unmarkReimbursement,
+                      (_, _) => [],
+                      () => actions.removeReimbursement(bill.id),
+                    ),
+                  ),
+              ],
             ),
-          );
-        }
-        final currency = bill.plan.postings.first.currency;
-        String money(int minor) => visibleLedgerMoney(
-          context,
-          currency,
-          BigInt.from(minor),
-          strings.localeName,
-        );
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SectionHeading(reimbursementLabel(strings, claim)),
-            DetailValue(strings.reimbursementPaid, money(claim.paidMinor)),
-            DetailValue(
-              strings.reimbursementRemaining,
-              money(claim.remainingMinor),
-            ),
-            for (final receipt in claim.receipts)
-              LedgerOption(
-                title: strings.reimbursementReceipt,
-                subtitle:
-                    '${ledgerDate(receipt.occurredAt)} · ${money(receipt.plan.postings.first.minor)}',
-                glyph: LedgerGlyphs.wallet,
-                onPressed: () => context.push('/details/${receipt.id}'),
-              ),
-            if (bill.deletedAt == null)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Wrap(
-                  spacing: LedgerSpace.xs,
-                  runSpacing: LedgerSpace.xs,
-                  children: [
-                    if (claim.remainingMinor > 0)
-                      LedgerButton(
-                        label: strings.recordReimbursement,
-                        primary: true,
-                        onPressed: () =>
-                            _record(context, actions, claim, currency),
-                      ),
-                    if (claim.receipts.isEmpty)
-                      LedgerButton(
-                        label: strings.unmarkReimbursement,
-                        onPressed: () => showManagementForm(
-                          context,
-                          strings.unmarkReimbursement,
-                          (_, _) => [],
-                          () => actions.removeReimbursement(bill.id),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-          ],
-        );
-      },
+          ),
+      ],
     );
   }
 
@@ -149,6 +165,7 @@ class EntryReimbursement extends ConsumerWidget {
         LedgerButton(
           label:
               '${strings.reimbursementAccount} · ${target?.name ?? currency.code}',
+          animateLabel: true,
           onPressed: wallets.isEmpty
               ? null
               : () async {
@@ -164,6 +181,7 @@ class EntryReimbursement extends ConsumerWidget {
         ),
         LedgerButton(
           label: ledgerDate(date),
+          animateLabel: true,
           onPressed: () async {
             final chosen = await pickLedgerDateTime(dialog, date);
             if (dialog.mounted && chosen != null) redraw(() => date = chosen);

@@ -1,6 +1,7 @@
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
+import 'package:accounting/design_system/motion_section.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/ledger/application/ledger_view_models.dart';
 import 'package:accounting/features/ledger/application/management_view_models.dart';
@@ -67,34 +68,46 @@ class _CategoryManagementState extends ConsumerState<CategoryManagementPage> {
                   label: strings.addCategoryPresets,
                   onPressed: () => _supplement(catalog),
                 ),
-                if (result != null && result.bookId == catalog.book.id)
-                  Padding(
-                    padding: const EdgeInsets.only(top: LedgerSpace.xs),
-                    child: Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        result.count == 0
-                            ? strings.categoryPresetsCurrent
-                            : strings.categoryPresetsAdded(result.count),
-                        style: LedgerType.label(context.tones.muted),
-                      ),
+                LedgerStatus(
+                  result == null || result.bookId != catalog.book.id
+                      ? null
+                      : result.count == 0
+                      ? strings.categoryPresetsCurrent
+                      : strings.categoryPresetsAdded(result.count),
+                  style: LedgerType.label(context.tones.muted),
+                ),
+                const SizedBox(height: LedgerSpace.sm),
+                LedgerSection(
+                  child: LedgerMotionSwap(
+                    key: ValueKey(catalog.book.id),
+                    alignment: AlignmentDirectional.topStart,
+                    offset: Offset(
+                      0,
+                      _kind == CategoryKind.income ? .018 : -.018,
+                    ),
+                    child: Column(
+                      key: ValueKey((catalog.book.id, _kind)),
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final root in profiles.where(
+                          (item) => item.parentId == null,
+                        )) ...[
+                          _row(catalog, root),
+                          for (final child in profiles.where(
+                            (item) => item.parentId == root.category.id,
+                          ))
+                            Padding(
+                              key: ValueKey(child.category.id),
+                              padding: const EdgeInsetsDirectional.only(
+                                start: LedgerSpace.lg,
+                              ),
+                              child: _row(catalog, child),
+                            ),
+                        ],
+                      ],
                     ),
                   ),
-                const SizedBox(height: LedgerSpace.sm),
-                for (final root in profiles.where(
-                  (item) => item.parentId == null,
-                )) ...[
-                  _row(catalog, root),
-                  for (final child in profiles.where(
-                    (item) => item.parentId == root.category.id,
-                  ))
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(
-                        start: LedgerSpace.lg,
-                      ),
-                      child: _row(catalog, child),
-                    ),
-                ],
+                ),
               ],
             );
           },
@@ -133,6 +146,7 @@ class _CategoryManagementState extends ConsumerState<CategoryManagementPage> {
       if (item.hidden) strings.hiddenCategory,
     ];
     return Column(
+      key: ValueKey(item.category.id),
       children: [
         LedgerOption(
           title: item.category.name,

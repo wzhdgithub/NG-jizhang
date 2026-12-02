@@ -168,9 +168,9 @@ class _SpendingBars extends StatelessWidget {
                         child: AnimatedContainer(
                           duration: LedgerMotion.duration(
                             context,
-                            LedgerMotion.fast,
+                            LedgerMotion.quick,
                           ),
-                          curve: LedgerMotion.curve,
+                          curve: LedgerMotion.enter,
                           height: cents == 0 ? 3 : 8 + 88 * cents / maxValue,
                           width: values.length == 4 ? 34 : 22,
                           decoration: BoxDecoration(

@@ -2,6 +2,7 @@ import 'package:accounting/core/money/money.dart';
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
+import 'package:accounting/design_system/motion_section.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/ledger/application/insight_view_models.dart';
 import 'package:accounting/features/ledger/application/ledger_view_models.dart';
@@ -61,6 +62,7 @@ class _BudgetList extends ConsumerWidget {
     final now = DateTime.now();
     return LedgerResult(
       value: ref.watch(provider),
+      retainOnRefresh: true,
       retry: () => ref.invalidate(provider),
       builder: (budgets) {
         final sections = {
@@ -83,6 +85,7 @@ class _BudgetList extends ConsumerWidget {
                 SectionHeading(section.key),
                 for (final item in section.value) ...[
                   _BudgetDetails(
+                    key: ValueKey(item.plan.id),
                     item: item,
                     catalog: catalog,
                     onEdit: () => _edit(context, ref, catalog, item.plan),
@@ -140,8 +143,17 @@ class BudgetOverrunNotice extends StatelessWidget {
         .where((item) => item.remaining.isNegative)
         .map((item) => item.category ?? strings.totalBudget)
         .toSet();
-    if (names.isEmpty) return const SizedBox.shrink();
-    return LedgerFormError("${strings.budgetOverspent} · ${names.join(' · ')}");
+    return LedgerSection(
+      child: LedgerMotionSwap(
+        alignment: AlignmentDirectional.centerStart,
+        child: names.isEmpty
+            ? const SizedBox.shrink()
+            : LedgerFormError(
+                "${strings.budgetOverspent} · ${names.join(' · ')}",
+                key: ValueKey(names.join('·')),
+              ),
+      ),
+    );
   }
 }
 
@@ -150,6 +162,7 @@ bool isBudgetActive(BudgetStatus item, DateTime now) =>
 
 class _BudgetDetails extends StatelessWidget {
   const _BudgetDetails({
+    super.key,
     required this.item,
     required this.catalog,
     required this.onEdit,
@@ -186,13 +199,33 @@ class _BudgetDetails extends StatelessWidget {
         ),
         if (item.remaining.isNegative && !AmountPrivacy.hides(context))
           LedgerFormError(strings.budgetOverspent),
-        DetailValue(strings.budgetSpent, amount(item.spent)),
-        DetailValue(strings.budgetAvailable, amount(available)),
+        DetailValue(
+          strings.budgetSpent,
+          amount(item.spent),
+          animateValue: true,
+        ),
+        DetailValue(
+          strings.budgetAvailable,
+          amount(available),
+          animateValue: true,
+        ),
         if (plan.rollover)
-          DetailValue(strings.budgetCarry, amount(item.carried)),
-        DetailValue(strings.budgetRemaining, amount(item.remaining)),
+          DetailValue(
+            strings.budgetCarry,
+            amount(item.carried),
+            animateValue: true,
+          ),
+        DetailValue(
+          strings.budgetRemaining,
+          amount(item.remaining),
+          animateValue: true,
+        ),
         if (item.daysLeft > 0)
-          DetailValue(strings.budgetDaily, amount(item.daily)),
+          DetailValue(
+            strings.budgetDaily,
+            amount(item.daily),
+            animateValue: true,
+          ),
         const SizedBox(height: LedgerSpace.sm),
         Wrap(
           spacing: LedgerSpace.xs,
@@ -240,7 +273,10 @@ class BudgetProgress extends StatelessWidget {
         : spent > total
         ? total
         : spent;
-    final parts = limit * BigInt.from(10000) ~/ total;
+    final parts = total <= BigInt.zero
+        ? (spent > BigInt.zero ? BigInt.from(10000) : BigInt.zero)
+        : limit * BigInt.from(10000) ~/ total;
+    final duration = LedgerMotion.duration(context, LedgerMotion.standard);
     return Semantics(
       label: context.strings.budgetExecution,
       value: "${parts ~/ BigInt.from(100)}%",
@@ -252,10 +288,18 @@ class BudgetProgress extends StatelessWidget {
             height: 7,
             child: Align(
               alignment: AlignmentDirectional.centerStart,
-              child: FractionallySizedBox(
-                widthFactor: parts.toInt() / 10000,
-                heightFactor: 1,
-                child: ColoredBox(
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: parts.toInt() / 10000),
+                duration: duration,
+                curve: LedgerMotion.enter,
+                builder: (context, width, child) => FractionallySizedBox(
+                  widthFactor: width,
+                  heightFactor: 1,
+                  child: child,
+                ),
+                child: AnimatedContainer(
+                  duration: duration,
+                  curve: LedgerMotion.enter,
                   color: overspent ? context.tones.warm : context.tones.accent,
                 ),
               ),

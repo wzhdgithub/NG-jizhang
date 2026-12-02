@@ -1,5 +1,6 @@
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
+import 'package:accounting/design_system/motion_section.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/auto_entry/application/android_features.dart';
 import 'package:accounting/features/ledger/application/extension_actions.dart';
@@ -31,8 +32,7 @@ class _AndroidFeaturesPageState extends ConsumerState<AndroidFeaturesPage> {
           title: strings.androidServices,
           onBack: () => ledgerBack(context),
         ),
-        if (_message != null)
-          Semantics(liveRegion: true, child: Text(_message!)),
+        LedgerStatus(_busy ? strings.pleaseWait : _message),
         LedgerResult(
           value: ref.watch(androidFeatureStateProvider),
           retry: () => ref.invalidate(androidFeatureStateProvider),
@@ -75,30 +75,42 @@ class _AndroidFeaturesPageState extends ConsumerState<AndroidFeaturesPage> {
                   }
                 },
               ),
-              if (state.daily >= 0) ...[
-                const SizedBox(height: LedgerSpace.xs),
-                LedgerButton(
-                  label: _labelTime(strings.dailyTime, state.daily),
-                  onPressed: _busy
-                      ? null
-                      : () => _act(() => _daily(state.daily)),
-                ),
-              ],
+              LedgerSection(
+                child: state.daily < 0
+                    ? null
+                    : Padding(
+                        padding: const EdgeInsets.only(top: LedgerSpace.xs),
+                        child: LedgerButton(
+                          label: _labelTime(strings.dailyTime, state.daily),
+                          onPressed: _busy
+                              ? null
+                              : () => _act(() => _daily(state.daily)),
+                        ),
+                      ),
+              ),
               const SizedBox(height: LedgerSpace.sm),
               Text(
                 strings.reminderHelp,
                 style: LedgerType.label(context.tones.muted),
               ),
-              if (!state.notices) ...[
-                const SizedBox(height: LedgerSpace.xs),
-                Text(strings.reminderNotificationsOff),
-                LedgerButton(
-                  label: strings.openAppNotices,
-                  onPressed: _busy
-                      ? null
-                      : () => _act(() => _open('openAppNotifications')),
-                ),
-              ],
+              LedgerSection(
+                child: state.notices
+                    ? null
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const SizedBox(height: LedgerSpace.xs),
+                          Text(strings.reminderNotificationsOff),
+                          LedgerButton(
+                            label: strings.openAppNotices,
+                            onPressed: _busy
+                                ? null
+                                : () =>
+                                      _act(() => _open('openAppNotifications')),
+                          ),
+                        ],
+                      ),
+              ),
               SectionHeading(strings.desktopTitle),
               LedgerButton(
                 label: strings.pinWidget,

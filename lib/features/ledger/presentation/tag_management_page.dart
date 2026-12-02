@@ -1,6 +1,7 @@
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
+import 'package:accounting/design_system/motion_section.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/ledger/application/ledger_view_models.dart';
 import 'package:accounting/features/ledger/application/management_view_models.dart';
@@ -46,9 +47,10 @@ class TagManagementPage extends ConsumerWidget {
               builder: (tags) => Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (tags.isEmpty) Text(strings.noTags),
+                  LedgerStatus(tags.isEmpty ? strings.noTags : null),
                   for (final tag in tags) ...[
                     LedgerOption(
+                      key: ValueKey(tag.id),
                       title: tag.name,
                       subtitle: tag.archived ? strings.archivedItem : null,
                       glyph: LedgerGlyphs.book,

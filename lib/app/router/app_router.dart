@@ -49,8 +49,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       StatefulShellRoute(
         navigatorContainerBuilder: (context, navigation, branches) =>
             LedgerBranches(index: navigation.currentIndex, branches: branches),
-        builder: (context, state, navigation) =>
-            LedgerShell(navigation: navigation, preview: preview),
+        pageBuilder: (context, state, navigation) => CustomTransitionPage<void>(
+          key: state.pageKey,
+          child: LedgerShell(navigation: navigation, preview: preview),
+          transitionDuration: Duration.zero,
+          reverseTransitionDuration: Duration.zero,
+          transitionsBuilder: (context, animation, secondary, child) =>
+              LedgerTransition(
+                animation: animation,
+                secondaryAnimation: secondary,
+                shell: true,
+                child: child,
+              ),
+        ),
         branches: [
           _branch(
             '/',
@@ -242,8 +253,16 @@ CustomTransitionPage<bool> _page(
   barrierDismissible: sheet,
   barrierColor: sheet ? const Color(0x720B1711) : null,
   barrierLabel: sheet ? context.strings.close : null,
-  transitionDuration: LedgerMotion.duration(context, LedgerMotion.route),
-  reverseTransitionDuration: LedgerMotion.duration(context, LedgerMotion.exit),
+  transitionDuration: LedgerMotion.duration(context, LedgerMotion.emphasized),
+  reverseTransitionDuration: LedgerMotion.duration(
+    context,
+    LedgerMotion.standard,
+  ),
   transitionsBuilder: (context, animation, secondaryAnimation, child) =>
-      LedgerTransition(animation: animation, sheet: sheet, child: child),
+      LedgerTransition(
+        animation: animation,
+        secondaryAnimation: secondaryAnimation,
+        sheet: sheet,
+        child: child,
+      ),
 );

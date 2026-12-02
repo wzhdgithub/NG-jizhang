@@ -1,6 +1,7 @@
 import 'package:accounting/core/security/backup_envelope.dart';
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
+import 'package:accounting/design_system/motion_section.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/ledger/presentation/management_components.dart';
 import 'package:accounting/features/security/application/privacy_controller.dart';
@@ -43,15 +44,18 @@ Future<CloudProfile?> editCloudProfile(
           }
         },
       ),
-      if (!nutstore)
-        LedgerTextField(
-          key: const ValueKey('cloud-address'),
-          label: strings.cloudAddress,
-          initial: address,
-          keyboard: TextInputType.url,
-          autocorrect: false,
-          onChanged: (value) => address = value,
-        ),
+      LedgerSection(
+        key: const ValueKey('cloud-address'),
+        child: nutstore
+            ? null
+            : LedgerTextField(
+                label: strings.cloudAddress,
+                initial: address,
+                keyboard: TextInputType.url,
+                autocorrect: false,
+                onChanged: (value) => address = value,
+              ),
+      ),
       LedgerTextField(
         key: const ValueKey('cloud-user'),
         label: strings.cloudUser,
@@ -82,33 +86,44 @@ Future<CloudProfile?> editCloudProfile(
         selected: encrypted,
         onChanged: (value) => redraw(() => encrypted = value),
       ),
-      if (encrypted) ...[
-        LedgerTextField(
-          key: ValueKey(generated ?? 'cloud-recovery'),
-          label: strings.recoveryPassword,
-          initial: recovery,
-          password: true,
-          onChanged: (value) => recovery = value,
-        ),
-        LedgerButton(
-          label: strings.generateRecoveryKey,
-          onPressed: () => redraw(() {
-            generated = recoveryKey();
-            recovery = generated!;
-          }),
-        ),
-        if (generated case final value?) ...[
-          SelectableLedgerKey(value),
-          LedgerButton(
-            label: strings.copyRecoveryKey,
-            onPressed: () => securityChannel.invokeMethod<void>(
-              'copyRecovery',
-              {'secret': value},
-            ),
-          ),
-        ],
-      ] else
-        Text(strings.cloudPlain, style: LedgerType.label(context.tones.warm)),
+      LedgerSection(
+        key: const ValueKey('cloud-encryption'),
+        child: encrypted
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: LedgerSpace.sm,
+                children: [
+                  LedgerTextField(
+                    key: ValueKey(generated ?? 'cloud-recovery'),
+                    label: strings.recoveryPassword,
+                    initial: recovery,
+                    password: true,
+                    onChanged: (value) => recovery = value,
+                  ),
+                  LedgerButton(
+                    label: strings.generateRecoveryKey,
+                    onPressed: () => redraw(() {
+                      generated = recoveryKey();
+                      recovery = generated!;
+                    }),
+                  ),
+                  if (generated case final value?) ...[
+                    SelectableLedgerKey(value),
+                    LedgerButton(
+                      label: strings.copyRecoveryKey,
+                      onPressed: () => securityChannel.invokeMethod<void>(
+                        'copyRecovery',
+                        {'secret': value},
+                      ),
+                    ),
+                  ],
+                ],
+              )
+            : Text(
+                strings.cloudPlain,
+                style: LedgerType.label(context.tones.warm),
+              ),
+      ),
       CheckAction(
         strings.cloudWifi,
         selected: wifi,

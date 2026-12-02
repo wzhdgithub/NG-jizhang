@@ -52,6 +52,8 @@ class _ActivityCalendarState extends ConsumerState<ActivityCalendar> {
       filter: widget.filter,
       month: _month,
     ));
+    final result = ref.watch(request);
+    final totals = result.value;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -66,6 +68,7 @@ class _ActivityCalendarState extends ConsumerState<ActivityCalendar> {
             Expanded(
               child: LedgerButton(
                 label: ledgerMonthLabel(_month),
+                animateLabel: true,
                 onPressed: () async {
                   final month = await pickLedgerPeriod(
                     context,
@@ -85,26 +88,27 @@ class _ActivityCalendarState extends ConsumerState<ActivityCalendar> {
           ],
         ),
         const SizedBox(height: LedgerSpace.sm),
-        LedgerResult(
-          value: ref.watch(request),
-          retry: () => ref.invalidate(request),
-          builder: (totals) => LedgerCalendarGrid(
-            month: _month,
-            start: singleDay ? selected : null,
-            markers: {
-              for (final (day, total) in totals.entries.map(
-                (row) => (row.key, row.value),
-              ))
-                day: visibleLedgerMoney(
+        LedgerCalendarGrid(
+          month: _month,
+          start: singleDay ? selected : null,
+          markers: {
+            if (totals != null)
+              for (final entry in totals.entries)
+                entry.key: visibleLedgerMoney(
                   context,
                   widget.book.currency,
-                  total.income - total.expense,
+                  entry.value.income - entry.value.expense,
                   strings.localeName,
                 ),
-            },
-            onSelected: (day) => widget.onDate(calendarDay(day)),
-          ),
+          },
+          onSelected: (day) => widget.onDate(calendarDay(day)),
         ),
+        if (result.hasError)
+          LedgerResult(
+            value: result,
+            retry: () => ref.invalidate(request),
+            builder: (_) => const SizedBox.shrink(),
+          ),
         const SizedBox(height: LedgerSpace.xs),
         LedgerButton(
           label: strings.viewMonth,

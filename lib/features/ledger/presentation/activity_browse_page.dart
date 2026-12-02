@@ -1,6 +1,7 @@
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
+import 'package:accounting/design_system/motion_section.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/ledger/application/ledger_view_models.dart';
 import 'package:accounting/features/ledger/application/management_view_models.dart';
@@ -9,9 +10,11 @@ import 'package:accounting/features/ledger/domain/ledger_management.dart';
 import 'package:accounting/features/ledger/presentation/activity_bulk.dart';
 import 'package:accounting/features/ledger/presentation/activity_calendar.dart';
 import 'package:accounting/features/ledger/presentation/activity_filters.dart';
+import 'package:accounting/features/ledger/presentation/activity_list.dart';
 import 'package:accounting/features/ledger/presentation/ledger_format.dart';
 import 'package:accounting/features/ledger/presentation/ledger_pages.dart';
 import 'package:accounting/features/ledger/presentation/management_components.dart';
+import 'package:accounting/features/security/presentation/privacy_scope.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -41,6 +44,7 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
   late var _calendar = widget.showCalendar;
   bool _bulk = false;
   String? _feedback;
+  int _pageDirection = 0;
 
   void _update(ActivityFilter filter) {
     _backToTop();
@@ -51,6 +55,7 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
         ..add(null);
       _selected.clear();
       _feedback = null;
+      _pageDirection = 0;
     });
   }
 
@@ -122,6 +127,7 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
                 children: [
                   LedgerButton(
                     label: filter.text.isEmpty ? strings.search : filter.text,
+                    animateLabel: true,
                     glyph: LedgerGlyphs.book,
                     onPressed: () async {
                       final text = await askLedgerText(
@@ -151,6 +157,7 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
                     label: range == null
                         ? strings.allDates
                         : _rangeLabel(range),
+                    animateLabel: true,
                     glyph: LedgerGlyphs.calendar,
                     onPressed: () async {
                       final choice = await choosePeriod(context, range);
@@ -178,17 +185,25 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
                   ),
                 ],
               ),
-              if (_calendar && filter.bookId != null) ...[
-                const SizedBox(height: LedgerSpace.sm),
-                ActivityCalendar(
-                  book: catalog.book,
-                  filter: filter,
-                  onDate: (range) =>
-                      _update(filter.change(text: filter.text, range: range)),
-                ),
-              ],
-              if (range != null && widget.initialFilter == null)
-                _PeriodSummary(filter: filter, catalog: catalog),
+              LedgerSection(
+                child: _calendar && filter.bookId != null
+                    ? Padding(
+                        padding: const EdgeInsets.only(top: LedgerSpace.sm),
+                        child: ActivityCalendar(
+                          book: catalog.book,
+                          filter: filter,
+                          onDate: (range) => _update(
+                            filter.change(text: filter.text, range: range),
+                          ),
+                        ),
+                      )
+                    : const SizedBox(width: double.infinity),
+              ),
+              LedgerSection(
+                child: range != null && widget.initialFilter == null
+                    ? _PeriodSummary(filter: filter, catalog: catalog)
+                    : const SizedBox(width: double.infinity),
+              ),
               const SizedBox(height: LedgerSpace.md),
               Wrap(
                 spacing: LedgerSpace.xs,
@@ -202,43 +217,57 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
                       _feedback = null;
                     }),
                   ),
-                  if (_bulk)
-                    LedgerButton(
-                      label: '${strings.selectedPrefix} ${_selected.length}',
-                      primary: true,
-                      onPressed: _selected.isEmpty
-                          ? null
-                          : () async {
-                              final actions = ref.read(
-                                managementActionsProvider,
-                              );
-                              final saved = await applyBulkActivity(
-                                context,
-                                catalog,
-                                books,
-                                _selected.values,
-                                actions,
-                              );
-                              if (saved && mounted) {
-                                _backToTop();
-                                setState(() {
-                                  _selected.clear();
-                                  _pages
-                                    ..clear()
-                                    ..add(null);
-                                  _bulk = false;
-                                  _feedback = strings.savedChanges;
-                                });
-                              }
-                            },
-                    ),
+                  LedgerSection(
+                    child: !_bulk
+                        ? const SizedBox.shrink()
+                        : LedgerButton(
+                            label:
+                                '${strings.selectedPrefix} ${_selected.length}',
+                            primary: true,
+                            animateLabel: true,
+                            onPressed: _selected.isEmpty
+                                ? null
+                                : () async {
+                                    final actions = ref.read(
+                                      managementActionsProvider,
+                                    );
+                                    final saved = await applyBulkActivity(
+                                      context,
+                                      catalog,
+                                      books,
+                                      _selected.values,
+                                      actions,
+                                    );
+                                    if (saved && mounted) {
+                                      _backToTop();
+                                      setState(() {
+                                        _selected.clear();
+                                        _pages
+                                          ..clear()
+                                          ..add(null);
+                                        _bulk = false;
+                                        _feedback = strings.savedChanges;
+                                        _pageDirection = 0;
+                                      });
+                                    }
+                                  },
+                          ),
+                  ),
                 ],
               ),
-              if (_feedback != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: LedgerSpace.sm),
-                  child: Semantics(liveRegion: true, child: Text(_feedback!)),
-                ),
+              LedgerMotionSwap(
+                alignment: AlignmentDirectional.centerStart,
+                child: _feedback == null
+                    ? const SizedBox.shrink()
+                    : Padding(
+                        key: ValueKey(_feedback),
+                        padding: const EdgeInsets.only(top: LedgerSpace.sm),
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(_feedback!),
+                        ),
+                      ),
+              ),
               SectionHeading(
                 strings.flow,
                 trailing: orderLabel(strings, filter.order),
@@ -248,6 +277,7 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
         ),
         LedgerResult.sliver(
           value: viewRef.watch(request),
+          retainOnRefresh: true,
           retry: () => viewRef.invalidate(request),
           builder: (matches) => _results(
             matches,
@@ -273,11 +303,19 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
         filter.order == EntryOrder.newest || filter.order == EntryOrder.oldest;
     return SliverMainAxisGroup(
       slivers: [
-        if (page.isEmpty) SliverToBoxAdapter(child: Text(strings.noResults)),
-        SliverList.builder(
-          itemCount: page.length,
-          itemBuilder: (context, index) {
-            final hit = page[index];
+        SliverToBoxAdapter(
+          child: LedgerSection(
+            child: page.isEmpty
+                ? Text(strings.noResults)
+                : const SizedBox.shrink(),
+          ),
+        ),
+        ActivityList(
+          key: ValueKey((filter, _pages.last)),
+          items: page,
+          identity: (hit) => hit.entry.cursor.id,
+          pageDirection: _pageDirection,
+          row: (context, index, hit) {
             final day = ledgerDay(hit.entry.cursor.occurredAt);
             final showDay =
                 byDate &&
@@ -307,7 +345,10 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
                       label: strings.previousPage,
                       onPressed: () {
                         _backToTop();
-                        setState(_pages.removeLast);
+                        setState(() {
+                          _pageDirection = -1;
+                          _pages.removeLast();
+                        });
                       },
                     ),
                   if (hasNext)
@@ -316,13 +357,14 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
                       onPressed: () {
                         final last = page.last;
                         _backToTop();
-                        setState(
-                          () => _pages.add((
+                        setState(() {
+                          _pageDirection = 1;
+                          _pages.add((
                             id: last.entry.cursor.id,
                             occurredAt: last.entry.cursor.occurredAt,
                             worth: last.worth,
-                          )),
-                        );
+                          ));
+                        });
                       },
                     ),
                 ],
@@ -364,63 +406,73 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
         (filter.minimum != null || filter.maximum != null || !byDate);
     return Semantics(
       selected: _bulk ? selected : null,
-      child: LedgerOption(
-        key: ValueKey('browse-$id'),
-        title: memo.isNotEmpty ? memo : category ?? kind,
-        subtitle: [
-          if (filter.bookId == null) hit.bookName,
-          if (!byDate) ledgerDay(entry.cursor.occurredAt),
-          kind,
-          if (memo.isNotEmpty && category != null) category,
-        ].join(' · '),
-        glyph: selected ? LedgerGlyphs.add : LedgerGlyphs.book,
-        iconColor: selected ? context.tones.accent : null,
-        trailing: Flexible(
-          child: Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  contribution == null
-                      ? display
-                      : '${strings.billAmount} · $display',
-                  style: LedgerType.amount(context.tones.ink),
-                  textAlign: TextAlign.end,
-                ),
-                if (contribution != null)
-                  Text(
-                    '${strings.categoryContribution} · ${visibleLedgerMoney(context, hit.bookCurrency, BigInt.from(contribution), strings.localeName)}',
-                    style: LedgerType.label(context.tones.muted),
+      child: AnimatedContainer(
+        duration: LedgerMotion.duration(context, LedgerMotion.quick),
+        curve: LedgerMotion.enter,
+        decoration: BoxDecoration(
+          color: selected ? context.tones.highlight : const Color(0x00000000),
+          borderRadius: LedgerSpace.tile,
+        ),
+        child: LedgerOption(
+          key: ValueKey('browse-$id'),
+          iconHeroTag: _bulk ? null : 'ledger-entry-$id',
+          title: memo.isNotEmpty ? memo : category ?? kind,
+          subtitle: [
+            if (filter.bookId == null) hit.bookName,
+            if (!byDate) ledgerDay(entry.cursor.occurredAt),
+            kind,
+            if (memo.isNotEmpty && category != null) category,
+          ].join(' · '),
+          glyph: selected ? LedgerGlyphs.add : LedgerGlyphs.book,
+          iconColor: selected ? context.tones.accent : null,
+          trailing: Flexible(
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  LedgerMotionAmount(
+                    contribution == null
+                        ? display
+                        : '${strings.billAmount} · $display',
+                    style: LedgerType.amount(context.tones.ink),
+                    animate: !AmountPrivacy.hides(context),
                     textAlign: TextAlign.end,
                   ),
-                if (showBookValue)
-                  Text(
-                    visibleLedgerMoney(
-                      context,
-                      hit.bookCurrency,
-                      BigInt.from(hit.worth),
-                      strings.localeName,
+                  if (contribution != null)
+                    Text(
+                      '${strings.categoryContribution} · ${visibleLedgerMoney(context, hit.bookCurrency, BigInt.from(contribution), strings.localeName)}',
+                      style: LedgerType.label(context.tones.muted),
+                      textAlign: TextAlign.end,
                     ),
-                    style: LedgerType.label(context.tones.muted),
-                    textAlign: TextAlign.end,
-                  ),
-              ],
+                  if (showBookValue)
+                    Text(
+                      visibleLedgerMoney(
+                        context,
+                        hit.bookCurrency,
+                        BigInt.from(hit.worth),
+                        strings.localeName,
+                      ),
+                      style: LedgerType.label(context.tones.muted),
+                      textAlign: TextAlign.end,
+                    ),
+                ],
+              ),
             ),
           ),
-        ),
-        onPressed: () {
-          if (!_bulk) {
-            context.push('/details/$id');
-            return;
-          }
-          setState(() {
-            if (_selected.remove(id) == null && _selected.length < 200) {
-              _selected[id] = hit;
+          onPressed: () {
+            if (!_bulk) {
+              context.push('/details/$id');
+              return;
             }
-          });
-        },
+            setState(() {
+              if (_selected.remove(id) == null && _selected.length < 200) {
+                _selected[id] = hit;
+              }
+            });
+          },
+        ),
       ),
     );
   }
@@ -461,6 +513,7 @@ class _PeriodSummary extends ConsumerWidget {
                     : value,
               ),
           retry: () => ref.invalidate(request),
+          retainOnRefresh: true,
           builder: (sums) => Column(
             children: [
               if (sums.isEmpty) Text(strings.noResults),
@@ -473,6 +526,7 @@ class _PeriodSummary extends ConsumerWidget {
                     item.value.income,
                     strings.localeName,
                   ),
+                  animateValue: true,
                 ),
                 DetailValue(
                   '${strings.expense} · ${item.key.code}',
@@ -482,6 +536,7 @@ class _PeriodSummary extends ConsumerWidget {
                     item.value.expense,
                     strings.localeName,
                   ),
+                  animateValue: true,
                 ),
               ],
             ],

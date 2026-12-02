@@ -1,5 +1,7 @@
+import 'package:accounting/app/router/ledger_transition.dart';
 import 'package:accounting/design_system/amount_keypad.dart';
 import 'package:accounting/design_system/components.dart';
+import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/prototype/sample_ledger.dart';
@@ -44,48 +46,25 @@ class _QuickEntryPageState extends State<QuickEntryPage> {
     required String title,
     required List<(String, VoidCallback)> choices,
   }) {
-    final colors = context.tones;
-    showGeneralDialog<void>(
-      context: context,
-      barrierLabel: context.strings.close,
-      barrierDismissible: true,
-      barrierColor: const Color(0x66000000),
-      transitionDuration: LedgerMotion.duration(context, LedgerMotion.fast),
-      transitionBuilder: (_, animation, _, child) =>
-          FadeTransition(opacity: animation, child: child),
-      pageBuilder: (sheetContext, _, _) => SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 340, maxHeight: 450),
-            child: Padding(
-              padding: const EdgeInsets.all(LedgerSpace.md),
-              child: ClipRRect(
-                borderRadius: LedgerSpace.panel,
-                child: prism.Surface(
-                  color: colors.surface,
-                  textStyle: LedgerType.body(colors.ink),
-                  child: ListView(
-                    padding: const EdgeInsets.all(LedgerSpace.md),
-                    shrinkWrap: true,
-                    children: [
-                      SectionHeading(title),
-                      for (final (label, select) in choices) ...[
-                        LedgerButton(
-                          label: label,
-                          onPressed: () {
-                            Navigator.of(sheetContext).pop();
-                            select();
-                          },
-                        ),
-                        const SizedBox(height: LedgerSpace.xs),
-                      ],
-                    ],
-                  ),
-                ),
+    showLedgerDialog<void>(
+      context,
+      title: title,
+      body: (dialog) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (label, select) in choices)
+            Padding(
+              padding: const EdgeInsets.only(bottom: LedgerSpace.xs),
+              child: LedgerButton(
+                label: label,
+                onPressed: () {
+                  LedgerMotion.haptic(context);
+                  Navigator.of(dialog).pop();
+                  select();
+                },
               ),
             ),
-          ),
-        ),
+        ],
       ),
     );
   }
@@ -138,6 +117,7 @@ class _QuickEntryPageState extends State<QuickEntryPage> {
                       LedgerSpace.md + MediaQuery.viewPaddingOf(context).bottom,
                     ),
                     children: [
+                      const LedgerSheetHandle(),
                       PageHeading(
                         title: strings.quickEntry,
                         eyebrow: strings.entryPreview,
@@ -171,7 +151,7 @@ class _QuickEntryPageState extends State<QuickEntryPage> {
                           value: _amount,
                           liveRegion: true,
                           child: ExcludeSemantics(
-                            child: Text(
+                            child: LedgerMotionAmount(
                               '¥$_amount',
                               style: LedgerType.amount(
                                 colors.ink,
@@ -191,6 +171,7 @@ class _QuickEntryPageState extends State<QuickEntryPage> {
                           if (!transfer)
                             LedgerButton(
                               label: category.label(strings),
+                              animateLabel: true,
                               glyph: category.glyph,
                               onPressed: () => _pick(
                                 title: strings.chooseCategory,
@@ -209,6 +190,7 @@ class _QuickEntryPageState extends State<QuickEntryPage> {
                             ),
                           LedgerButton(
                             label: _account.label(strings),
+                            animateLabel: true,
                             glyph: LedgerGlyphs.wallet,
                             onPressed: () => _pick(
                               title: transfer
@@ -227,6 +209,7 @@ class _QuickEntryPageState extends State<QuickEntryPage> {
                           if (transfer)
                             LedgerButton(
                               label: _destination.label(strings),
+                              animateLabel: true,
                               glyph: LedgerGlyphs.income,
                               onPressed: () => _pick(
                                 title: strings.toAccount,

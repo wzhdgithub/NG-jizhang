@@ -1,6 +1,7 @@
 import 'package:accounting/app/bootstrap/ledger_storage.dart';
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
+import 'package:accounting/design_system/motion_section.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/backup/application/backup_actions.dart';
 import 'package:accounting/features/import_export/application/data_exchange.dart';
@@ -45,15 +46,10 @@ class _DataExchangeState extends ConsumerState<DataExchangePage> {
         ),
         Text(strings.importFormats),
         const SizedBox(height: LedgerSpace.sm),
-        if (_busy) Semantics(liveRegion: true, child: Text(strings.pleaseWait)),
-        if (_message != null)
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              _message!,
-              style: LedgerType.body(context.tones.accent),
-            ),
-          ),
+        LedgerStatus(
+          _busy ? strings.pleaseWait : _message,
+          style: LedgerType.body(context.tones.accent),
+        ),
         LedgerResult(
           value: ref.watch(catalog),
           retry: () => ref.invalidate(catalog),
@@ -70,24 +66,39 @@ class _DataExchangeState extends ConsumerState<DataExchangePage> {
                 label: strings.exportCsv,
                 onPressed: _busy ? null : () => _export(catalog),
               ),
-              if (_sheet case final sheet?) ...[
-                SectionHeading(switch (sheet.source) {
-                  SheetSource.wechat => strings.sourceWechat,
-                  SheetSource.alipay => strings.sourceAlipay,
-                  SheetSource.csv => strings.sourceCsv,
-                }),
-                if (_choice case final choice?)
-                  ..._settings(context, catalog, sheet, choice),
-                LedgerButton(
-                  label: strings.previewImport,
-                  onPressed: _busy || _choice == null
-                      ? null
-                      : () => _prepare(catalog, sheet),
-                ),
-              ],
-              if (_preview case final preview?
-                  when preview.bookId == catalog.book.id)
-                ..._previewRows(context, catalog, preview),
+              LedgerSection(
+                child: switch (_sheet) {
+                  final sheet? => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SectionHeading(switch (sheet.source) {
+                        SheetSource.wechat => strings.sourceWechat,
+                        SheetSource.alipay => strings.sourceAlipay,
+                        SheetSource.csv => strings.sourceCsv,
+                      }),
+                      if (_choice case final choice?)
+                        ..._settings(context, catalog, sheet, choice),
+                      LedgerButton(
+                        label: strings.previewImport,
+                        onPressed: _busy || _choice == null
+                            ? null
+                            : () => _prepare(catalog, sheet),
+                      ),
+                    ],
+                  ),
+                  null => null,
+                },
+              ),
+              LedgerSection(
+                child: switch (_preview) {
+                  final preview? when preview.bookId == catalog.book.id =>
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: _previewRows(context, catalog, preview),
+                    ),
+                  _ => null,
+                },
+              ),
             ],
           ),
         ),

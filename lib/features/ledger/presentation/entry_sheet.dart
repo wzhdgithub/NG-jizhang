@@ -1,7 +1,9 @@
+import 'package:accounting/app/router/ledger_transition.dart';
 import 'package:accounting/design_system/amount_keypad.dart';
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
+import 'package:accounting/design_system/motion_section.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/ledger/application/entry_editor.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
@@ -40,29 +42,44 @@ class EntrySheet extends ConsumerWidget {
       to: to,
       language: strings.localeName,
     ));
-    return ref
-        .watch(provider)
-        .when(
-          loading: () => _message(context, strings.pleaseWait),
-          error: (_, _) => _message(
-            context,
-            strings.loadFailure,
-            retry: () => ref.invalidate(provider),
-          ),
-          data: (editor) => editor == null
-              ? _message(context, strings.entryMissing)
-              : ListenableBuilder(
-                  listenable: editor,
-                  builder: (context, _) => _EditorBody(editor: editor),
-                ),
-        );
+    final state = ref.watch(provider);
+    return LedgerMotionSwap(
+      alignment: Alignment.bottomCenter,
+      offset: const Offset(0, .018),
+      child: state.when(
+        loading: () => _message(
+          context,
+          strings.pleaseWait,
+          key: const ValueKey('loading'),
+        ),
+        error: (_, _) => _message(
+          context,
+          strings.loadFailure,
+          key: const ValueKey('failure'),
+          retry: () => ref.invalidate(provider),
+        ),
+        data: (editor) => editor == null
+            ? _message(
+                context,
+                strings.entryMissing,
+                key: const ValueKey('missing'),
+              )
+            : ListenableBuilder(
+                key: ObjectKey(editor),
+                listenable: editor,
+                builder: (context, _) => _EditorBody(editor: editor),
+              ),
+      ),
+    );
   }
 
   Widget _message(
     BuildContext context,
     String message, {
+    required Key key,
     VoidCallback? retry,
   }) => _SheetFrame(
+    key: key,
     header: PageHeading(
       title: context.strings.quickEntry,
       action: LedgerIconButton(
@@ -122,7 +139,14 @@ class _EditorBody extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (problem != null) _EntryProblem(problem),
+        LedgerSection(
+          duration: LedgerMotion.quick,
+          child: LedgerMotionSwap(
+            child: problem == null
+                ? const SizedBox.shrink()
+                : _EntryProblem(problem, key: ValueKey(problem)),
+          ),
+        ),
         Row(
           children: [
             if (editor.canContinue) ...[
@@ -130,7 +154,7 @@ class _EditorBody extends StatelessWidget {
                 child: LedgerButton(
                   label: strings.saveAndContinue,
                   onPressed: canSave
-                      ? () => editor.submit(continuous: true)
+                      ? () => _save(context, continuous: true)
                       : null,
                 ),
               ),
@@ -139,13 +163,11 @@ class _EditorBody extends StatelessWidget {
             Expanded(
               child: LedgerButton(
                 label: editor.busy ? strings.sendingEntry : strings.saveEntry,
+                animateLabel: true,
                 primary: true,
                 glyph: Glyphs.check,
                 onPressed: canSave
-                    ? () async {
-                        final saved = await editor.submit(continuous: false);
-                        if (saved && context.mounted) context.pop(true);
-                      }
+                    ? () => _save(context, continuous: false)
                     : null,
               ),
             ),
@@ -239,20 +261,30 @@ class _EditorBody extends StatelessWidget {
           if (!pinSelectors && !pinKeypad) selectors,
           if (editor.mode == EditorMode.create)
             EntryTemplateAction(editor: editor),
-          if (!editor.transfer &&
-              !editor.fixedAmounts &&
-              editor.splits.isEmpty) ...[
-            const SizedBox(height: LedgerSpace.sm),
-            EntryCategories(
-              key: ValueKey(input.kind),
-              catalog: editor.catalog,
-              options: editor.categories,
-              selected: input.categoryId,
-              onChanged: enabled
-                  ? (id) => editor.update(editor.input.copyWith(categoryId: id))
-                  : null,
+          LedgerSection(
+            child: LedgerMotionSwap(
+              offset: const Offset(0, .025),
+              child:
+                  !editor.transfer &&
+                      !editor.fixedAmounts &&
+                      editor.splits.isEmpty
+                  ? Padding(
+                      key: ValueKey(input.kind),
+                      padding: const EdgeInsets.only(top: LedgerSpace.sm),
+                      child: EntryCategories(
+                        catalog: editor.catalog,
+                        options: editor.categories,
+                        selected: input.categoryId,
+                        onChanged: enabled
+                            ? (id) => editor.update(
+                                editor.input.copyWith(categoryId: id),
+                              )
+                            : null,
+                      ),
+                    )
+                  : const SizedBox.shrink(),
             ),
-          ],
+          ),
           if (editor.fixedAmounts)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: LedgerSpace.xs),
@@ -271,31 +303,39 @@ class _EditorBody extends StatelessWidget {
                   label: editor.splits.isEmpty
                       ? strings.editSplits
                       : strings.splitCount(editor.splits.length),
+                  animateLabel: true,
                   onPressed: enabled && (editor.calculated?.minor ?? 0) > 0
                       ? () => editEntrySplits(context, editor)
                       : null,
                 ),
               ),
             ),
-          if (editor.hasDraft)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: LedgerButton(
-                label: strings.clearDraft,
-                onPressed: editor.busy
-                    ? null
-                    : () async {
-                        if (await confirmLedgerAction(
-                              context,
-                              strings.clearDraftConfirm,
-                              strings.clearDraft,
-                            ) &&
-                            context.mounted) {
-                          await editor.clear();
-                        }
-                      },
-              ),
-            ),
+          LedgerSection(
+            duration: LedgerMotion.quick,
+            child: editor.hasDraft
+                ? Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: LedgerButton(
+                      label: strings.clearDraft,
+                      onPressed: editor.busy
+                          ? null
+                          : () async {
+                              if (await confirmLedgerAction(
+                                    context,
+                                    strings.clearDraftConfirm,
+                                    strings.clearDraft,
+                                  ) &&
+                                  context.mounted) {
+                                await editor.clear();
+                                if (context.mounted && editor.error == null) {
+                                  LedgerMotion.haptic(context, confirm: true);
+                                }
+                              }
+                            },
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
           if (!pinSelectors && pinKeypad) ...[
             const SizedBox(height: LedgerSpace.sm),
             selectors,
@@ -304,10 +344,17 @@ class _EditorBody extends StatelessWidget {
       ),
     );
   }
+
+  Future<void> _save(BuildContext context, {required bool continuous}) async {
+    final saved = await editor.submit(continuous: continuous);
+    if (!saved || !context.mounted) return;
+    LedgerMotion.haptic(context, confirm: true);
+    if (!continuous) context.pop(true);
+  }
 }
 
 class _EntryProblem extends StatelessWidget {
-  const _EntryProblem(this.message);
+  const _EntryProblem(this.message, {super.key});
   final String message;
 
   @override
@@ -320,12 +367,52 @@ class _EntryProblem extends StatelessWidget {
   );
 }
 
-class _EntryAmount extends StatelessWidget {
+class _EntryAmount extends StatefulWidget {
   const _EntryAmount({required this.editor});
   final EntryEditor editor;
 
   @override
+  State<_EntryAmount> createState() => _EntryAmountState();
+}
+
+class _EntryAmountState extends State<_EntryAmount>
+    with SingleTickerProviderStateMixin {
+  late final _roll = AnimationController.unbounded(vsync: this);
+  late String _expression = widget.editor.input.amount;
+  bool _reverse = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!LedgerMotion.enabled(context) || AmountPrivacy.hides(context)) {
+      _roll.value = 0;
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _EntryAmount oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final expression = widget.editor.input.amount;
+    if (expression == _expression) return;
+    _reverse = expression.length < _expression.length;
+    _expression = expression;
+    if (AmountPrivacy.hides(context)) return;
+    final duration = LedgerMotion.duration(context, LedgerMotion.quick);
+    if (duration == Duration.zero || _roll.isAnimating) return;
+    _roll
+      ..value = _reverse ? -1 : 1
+      ..animateTo(0, duration: duration, curve: LedgerMotion.enter);
+  }
+
+  @override
+  void dispose() {
+    _roll.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final editor = widget.editor;
     final input = editor.input;
     final strings = context.strings;
     final colors = context.tones;
@@ -353,37 +440,53 @@ class _EntryAmount extends StatelessWidget {
               child: SingleChildScrollView(
                 reverse: true,
                 scrollDirection: Axis.horizontal,
-                child: Text(
-                  hidden
-                      ? '••••'
-                      : "${currency.code == 'CNY' ? '¥' : '${currency.code} '}${input.amount}",
-                  key: const ValueKey('entry-expression'),
-                  textAlign: TextAlign.end,
-                  style: LedgerType.amount(
-                    colors.ink,
-                    size: input.amount.length > 14 ? 22 : 32,
-                    emphasized: true,
+                child: ClipRect(
+                  child: AnimatedBuilder(
+                    animation: _roll,
+                    builder: (context, child) => Transform.translate(
+                      offset: Offset(0, hidden ? 0 : _roll.value * 5),
+                      transformHitTests: false,
+                      child: child,
+                    ),
+                    child: Text(
+                      hidden
+                          ? '••••'
+                          : "${currency.code == 'CNY' ? '¥' : '${currency.code} '}${input.amount}",
+                      key: const ValueKey('entry-expression'),
+                      textAlign: TextAlign.end,
+                      style: LedgerType.amount(
+                        colors.ink,
+                        size: input.amount.length > 14 ? 22 : 32,
+                        emphasized: true,
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
           ),
         ),
-        if (invalidAmount)
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              strings.entryAmountError,
-              textAlign: TextAlign.end,
-              style: LedgerType.label(colors.warm),
-            ),
-          )
-        else if (calculated != null && hasExpression)
-          Text(
-            "${strings.expressionResult}  ${visibleLedgerMoney(context, currency, BigInt.from(calculated.minor), strings.localeName)}",
-            textAlign: TextAlign.end,
-            style: LedgerType.label(colors.muted),
-          ),
+        LedgerSection(
+          duration: LedgerMotion.quick,
+          child: invalidAmount
+              ? Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    strings.entryAmountError,
+                    textAlign: TextAlign.end,
+                    style: LedgerType.label(colors.warm),
+                  ),
+                )
+              : calculated != null && hasExpression
+              ? LedgerMotionAmount(
+                  "${strings.expressionResult}  ${visibleLedgerMoney(context, currency, BigInt.from(calculated.minor), strings.localeName)}",
+                  animate: !hidden,
+                  reverse: _reverse,
+                  textAlign: TextAlign.end,
+                  style: LedgerType.label(colors.muted),
+                )
+              : const SizedBox.shrink(),
+        ),
         if (editor.refund && maxRefund != null)
           Text(
             "${strings.refundAvailable}  ${visibleLedgerMoney(context, currency, BigInt.from(maxRefund), strings.localeName)}",
@@ -405,87 +508,100 @@ class _EntrySelectors extends StatelessWidget {
     final strings = context.strings;
     final input = editor.input;
     final canEditAmounts = enabled && !editor.fixedAmounts;
-    return Wrap(
-      spacing: LedgerSpace.xs,
-      runSpacing: LedgerSpace.xs,
-      children: [
-        LedgerButton(
-          label: editor.account?.name ?? strings.chooseAccount,
-          glyph: LedgerGlyphs.wallet,
-          onPressed: !canEditAmounts || editor.refund
-              ? null
-              : () => _selectAccount(context),
-        ),
-        if (editor.transfer)
+    return LedgerSection(
+      child: Wrap(
+        spacing: LedgerSpace.xs,
+        runSpacing: LedgerSpace.xs,
+        children: [
           LedgerButton(
-            label: editor.target?.name ?? strings.toAccount,
-            glyph: LedgerGlyphs.income,
-            onPressed: canEditAmounts
-                ? () => _selectAccount(context, receiving: true)
+            key: const ValueKey('account'),
+            label: editor.account?.name ?? strings.chooseAccount,
+            animateLabel: true,
+            glyph: LedgerGlyphs.wallet,
+            onPressed: !canEditAmounts || editor.refund
+                ? null
+                : () => _selectAccount(context),
+          ),
+          if (editor.transfer)
+            LedgerButton(
+              key: const ValueKey('target'),
+              label: editor.target?.name ?? strings.toAccount,
+              animateLabel: true,
+              glyph: LedgerGlyphs.income,
+              onPressed: canEditAmounts
+                  ? () => _selectAccount(context, receiving: true)
+                  : null,
+            ),
+          if (editor.mixedTransfer)
+            LedgerButton(
+              key: const ValueKey('target-amount'),
+              label: input.targetAmount.isEmpty
+                  ? strings.receivedAmount
+                  : AmountPrivacy.hides(context)
+                  ? '••••'
+                  : '${editor.target!.currency.code} ${input.targetAmount}',
+              onPressed: canEditAmounts
+                  ? () => _text(
+                      context,
+                      strings.receivedAmount,
+                      input.targetAmount,
+                      decimal: true,
+                      changed: (value) =>
+                          editor.input.copyWith(targetAmount: value),
+                    )
+                  : null,
+            ),
+          if (editor.needsRate)
+            _rateButton(
+              context,
+              editor.currency.code,
+              input.rate,
+              canEditAmounts,
+              receiving: false,
+            ),
+          if (editor.needsTargetRate)
+            _rateButton(
+              context,
+              editor.target!.currency.code,
+              input.targetRate,
+              canEditAmounts,
+              receiving: true,
+            ),
+          LedgerButton(
+            key: const ValueKey('date'),
+            label: ledgerDate(input.date),
+            animateLabel: true,
+            glyph: LedgerGlyphs.calendar,
+            onPressed: enabled
+                ? () async {
+                    final date = await pickLedgerDateTime(
+                      context,
+                      editor.input.date,
+                    );
+                    if (context.mounted && date != null) {
+                      editor.update(editor.input.copyWith(date: date));
+                    }
+                  }
                 : null,
           ),
-        if (editor.mixedTransfer)
           LedgerButton(
-            label: input.targetAmount.isEmpty
-                ? strings.receivedAmount
-                : '${editor.target!.currency.code} ${input.targetAmount}',
-            onPressed: canEditAmounts
+            key: const ValueKey('note'),
+            label: input.note.trim().isEmpty
+                ? strings.note
+                : '${strings.note} · ${_shortNote(input.note)}',
+            animateLabel: true,
+            onPressed: enabled
                 ? () => _text(
                     context,
-                    strings.receivedAmount,
-                    input.targetAmount,
-                    decimal: true,
-                    changed: (value) =>
-                        editor.input.copyWith(targetAmount: value),
+                    strings.note,
+                    input.note,
+                    multiline: true,
+                    changed: (value) => editor.input.copyWith(note: value),
                   )
                 : null,
           ),
-        if (editor.needsRate)
-          _rateButton(
-            context,
-            editor.currency.code,
-            input.rate,
-            canEditAmounts,
-            receiving: false,
-          ),
-        if (editor.needsTargetRate)
-          _rateButton(
-            context,
-            editor.target!.currency.code,
-            input.targetRate,
-            canEditAmounts,
-            receiving: true,
-          ),
-        LedgerButton(
-          label: ledgerDate(input.date),
-          glyph: LedgerGlyphs.calendar,
-          onPressed: enabled
-              ? () async {
-                  final date = await pickLedgerDateTime(
-                    context,
-                    editor.input.date,
-                  );
-                  if (context.mounted && date != null) {
-                    editor.update(editor.input.copyWith(date: date));
-                  }
-                }
-              : null,
-        ),
-        LedgerButton(
-          label: input.note.trim().isEmpty
-              ? strings.note
-              : '${strings.note} · ${_shortNote(input.note)}',
-          onPressed: enabled
-              ? () => _text(
-                  context,
-                  strings.note,
-                  input.note,
-                  multiline: true,
-                  changed: (value) => editor.input.copyWith(note: value),
-                )
-              : null,
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -499,6 +615,7 @@ class _EntrySelectors extends StatelessWidget {
     final label =
         '${context.strings.exchangeRate} $code → ${editor.catalog.book.currency.code}';
     return LedgerButton(
+      key: ValueKey(receiving ? 'target-rate' : 'rate'),
       label: label,
       onPressed: enabled
           ? () => _text(
@@ -518,6 +635,7 @@ class _EntrySelectors extends StatelessWidget {
     bool receiving = false,
   }) async {
     final strings = context.strings;
+    final previous = receiving ? editor.input.targetId : editor.input.accountId;
     final selected = await selectLedgerOption(
       context,
       receiving
@@ -535,6 +653,7 @@ class _EntrySelectors extends StatelessWidget {
             (account) =>
                 (account, '${account.name} · ${account.currency.code}'),
           ),
+      isSelected: (account) => account.id == previous,
     );
     if (context.mounted && selected != null) {
       editor.selectAccount(selected, receiving: receiving);
@@ -570,6 +689,7 @@ class _EntrySelectors extends StatelessWidget {
 
 class _SheetFrame extends StatelessWidget {
   const _SheetFrame({
+    super.key,
     required this.header,
     this.footer,
     required this.children,
@@ -607,10 +727,11 @@ class _SheetFrame extends StatelessWidget {
                       ? MainAxisSize.max
                       : MainAxisSize.min,
                   children: [
+                    const LedgerSheetHandle(),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(
                         LedgerSpace.lg,
-                        LedgerSpace.md,
+                        0,
                         LedgerSpace.lg,
                         0,
                       ),

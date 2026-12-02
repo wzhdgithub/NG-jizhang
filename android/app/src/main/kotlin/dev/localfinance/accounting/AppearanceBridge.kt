@@ -3,8 +3,13 @@ package dev.localfinance.accounting
 import android.app.ActivityManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.database.ContentObserver
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.StandardMethodCodec
 import org.json.JSONObject
@@ -18,6 +23,42 @@ private val ocrLicenseFiles = mapOf(
     "libjpeg" to "libjpeg-README",
     "libpng" to "libpng-LICENSE",
 )
+
+internal class MotionScaleBridge(context: Context, messenger: BinaryMessenger) :
+    EventChannel.StreamHandler {
+    private val resolver = context.contentResolver
+    private val channel = EventChannel(messenger, "dev.localfinance.accounting/motion-scale")
+    private val setting = Settings.Global.ANIMATOR_DURATION_SCALE
+    private var events: EventChannel.EventSink? = null
+    private val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) = publish()
+    }
+
+    init {
+        channel.setStreamHandler(this)
+    }
+
+    private fun publish() {
+        events?.success(Settings.Global.getFloat(resolver, setting, 1f).toDouble())
+    }
+
+    override fun onListen(arguments: Any?, sink: EventChannel.EventSink) {
+        onCancel(null)
+        events = sink
+        resolver.registerContentObserver(Settings.Global.getUriFor(setting), false, observer)
+        publish()
+    }
+
+    override fun onCancel(arguments: Any?) {
+        if (events != null) resolver.unregisterContentObserver(observer)
+        events = null
+    }
+
+    fun close() {
+        onCancel(null)
+        channel.setStreamHandler(null)
+    }
+}
 
 internal fun appearanceBridge(activity: MainActivity, messenger: BinaryMessenger) =
     MethodChannel(

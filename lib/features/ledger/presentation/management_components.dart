@@ -2,6 +2,7 @@ import 'package:accounting/core/money/money.dart';
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
+import 'package:accounting/design_system/motion_section.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/features/ledger/domain/ledger_management.dart';
@@ -232,48 +233,58 @@ Future<bool> showManagementForm(
     context,
     title: title,
     body: (dialog) => StatefulBuilder(
-      builder: (context, redraw) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          IgnorePointer(
-            ignoring: busy,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final field in fields(context, redraw))
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: LedgerSpace.sm),
-                    child: field,
-                  ),
-              ],
+      builder: (context, redraw) => PopScope<bool>(
+        canPop: !busy,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            IgnorePointer(
+              ignoring: busy,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final field in fields(context, redraw))
+                    Padding(
+                      key: field.key == null ? null : ValueKey(field.key),
+                      padding: const EdgeInsets.only(bottom: LedgerSpace.sm),
+                      child: field,
+                    ),
+                ],
+              ),
             ),
-          ),
-          if (error != null)
-            LedgerFormError(managementProblem(context.strings, error!)),
-          LedgerButton(
-            label: busy ? context.strings.sendingEntry : context.strings.apply,
-            primary: true,
-            onPressed: busy
-                ? null
-                : () async {
-                    redraw(() {
-                      busy = true;
-                      error = null;
-                    });
-                    try {
-                      await save();
-                      if (dialog.mounted &&
-                          ModalRoute.of(dialog)?.isCurrent == true) {
-                        Navigator.of(dialog).pop(true);
+            LedgerStatus(
+              error == null ? null : managementProblem(context.strings, error!),
+              style: LedgerType.label(context.tones.warm),
+            ),
+            LedgerButton(
+              label: busy
+                  ? context.strings.sendingEntry
+                  : context.strings.apply,
+              animateLabel: true,
+              primary: true,
+              onPressed: busy
+                  ? null
+                  : () async {
+                      redraw(() {
+                        busy = true;
+                        error = null;
+                      });
+                      try {
+                        await save();
+                        if (dialog.mounted &&
+                            ModalRoute.of(dialog)?.isCurrent == true) {
+                          LedgerMotion.haptic(dialog, confirm: true);
+                          Navigator.of(dialog).pop(true);
+                        }
+                      } catch (failure) {
+                        if (context.mounted) redraw(() => error = failure);
+                      } finally {
+                        if (context.mounted) redraw(() => busy = false);
                       }
-                    } catch (failure) {
-                      if (context.mounted) redraw(() => error = failure);
-                    } finally {
-                      if (context.mounted) redraw(() => busy = false);
-                    }
-                  },
-          ),
-        ],
+                    },
+            ),
+          ],
+        ),
       ),
     ),
   );

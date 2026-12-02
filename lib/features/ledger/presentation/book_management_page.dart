@@ -40,6 +40,7 @@ class BookManagementPage extends ConsumerWidget {
             children: [
               for (final profile in profiles)
                 Padding(
+                  key: ValueKey(profile.book.id),
                   padding: const EdgeInsets.only(bottom: LedgerSpace.sm),
                   child: Row(
                     children: [
@@ -99,6 +100,7 @@ class BookManagementPage extends ConsumerWidget {
                     item.value.income,
                     strings.localeName,
                   ),
+                  animateValue: true,
                 ),
                 DetailValue(
                   strings.expense,
@@ -108,6 +110,7 @@ class BookManagementPage extends ConsumerWidget {
                     item.value.expense,
                     strings.localeName,
                   ),
+                  animateValue: true,
                 ),
               ],
             ],

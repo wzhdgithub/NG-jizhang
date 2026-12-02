@@ -1,6 +1,7 @@
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
+import 'package:accounting/design_system/motion_section.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/ledger/application/entry_editor.dart';
 import 'package:accounting/features/ledger/application/extension_actions.dart';
@@ -67,9 +68,10 @@ class ExtensionLibraryPage extends ConsumerWidget {
       builder: (items) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (items.isEmpty) Text(strings.noTemplates),
+          LedgerStatus(items.isEmpty ? strings.noTemplates : null),
           for (final item in items)
             LedgerOption(
+              key: ValueKey(item.id),
               title: item.name,
               subtitle: _amount(context, strings, item.entry),
               glyph: LedgerGlyphs.book,
@@ -123,8 +125,11 @@ class ExtensionLibraryPage extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(strings.recurringHint),
-          if (ref.watch(recurringScheduleProblemProvider))
-            Text(strings.recurringScheduleProblem),
+          LedgerStatus(
+            ref.watch(recurringScheduleProblemProvider)
+                ? strings.recurringScheduleProblem
+                : null,
+          ),
           const SizedBox(height: LedgerSpace.sm),
           if (templates.isNotEmpty)
             LedgerButton(
@@ -146,20 +151,22 @@ class ExtensionLibraryPage extends ConsumerWidget {
                 }
               },
             ),
-          if (rules.isEmpty)
-            Text(strings.noRecurring)
-          else
-            LedgerButton(
-              label: strings.runRecurring,
-              onPressed: () => showManagementForm(
-                context,
-                strings.runRecurring,
-                (_, _) => [Text(strings.recurringHint)],
-                () => actions.runRecurring(),
-              ),
-            ),
+          LedgerSection(
+            child: rules.isEmpty
+                ? Text(strings.noRecurring)
+                : LedgerButton(
+                    label: strings.runRecurring,
+                    onPressed: () => showManagementForm(
+                      context,
+                      strings.runRecurring,
+                      (_, _) => [Text(strings.recurringHint)],
+                      () => actions.runRecurring(),
+                    ),
+                  ),
+          ),
           for (final rule in rules)
             LedgerOption(
+              key: ValueKey(rule.id),
               title: rule.name,
               subtitle: [
                 _amount(context, strings, rule.entry),
@@ -194,9 +201,10 @@ class ExtensionLibraryPage extends ConsumerWidget {
       builder: (items) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (items.isEmpty) Text(strings.noReimbursements),
+          LedgerStatus(items.isEmpty ? strings.noReimbursements : null),
           for (final item in items)
             LedgerOption(
+              key: ValueKey(item.bill.id),
               title: item.bill.memo ?? ledgerDate(item.bill.occurredAt),
               subtitle:
                   '${reimbursementLabel(strings, item)} · ${visibleLedgerMoney(context, item.bill.plan.postings.first.currency, BigInt.from(item.remainingMinor), strings.localeName)}',

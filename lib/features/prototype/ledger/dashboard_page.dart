@@ -1,6 +1,7 @@
 import 'package:accounting/design_system/glass/ledger_dock.dart';
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
+import 'package:accounting/design_system/motion_section.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/prototype/sample_ledger.dart';
 import 'package:accounting/features/prototype/ledger/entry_rows.dart';
@@ -46,11 +47,15 @@ class _DashboardPageState extends State<DashboardPage> {
           onChanged: (value) => setState(() => _calendar = value),
         ),
         const SizedBox(height: LedgerSpace.xs),
+        LedgerSection(
+          child: _calendar
+              ? _MonthCalendar(
+                  day: _day,
+                  onSelect: (day) => setState(() => _day = day),
+                )
+              : null,
+        ),
         if (_calendar) ...[
-          _MonthCalendar(
-            day: _day,
-            onSelect: (day) => setState(() => _day = day),
-          ),
           SectionHeading(SampleLedger.day(strings, _day)),
           EntryRows(
             entries: SampleEntry.values.where((entry) => entry.day == _day),

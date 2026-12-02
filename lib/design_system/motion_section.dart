@@ -1,0 +1,65 @@
+import 'package:accounting/design_system/tokens.dart';
+import 'package:flutter/widgets.dart';
+
+class LedgerSection extends StatefulWidget {
+  const LedgerSection({
+    super.key,
+    required this.child,
+    this.duration = LedgerMotion.standard,
+  });
+
+  final Widget? child;
+  final Duration duration;
+
+  @override
+  State<LedgerSection> createState() => _LedgerSectionState();
+}
+
+class _LedgerSectionState extends State<LedgerSection> {
+  final _contentKey = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) {
+    final content = KeyedSubtree(
+      key: _contentKey,
+      child: widget.child ?? const SizedBox.shrink(),
+    );
+    final time = LedgerMotion.duration(context, widget.duration);
+    if (time == Duration.zero) return content;
+    return AnimatedSize(
+      duration: time,
+      curve: LedgerMotion.enter,
+      alignment: Alignment.topCenter,
+      child: content,
+    );
+  }
+}
+
+class LedgerStatus extends StatelessWidget {
+  const LedgerStatus(this.message, {super.key, this.style});
+
+  final String? message;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = message;
+    return LedgerSection(
+      child: text == null
+          ? null
+          : Padding(
+              padding: const EdgeInsets.symmetric(vertical: LedgerSpace.xxs),
+              child: Semantics(
+                liveRegion: true,
+                child: text.contains('\n')
+                    ? Text(text, style: style)
+                    : LedgerMotionSwap(
+                        alignment: AlignmentDirectional.centerStart,
+                        offset: const Offset(0, .20),
+                        child: Text(text, key: ValueKey(text), style: style),
+                      ),
+              ),
+            ),
+    );
+  }
+}

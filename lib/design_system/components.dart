@@ -1,4 +1,5 @@
 import 'package:accounting/design_system/tokens.dart';
+import 'package:accounting/features/security/presentation/privacy_scope.dart';
 import 'package:accounting/l10n/generated/app_localizations.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/glyph.dart';
@@ -222,11 +223,13 @@ class LedgerButton extends StatelessWidget {
     required this.onPressed,
     this.primary = false,
     this.glyph,
+    this.animateLabel = false,
   });
   final String label;
   final VoidCallback? onPressed;
   final bool primary;
   final Glyph? glyph;
+  final bool animateLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -237,6 +240,12 @@ class LedgerButton extends StatelessWidget {
         : enabled
         ? colors.ink
         : colors.muted;
+    final text = Text(
+      label,
+      key: animateLabel ? ValueKey(label) : null,
+      textAlign: TextAlign.center,
+      style: LedgerType.body(ink),
+    );
     return prism.PressSurface(
       fill: enabled && primary ? colors.accent : colors.surface,
       shape: prism.AppShape.full,
@@ -258,11 +267,9 @@ class LedgerButton extends StatelessWidget {
             const SizedBox(width: LedgerSpace.xs),
           ],
           Flexible(
-            child: Text(
-              label,
-              textAlign: TextAlign.center,
-              style: LedgerType.body(ink),
-            ),
+            child: animateLabel && !AmountPrivacy.hides(context)
+                ? LedgerMotionSwap(child: text)
+                : text,
           ),
         ],
       ),
@@ -292,36 +299,64 @@ class LedgerSegments<T> extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.all(LedgerSpace.xxs),
-        child: Row(
-          children: [
-            for (final (option, label) in values)
-              Expanded(
-                child: prism.PressSurface(
-                  fill: value == option
-                      ? colors.highlight
-                      : const Color(0x00000000),
-                  foreground: value == option
-                      ? colors.highlightInk
-                      : colors.muted,
-                  selected: value == option,
-                  shape: const RoundedRectangleBorder(
-                    borderRadius: BorderRadius.all(Radius.circular(10)),
+        child: LayoutBuilder(
+          builder: (context, bounds) => Stack(
+            children: [
+              if (values.indexWhere((item) => item.$1 == value) case final index
+                  when index >= 0)
+                AnimatedPositionedDirectional(
+                  start: bounds.maxWidth / values.length * index,
+                  width: bounds.maxWidth / values.length,
+                  top: 0,
+                  bottom: 0,
+                  duration: LedgerMotion.duration(
+                    context,
+                    LedgerMotion.standard,
                   ),
-                  minimum: const BoxConstraints(
-                    minHeight: LedgerSpace.controlHeight,
-                  ),
-                  padding: const EdgeInsets.all(LedgerSpace.xxs),
-                  onPressed: () => onChanged(option),
-                  child: Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    style: LedgerType.label(
-                      value == option ? colors.highlightInk : colors.muted,
+                  curve: LedgerMotion.enter,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: colors.highlight,
+                      borderRadius: BorderRadius.circular(10),
                     ),
                   ),
                 ),
+              Row(
+                children: [
+                  for (final (option, label) in values)
+                    Expanded(
+                      child: prism.PressSurface(
+                        fill: const Color(0x00000000),
+                        foreground: value == option
+                            ? colors.highlightInk
+                            : colors.muted,
+                        selected: value == option,
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: BorderRadius.all(Radius.circular(10)),
+                        ),
+                        minimum: const BoxConstraints(
+                          minHeight: LedgerSpace.controlHeight,
+                        ),
+                        padding: const EdgeInsets.all(LedgerSpace.xxs),
+                        onPressed: () {
+                          if (option != value) LedgerMotion.haptic(context);
+                          onChanged(option);
+                        },
+                        child: Text(
+                          label,
+                          textAlign: TextAlign.center,
+                          style: LedgerType.label(
+                            value == option
+                                ? colors.highlightInk
+                                : colors.muted,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -343,6 +378,7 @@ class LedgerOption extends StatelessWidget {
     this.subtitle,
     required this.glyph,
     this.iconColor,
+    this.iconHeroTag,
     this.trailing,
     this.onPressed,
     this.compact = false,
@@ -352,6 +388,7 @@ class LedgerOption extends StatelessWidget {
   final String? subtitle;
   final Glyph glyph;
   final Color? iconColor;
+  final Object? iconHeroTag;
   final Widget? trailing;
   final VoidCallback? onPressed;
   final bool compact;
@@ -359,6 +396,23 @@ class LedgerOption extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.tones;
+    final badge = SizedBox.square(
+      dimension: compact ? 32 : 40,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.highlight,
+          borderRadius: LedgerSpace.tile,
+        ),
+        child: Center(
+          child: GlyphIcon(
+            glyph,
+            size: 20,
+            color: iconColor ?? colors.highlightInk,
+          ),
+        ),
+      ),
+    );
+    final heroTag = iconHeroTag;
     final row = Padding(
       padding: EdgeInsets.symmetric(
         vertical: compact ? LedgerSpace.xs : LedgerSpace.sm,
@@ -366,22 +420,10 @@ class LedgerOption extends StatelessWidget {
       ),
       child: Row(
         children: [
-          SizedBox.square(
-            dimension: compact ? 32 : 40,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.highlight,
-                borderRadius: LedgerSpace.tile,
-              ),
-              child: Center(
-                child: GlyphIcon(
-                  glyph,
-                  size: 20,
-                  color: iconColor ?? colors.highlightInk,
-                ),
-              ),
-            ),
-          ),
+          if (heroTag != null && LedgerMotion.enabled(context))
+            Hero(tag: heroTag, transitionOnUserGestures: true, child: badge)
+          else
+            badge,
           const SizedBox(width: LedgerSpace.sm),
           Expanded(
             child: Column(
@@ -415,10 +457,16 @@ class LedgerOption extends StatelessWidget {
 }
 
 class DetailValue extends StatelessWidget {
-  const DetailValue(this.label, this.value, {super.key});
+  const DetailValue(
+    this.label,
+    this.value, {
+    super.key,
+    this.animateValue = false,
+  });
 
   final String label;
   final String value;
+  final bool animateValue;
 
   @override
   Widget build(BuildContext context) {
@@ -435,8 +483,9 @@ class DetailValue extends StatelessWidget {
               ),
               const SizedBox(width: LedgerSpace.md),
               Flexible(
-                child: Text(
+                child: LedgerMotionAmount(
                   value,
+                  animate: animateValue && !AmountPrivacy.hides(context),
                   textAlign: TextAlign.end,
                   style: LedgerType.amount(colors.ink),
                 ),

@@ -305,3 +305,42 @@ Debug 备份集成仍有 Drift 多实例提示，涉及独立数据库文件，�
 | 性能 | 真机 Profile，记录型号、OS、刷新率、构建与样本量，测冷启动、GPU、稳态、长列表和查询 |
 
 回归测试使用合成数据。支付格式使用可核验脱敏夹具。阶段 01 的 APK、截图、设备与人工意见必须写入验收记录。
+
+## 全场景动效升级
+
+2026-12-02，基线为 69d88df。范围、实现和合理即时更新见 [动效覆盖矩阵](MOTION_AUDIT.md)。APK 和合成测试证据存放在本机忽略目录 build/motion-qa/。
+
+### 格式、分析和主机回归
+
+| 命令 | 结果 |
+| --- | --- |
+| dart format --output=none --set-exit-if-changed lib test integration_test | 163 个 Dart 文件，无变更。 |
+| flutter analyze --no-pub | 通过。 |
+| flutter test --no-pub --reporter github | 107/107。新增覆盖紧凑底栏拖放与取消、面板跟手与取消、连续列表增删和金额遮蔽、图表拖拽取消、拆分中途增删和附件共享放大/取消及确认删除。 |
+| android/gradlew.bat -p android :app:testDebugUnitTest | 5/5 Kotlin 测试。 |
+| git diff --check | 通过。 |
+
+### Android 运行
+
+- Android 15 / API 35，320×640、mdpi 模拟器。迭代首轮发现切换减弱动效时快记调用上下文失效，以及退场内容被强制压到当前高度造成溢出。两处修复后，系统 0.5× 比例跑通 11 项场景。恢复系统比例至 1× 后，用最终代码重跑 11/11。
+- 设备命令为 flutter test --no-pub --no-uninstall --no-enable-impeller --dart-define=ACCOUNTING_SETTINGS_SANDBOX=true integration_test/release_suite.dart -d emulator-5554 --reporter expanded。加 MOTION_EXPECTED_SCALE 检查原生 Android 比例实际进入 Flutter，加 MOTION_SCREENSHOTS、REVIEW_SCREENSHOTS、INSIGHT_SCREENSHOTS 和 PRODUCT_AUDIT_SCREENSHOTS 保存合成截图。
+- Redmi K20 Pro 的动效专项 1/1。运行 flutter test --no-pub --no-uninstall --no-enable-impeller --dart-define=ACCOUNTING_SETTINGS_SANDBOX=true --dart-define=MOTION_EXPECTED_SCALE=1.0 integration_test/motion_android_test.dart -d <设备ID> --reporter expanded。核对常规宽度 Prism 底栏、拖动取消、快速输入及减弱动效，隔离安装和临时 SQLite 保留普通开发包的沙箱。
+- 隔离 SQLite 用例覆盖 OCR、备份恢复、模板、周期规则、拆分报销、历史日期与突然切换减弱动效、草稿、退款、删除、撤销、账户、分类、标签、日历与批量、报表下钻、预算和数据库迁移。新增用例核对底栏拖动取消、面板拖动取消保留金额及连续数字输入。Android 触点通过测试绑定注入。主机回归通过系统手势通道模拟预测性返回的进度、取消和提交。
+- 普通 Debug APK 在模拟器覆盖安装，ADB 返回 Status ok。已确认主 Activity 和 Impeller OpenGLES 启动。单次冷启动的 ADB TotalTime 为 9545 ms，记录于 build/motion-qa/debug-launch.txt。
+- 截图路径为 build/motion-qa/screens/，含快记、日历、趋势图、环图、预算超支、深色主题、主要设置入口与 Profile 账本。覆核时发现底层页面位移露出边缘底色，已用主题背景填充壳层，并在覆盖期间暂停下层玻璃采样。
+
+### 构建产物
+
+| 命令 | 产物 | SHA-256 |
+| --- | --- | --- |
+| flutter build apk --debug --no-pub | build/motion-qa/app-debug.apk，198,569,283 字节 | 554a437865d620d00c8848fb4af850238b29d4eda23e0f94fca6d8807ad538ad |
+| flutter build apk --profile --target-platform android-x64 --target tool/performance_main.dart --no-pub | build/motion-qa/motion-profile.apk，70,193,196 字节 | 7f12a358ac82fddb2cfa2ddccd19b45bc3132aa65a0c4ef17445897c3efb4352 |
+| flutter build apk --profile --target-platform android-arm64 --target tool/performance_main.dart --no-pub | build/motion-qa/redmi-profile.apk，61,007,560 字节 | 0bbca05f24a9146243794334bfd3605cba9ecdb20a0c10777b85e7db143677df |
+
+### Profile 测量
+
+- Android 15 x86_64 模拟器、60 Hz、Impeller OpenGLES。在独立 benchmark 沙箱中由现有性能入口写入十万条合成账单。滚动流水、快速切换 Tab、拖动底栏、拉起快记、连续点按并返回。使用 Flutter FrameTiming 收集构建和光栅时长。
+- 默认玻璃模式，静止六秒采得 0 个新增帧。交互共 201 帧，构建 P95 4.53 ms、光栅 P95 27.41 ms，84 帧的构建或光栅用时超过 16.67 ms。原始样本为 build/motion-qa/profile-idle.json、profile-active.json。
+- 同一模拟器切换实体材质后，静止六秒仍为 0 帧。交互 252 帧，构建 P95 4.86 ms，光栅 P95 27.09 ms，105 帧超过 16.67 ms。样本为 build/motion-qa/profile-solid-idle.json、profile-solid-active.json。测后恢复自动材质。
+- Redmi K20 Pro 重连后，Android 14 / API 34、1080×2340、90 Hz、Impeller OpenGLES。使用独立合成账本复跑同类操作，并以真实设备触点注入从屏幕边缘返回。空闲采得 0 帧。交互共 365 帧，构建 P95 4.52 ms，光栅 P95 11.29 ms，35 帧超过 11.11 ms 预算。原始样本为 build/motion-qa/profile-redmi-idle.json、profile-redmi-active.json。已核对快记金额和返回后的界面截图。单次 Profile 冷启动的 ADB TotalTime 为 996 ms。
+- 120 Hz、低端 GPU、触感强度、多设备稳态内存及功耗待实测。预测性返回取消使用 Flutter 平台手势通道回归。

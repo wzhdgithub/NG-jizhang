@@ -1,5 +1,6 @@
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
+import 'package:accounting/design_system/motion_section.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/security/application/privacy_controller.dart';
 import 'package:accounting/features/security/presentation/privacy_scope.dart';
@@ -164,8 +165,10 @@ class _UnlockState extends ConsumerState<_UnlockScreen> {
                     onChanged: (value) => _value = value,
                     onSubmitted: (_) => _attempt(biometric: false),
                   ),
-                  if (_error != null)
-                    Text(_error!, style: LedgerType.label(context.tones.warm)),
+                  LedgerStatus(
+                    _busy ? strings.pleaseWait : _error,
+                    style: LedgerType.label(context.tones.warm),
+                  ),
                   const SizedBox(height: LedgerSpace.md),
                   LedgerButton(
                     label: strings.unlock,

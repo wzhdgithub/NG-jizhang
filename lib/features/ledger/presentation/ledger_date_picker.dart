@@ -1,5 +1,6 @@
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
+import 'package:accounting/design_system/motion_section.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/ledger/domain/insight_models.dart';
 import 'package:accounting/features/ledger/domain/ledger_management.dart';
@@ -151,13 +152,9 @@ class _DatePickerState extends State<_DatePicker> {
     final colors = context.tones;
     final start = _start;
     final end = _end;
-    final date = Text(
-      widget.rangeMode
-          ? "${start == null ? strings.rangePickStart : ledgerDay(start)}  –  ${end == null ? strings.rangePickEnd : ledgerDay(end)}"
-          : ledgerDay(start!),
-      style: LedgerType.label(colors.muted),
-      textAlign: TextAlign.center,
-    );
+    final date = widget.rangeMode
+        ? "${start == null ? strings.rangePickStart : ledgerDay(start)}  –  ${end == null ? strings.rangePickEnd : ledgerDay(end)}"
+        : ledgerDay(start!);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -180,7 +177,7 @@ class _DatePickerState extends State<_DatePicker> {
                     yearly: false,
                   );
                   if (mounted && period != null) {
-                    setState(() => _month = period);
+                    _moveTo(period);
                   }
                 },
               ),
@@ -201,7 +198,14 @@ class _DatePickerState extends State<_DatePicker> {
           onSelected: _select,
         ),
         const SizedBox(height: LedgerSpace.sm),
-        date,
+        LedgerMotionSwap(
+          child: Text(
+            date,
+            key: ValueKey(date),
+            style: LedgerType.label(colors.muted),
+            textAlign: TextAlign.center,
+          ),
+        ),
         if (!widget.rangeMode) ...[
           const SizedBox(height: LedgerSpace.xs),
           Wrap(
@@ -223,40 +227,45 @@ class _DatePickerState extends State<_DatePicker> {
               ),
             ],
           ),
-          if (_showTime)
-            Row(
-              children: [
-                Expanded(
-                  child: _NumberWheel(
-                    label: strings.hourLabel,
-                    first: 0,
-                    last: 23,
-                    initial: _hour,
-                    display: _digits,
-                    onChanged: (i) => setState(() {
-                      _hour = i;
-                      _invalidTime = false;
-                    }),
-                  ),
-                ),
-                Text(':', style: LedgerType.section(colors.ink)),
-                Expanded(
-                  child: _NumberWheel(
-                    label: strings.minuteLabel,
-                    first: 0,
-                    last: 59,
-                    initial: _minute,
-                    display: _digits,
-                    onChanged: (i) => setState(() {
-                      _minute = i;
-                      _invalidTime = false;
-                    }),
-                  ),
-                ),
-              ],
-            ),
-          if (_invalidTime)
-            Text(strings.entryDateError, style: LedgerType.label(colors.warm)),
+          LedgerSection(
+            child: _showTime
+                ? Row(
+                    children: [
+                      Expanded(
+                        child: _NumberWheel(
+                          label: strings.hourLabel,
+                          first: 0,
+                          last: 23,
+                          initial: _hour,
+                          display: _digits,
+                          onChanged: (i) => setState(() {
+                            _hour = i;
+                            _invalidTime = false;
+                          }),
+                        ),
+                      ),
+                      Text(':', style: LedgerType.section(colors.ink)),
+                      Expanded(
+                        child: _NumberWheel(
+                          label: strings.minuteLabel,
+                          first: 0,
+                          last: 59,
+                          initial: _minute,
+                          display: _digits,
+                          onChanged: (i) => setState(() {
+                            _minute = i;
+                            _invalidTime = false;
+                          }),
+                        ),
+                      ),
+                    ],
+                  )
+                : null,
+          ),
+          LedgerStatus(
+            _invalidTime ? strings.entryDateError : null,
+            style: LedgerType.label(colors.warm),
+          ),
         ],
         const SizedBox(height: LedgerSpace.md),
         _DateActions(
@@ -270,7 +279,13 @@ class _DatePickerState extends State<_DatePicker> {
 
   void _step(int direction) {
     final next = DateTime(_month.year, _month.month + direction);
-    if (next.year >= 1 && next.year <= 9999) setState(() => _month = next);
+    if (next.year >= 1 && next.year <= 9999) _moveTo(next);
+  }
+
+  void _moveTo(DateTime month) {
+    if (month == _month) return;
+    LedgerMotion.haptic(context);
+    setState(() => _month = month);
   }
 
   void _select(DateTime day) => setState(() {
@@ -290,7 +305,7 @@ class _DatePickerState extends State<_DatePicker> {
   void _jump(DateTime day) {
     final date = calendarDay(day).start;
     _select(date);
-    setState(() => _month = DateTime(date.year, date.month));
+    _moveTo(DateTime(date.year, date.month));
   }
 
   void _confirm() {
@@ -456,7 +471,7 @@ class _NumberWheelState extends State<_NumberWheel> {
                     onTap: () {
                       final duration = LedgerMotion.duration(
                         context,
-                        LedgerMotion.fast,
+                        LedgerMotion.quick,
                       );
                       if (duration == Duration.zero) {
                         _controller.jumpToItem(index);
@@ -464,17 +479,22 @@ class _NumberWheelState extends State<_NumberWheel> {
                         _controller.animateToItem(
                           index,
                           duration: duration,
-                          curve: Curves.easeOut,
+                          curve: LedgerMotion.enter,
                         );
                       }
                     },
                     child: Center(
-                      child: Text(
-                        text,
+                      child: AnimatedDefaultTextStyle(
+                        duration: LedgerMotion.duration(
+                          context,
+                          LedgerMotion.quick,
+                        ),
+                        curve: LedgerMotion.enter,
                         style: LedgerType.amount(
                           selected ? colors.ink : colors.muted,
                           size: 18,
                         ),
+                        child: Text(text),
                       ),
                     ),
                   ),

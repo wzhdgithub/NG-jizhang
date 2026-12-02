@@ -17,6 +17,7 @@ import 'package:accounting/features/ledger/presentation/ledger_date_picker.dart'
 import 'package:accounting/features/ledger/presentation/ledger_format.dart';
 import 'package:accounting/features/ledger/presentation/ledger_pages.dart';
 import 'package:accounting/features/ledger/presentation/report_charts.dart';
+import 'package:accounting/features/security/presentation/privacy_scope.dart';
 import 'package:accounting/l10n/generated/app_localizations.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -64,6 +65,7 @@ class _StatisticsState extends ConsumerState<StatisticsPage> {
             children: [
               LedgerButton(
                 label: insightRangeLabel(_range),
+                animateLabel: true,
                 glyph: LedgerGlyphs.calendar,
                 onPressed: () async {
                   final selected = await choosePeriod(
@@ -90,6 +92,7 @@ class _StatisticsState extends ConsumerState<StatisticsPage> {
               ),
               LedgerButton(
                 label: _grainLabel(strings, _grain),
+                animateLabel: true,
                 onPressed: _pickGrain,
               ),
             ],
@@ -183,6 +186,7 @@ class _ReportBody extends ConsumerWidget {
     ));
     return LedgerResult(
       value: ref.watch(request),
+      retainOnRefresh: true,
       retry: () => ref.invalidate(request),
       builder: (report) {
         void open(
@@ -223,6 +227,7 @@ class _ReportBody extends ConsumerWidget {
                 for (final item in spending)
                   (
                     label: item.name,
+                    id: (item.bookId, item.id),
                     minor: item.minor,
                     onDrill: () => open(
                       range,
@@ -242,6 +247,8 @@ class _ReportBody extends ConsumerWidget {
               ),
             for (final hit in report.largest)
               LedgerOption(
+                key: ValueKey(hit.entry.cursor.id),
+                iconHeroTag: 'ledger-entry-${hit.entry.cursor.id}',
                 title: hit.entry.memo?.trim().isNotEmpty == true
                     ? hit.entry.memo!.trim()
                     : strings.expense,
@@ -251,7 +258,7 @@ class _ReportBody extends ConsumerWidget {
                 trailing: Flexible(
                   child: Align(
                     alignment: AlignmentDirectional.centerEnd,
-                    child: Text(
+                    child: LedgerMotionAmount(
                       visibleLedgerMoney(
                         context,
                         scope.currency,
@@ -259,6 +266,7 @@ class _ReportBody extends ConsumerWidget {
                         strings.localeName,
                       ),
                       style: LedgerType.amount(context.tones.ink),
+                      animate: !AmountPrivacy.hides(context),
                       textAlign: TextAlign.end,
                     ),
                   ),
@@ -282,6 +290,7 @@ class _ReportBody extends ConsumerWidget {
                 for (final item in report.assets)
                   (
                     label: item.name,
+                    id: (item.bookId, item.id),
                     minor: item.minor,
                     onDrill: () => open(
                       (start: item.firstDay, end: range.end),
@@ -322,6 +331,7 @@ class _Summary extends StatelessWidget {
     String value(BigInt minor) =>
         visibleLedgerMoney(context, scope.currency, minor, strings.localeName);
     String compare(BigInt major, BigInt prior) {
+      if (AmountPrivacy.hides(context)) return '••••';
       final difference = changeInBasisPoints(major, prior);
       return difference == null
           ? strings.noComparison
@@ -331,11 +341,20 @@ class _Summary extends StatelessWidget {
     Widget comparisons(String title, BookTotals baseline) => Column(
       children: [
         SectionHeading(title),
-        DetailValue(strings.income, compare(totals.income, baseline.income)),
-        DetailValue(strings.expense, compare(totals.expense, baseline.expense)),
+        DetailValue(
+          strings.income,
+          compare(totals.income, baseline.income),
+          animateValue: true,
+        ),
+        DetailValue(
+          strings.expense,
+          compare(totals.expense, baseline.expense),
+          animateValue: true,
+        ),
         DetailValue(
           strings.periodBalance,
           compare(leftover, baseline.income - baseline.expense),
+          animateValue: true,
         ),
       ],
     );
@@ -357,16 +376,17 @@ class _Summary extends StatelessWidget {
                   style: LedgerType.body(colors.balanceInk),
                 ),
                 const SizedBox(height: LedgerSpace.xs),
-                Text(
+                LedgerMotionAmount(
                   value(leftover),
                   style: LedgerType.amount(colors.balanceInk, size: 34),
+                  animate: !AmountPrivacy.hides(context),
                 ),
               ],
             ),
           ),
         ),
-        DetailValue(strings.income, value(totals.income)),
-        DetailValue(strings.expense, value(totals.expense)),
+        DetailValue(strings.income, value(totals.income), animateValue: true),
+        DetailValue(strings.expense, value(totals.expense), animateValue: true),
         DetailValue(
           strings.dailyAverage,
           value(
@@ -374,6 +394,7 @@ class _Summary extends StatelessWidget {
                 ? roundRatio(totals.expense, BigInt.from(days))
                 : BigInt.zero,
           ),
+          animateValue: true,
         ),
         comparisons(strings.reportPrevious, report.previous),
         comparisons(strings.reportAnnual, report.annual),
@@ -402,6 +423,7 @@ class _BudgetReport extends ConsumerWidget {
         SectionHeading(strings.budgetExecution),
         LedgerResult(
           value: ref.watch(request),
+          retainOnRefresh: true,
           retry: () => ref.invalidate(request),
           builder: (data) {
             final periods = data
@@ -423,6 +445,7 @@ class _BudgetReport extends ConsumerWidget {
                   ),
                   const SizedBox(height: LedgerSpace.xs),
                   BudgetProgress(
+                    key: ValueKey(item.plan.id),
                     spent: item.spent,
                     total: BigInt.from(item.plan.minor) + item.carried,
                     overspent: item.remaining.isNegative,
@@ -435,6 +458,7 @@ class _BudgetReport extends ConsumerWidget {
                       item.remaining,
                       strings.localeName,
                     ),
+                    animateValue: true,
                   ),
                 ],
               ],

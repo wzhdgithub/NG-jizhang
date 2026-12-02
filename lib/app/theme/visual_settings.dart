@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -19,6 +20,19 @@ enum LedgerLanguage {
 const appearanceChannel = MethodChannel(
   'dev.localfinance.accounting/appearance',
 );
+
+final systemMotionScaleProvider = StreamProvider<double>((ref) {
+  if (defaultTargetPlatform != TargetPlatform.android) {
+    return const Stream.empty();
+  }
+  return const EventChannel('dev.localfinance.accounting/motion-scale')
+      .receiveBroadcastStream()
+      .map((value) {
+        final scale = (value as num).toDouble();
+        return scale.isFinite ? scale.clamp(0, 10).toDouble() : 1.0;
+      })
+      .distinct();
+});
 
 typedef DeviceAppearance = ({Color? accent, bool lowMemory});
 

@@ -1,6 +1,7 @@
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
+import 'package:accounting/design_system/motion_section.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/ledger/presentation/management_components.dart';
 import 'package:accounting/features/ledger/presentation/ledger_pages.dart';
@@ -45,28 +46,36 @@ class PrivacyPage extends ConsumerWidget {
                 : strings.enablePassword,
             onPressed: () => _password(context, policy, current, remove: false),
           ),
-          if (current.enabled) ...[
-            const SizedBox(height: LedgerSpace.xs),
-            LedgerButton(
-              label: strings.removePassword,
-              onPressed: () =>
-                  _password(context, policy, current, remove: true),
-            ),
-            const SizedBox(height: LedgerSpace.md),
-            CheckAction(
-              strings.fingerprint,
-              selected: current.biometric,
-              onChanged: (enabled) =>
-                  _biometric(context, policy, current, enabled),
-            ),
-            if (!current.biometricAvailable) Text(strings.biometricUnavailable),
-            const SizedBox(height: LedgerSpace.md),
-            LedgerButton(
-              label: strings.lockNow,
-              primary: true,
-              onPressed: policy.lock,
-            ),
-          ],
+          LedgerSection(
+            child: current.enabled
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SizedBox(height: LedgerSpace.xs),
+                      LedgerButton(
+                        label: strings.removePassword,
+                        onPressed: () =>
+                            _password(context, policy, current, remove: true),
+                      ),
+                      const SizedBox(height: LedgerSpace.md),
+                      CheckAction(
+                        strings.fingerprint,
+                        selected: current.biometric,
+                        onChanged: (enabled) =>
+                            _biometric(context, policy, current, enabled),
+                      ),
+                      if (!current.biometricAvailable)
+                        Text(strings.biometricUnavailable),
+                      const SizedBox(height: LedgerSpace.md),
+                      LedgerButton(
+                        label: strings.lockNow,
+                        primary: true,
+                        onPressed: policy.lock,
+                      ),
+                    ],
+                  )
+                : null,
+          ),
         ],
       ],
     );

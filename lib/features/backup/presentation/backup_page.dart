@@ -5,6 +5,7 @@ import 'package:accounting/core/security/backup_envelope.dart';
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
+import 'package:accounting/design_system/motion_section.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/backup/application/backup_actions.dart';
 import 'package:accounting/features/backup/data/ledger_backups.dart';
@@ -41,15 +42,10 @@ class _BackupPageState extends ConsumerState<BackupPage> {
           title: strings.dataCenter,
           onBack: () => ledgerBack(context),
         ),
-        if (_message != null)
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              _message!,
-              style: LedgerType.body(context.tones.accent),
-            ),
-          ),
-        if (_busy) Semantics(liveRegion: true, child: Text(strings.pleaseWait)),
+        LedgerStatus(
+          _busy ? strings.pleaseWait : _message,
+          style: LedgerType.body(context.tones.accent),
+        ),
         LedgerButton(
           label: strings.newBackup,
           primary: true,
@@ -79,9 +75,10 @@ class _BackupPageState extends ConsumerState<BackupPage> {
           builder: (items) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (items.isEmpty) Text(strings.backupNoHistory),
+              LedgerStatus(items.isEmpty ? strings.backupNoHistory : null),
               for (final item in items)
                 LedgerOption(
+                  key: ValueKey(item.file.path),
                   title: ledgerDate(item.createdAt),
                   subtitle: [
                     switch (item.kind) {
@@ -297,38 +294,45 @@ Future<({String? password})?> chooseBackupProtection(
         selected: encrypted,
         onChanged: (value) => redraw(() => encrypted = value),
       ),
-      if (!encrypted)
-        Text(strings.plainWarning)
-      else ...[
-        Text(strings.recoveryPasswordHint),
-        if (key case final value?)
-          Text(value, style: LedgerType.body(context.tones.ink)),
-        if (key == null) ...[
-          LedgerTextField(
-            label: strings.recoveryPassword,
-            initial: password,
-            password: true,
-            onChanged: (value) => password = value,
-          ),
-          LedgerTextField(
-            label: strings.confirmPassword,
-            initial: repeated,
-            password: true,
-            onChanged: (value) => repeated = value,
-          ),
-          LedgerButton(
-            label: strings.generateRecoveryKey,
-            onPressed: () => redraw(() => key = recoveryKey()),
-          ),
-        ] else
-          LedgerButton(
-            label: strings.copyRecoveryKey,
-            onPressed: () => securityChannel.invokeMethod<void>(
-              'copyRecovery',
-              {'secret': key!},
-            ),
-          ),
-      ],
+      LedgerSection(
+        key: const ValueKey('backup-encryption'),
+        child: !encrypted
+            ? Text(strings.plainWarning)
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: LedgerSpace.sm,
+                children: [
+                  Text(strings.recoveryPasswordHint),
+                  if (key case final value?)
+                    Text(value, style: LedgerType.body(context.tones.ink)),
+                  if (key == null) ...[
+                    LedgerTextField(
+                      label: strings.recoveryPassword,
+                      initial: password,
+                      password: true,
+                      onChanged: (value) => password = value,
+                    ),
+                    LedgerTextField(
+                      label: strings.confirmPassword,
+                      initial: repeated,
+                      password: true,
+                      onChanged: (value) => repeated = value,
+                    ),
+                    LedgerButton(
+                      label: strings.generateRecoveryKey,
+                      onPressed: () => redraw(() => key = recoveryKey()),
+                    ),
+                  ] else
+                    LedgerButton(
+                      label: strings.copyRecoveryKey,
+                      onPressed: () => securityChannel.invokeMethod<void>(
+                        'copyRecovery',
+                        {'secret': key!},
+                      ),
+                    ),
+                ],
+              ),
+      ),
     ],
     () async {
       if (encrypted && key == null && password != repeated) {

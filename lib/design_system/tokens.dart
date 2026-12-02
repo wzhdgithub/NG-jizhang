@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
+export 'package:accounting/design_system/motion.dart';
+
 abstract final class LedgerSpace {
   static const xxs = 4.0;
   static const xs = 8.0;
@@ -18,21 +20,31 @@ abstract final class LedgerSpace {
   static final pill = BorderRadius.circular(99);
 }
 
-abstract final class LedgerMotion {
-  static const fast = Duration(milliseconds: 150);
-  static const route = Duration(milliseconds: 260);
-  static const exit = Duration(milliseconds: 200);
-  static const curve = Curves.easeOutCubic;
+class LedgerPaletteBlend extends InheritedWidget {
+  const LedgerPaletteBlend({
+    super.key,
+    required this.darkness,
+    required super.child,
+  });
 
-  static Duration duration(BuildContext context, Duration value) =>
-      MediaQuery.disableAnimationsOf(context) ? Duration.zero : value;
+  final double darkness;
+
+  @override
+  bool updateShouldNotify(LedgerPaletteBlend oldWidget) =>
+      darkness != oldWidget.darkness;
 }
 
 class LedgerColors {
-  LedgerColors.of(BuildContext context) : _theme = prism.Theme.of(context);
+  LedgerColors.of(BuildContext context)
+    : _theme = prism.Theme.of(context),
+      _blend = context.dependOnInheritedWidgetOfExactType<LedgerPaletteBlend>();
 
   final prism.ThemeData _theme;
+  final LedgerPaletteBlend? _blend;
   bool get dark => _theme.brightness == Brightness.dark;
+  double get _darkness => _blend?.darkness ?? (dark ? 1 : 0);
+  Color _color(int light, int dark) =>
+      Color.lerp(Color(light), Color(dark), _darkness)!;
 
   static Color backgroundFor(Brightness brightness) =>
       brightness == Brightness.dark
@@ -40,21 +52,22 @@ class LedgerColors {
       : const Color(0xFFF5F6F0);
 
   Color get background => _theme.scaffoldBackgroundColor;
-  Color get surface => dark ? const Color(0xFF1B2520) : const Color(0xFFFFFDF7);
-  Color get ink => dark ? const Color(0xFFF1F5EB) : const Color(0xFF152820);
-  Color get muted => dark ? const Color(0xFFA8B8AC) : const Color(0xFF51635A);
-  Color get line => dark ? const Color(0xFF37433C) : const Color(0xFFD9DFD4);
+  Color get surface => _color(0xFFFFFDF7, 0xFF1B2520);
+  Color get ink => _color(0xFF152820, 0xFFF1F5EB);
+  Color get muted => _color(0xFF51635A, 0xFFA8B8AC);
+  Color get line => _color(0xFFD9DFD4, 0xFF37433C);
   Color get accent => _theme.colorScheme.primary;
   Color get accentInk => _theme.colorScheme.onPrimary;
-  Color get highlight =>
-      Color.alphaBlend(accent.withValues(alpha: dark ? .22 : .12), surface);
+  Color get highlight => Color.alphaBlend(
+    accent.withValues(alpha: .12 + .10 * _darkness),
+    surface,
+  );
   Color get highlightInk => accent;
-  Color get balance => dark ? const Color(0xFF20392E) : const Color(0xFF15382E);
+  Color get balance => _color(0xFF15382E, 0xFF20392E);
   Color get balanceInk => const Color(0xFFF4FAEB);
   Color get balanceMuted => const Color(0xFFC4D8CC);
-  Color get positive =>
-      dark ? const Color(0xFFA9DCA7) : const Color(0xFF286444);
-  Color get warm => dark ? const Color(0xFFEAB68F) : const Color(0xFF895535);
+  Color get positive => _color(0xFF286444, 0xFFA9DCA7);
+  Color get warm => _color(0xFF895535, 0xFFEAB68F);
 }
 
 abstract final class LedgerType {

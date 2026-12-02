@@ -12,6 +12,7 @@ import 'package:accounting/features/ledger/presentation/ledger_format.dart';
 import 'package:accounting/features/ledger/presentation/ledger_pages.dart';
 import 'package:accounting/features/ledger/presentation/management_components.dart';
 import 'package:accounting/features/ledger/presentation/wallet_form.dart';
+import 'package:accounting/features/security/presentation/privacy_scope.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -71,13 +72,14 @@ class LedgerPortfolioPage extends ConsumerWidget {
                       (item) => item.wallet.account.kind == side,
                     )) ...[
                       LedgerOption(
+                        key: ValueKey(balance.wallet.account.id),
                         title: balance.wallet.account.name,
                         subtitle: _walletSubtitle(context, balance.wallet),
                         glyph: LedgerGlyphs.wallet,
                         trailing: Flexible(
                           child: Align(
                             alignment: AlignmentDirectional.centerEnd,
-                            child: Text(
+                            child: LedgerMotionAmount(
                               visibleLedgerMoney(
                                 context,
                                 balance.wallet.account.currency,
@@ -85,6 +87,7 @@ class LedgerPortfolioPage extends ConsumerWidget {
                                 strings.localeName,
                               ),
                               style: LedgerType.amount(context.tones.ink),
+                              animate: !AmountPrivacy.hides(context),
                               textAlign: TextAlign.end,
                             ),
                           ),
@@ -126,9 +129,18 @@ class _Position extends StatelessWidget {
         DetailValue(
           strings.netAssets,
           display(value.assets - value.liabilities),
+          animateValue: true,
         ),
-        DetailValue(strings.totalAssets, display(value.assets)),
-        DetailValue(strings.totalLiability, display(value.liabilities)),
+        DetailValue(
+          strings.totalAssets,
+          display(value.assets),
+          animateValue: true,
+        ),
+        DetailValue(
+          strings.totalLiability,
+          display(value.liabilities),
+          animateValue: true,
+        ),
       ],
     );
   }
@@ -247,6 +259,7 @@ class _WalletBody extends StatelessWidget {
             balance.minor,
             strings.localeName,
           ),
+          animateValue: true,
         ),
         if (wallet.limitMinor case final limit?) ...[
           DetailValue(
@@ -257,6 +270,7 @@ class _WalletBody extends StatelessWidget {
               BigInt.from(limit),
               strings.localeName,
             ),
+            animateValue: true,
           ),
           DetailValue(
             strings.availableCredit,
@@ -266,6 +280,7 @@ class _WalletBody extends StatelessWidget {
               BigInt.from(limit) - balance.minor,
               strings.localeName,
             ),
+            animateValue: true,
           ),
         ],
         if (wallet.statementDay case final day?)

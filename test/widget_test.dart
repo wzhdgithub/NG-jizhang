@@ -1,5 +1,6 @@
 import 'package:accounting/app/bootstrap/app.dart';
 import 'package:accounting/app/router/app_router.dart';
+import 'package:accounting/app/router/ledger_transition.dart';
 import 'package:accounting/app/theme/visual_settings.dart';
 import 'package:accounting/design_system/glass/ledger_dock.dart';
 import 'package:accounting/design_system/components.dart';
@@ -92,6 +93,7 @@ void main() {
       expect(find.text('已完成原型预览'), findsOneWidget);
       expect(find.text('−¥7.25'), findsNothing);
       await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
       expect(find.text('已完成原型预览'), findsNothing);
     },
   );
@@ -178,6 +180,67 @@ void main() {
       expect(find.byType(page), findsOneWidget);
     }
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('compact dock previews drag and commits only on release', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await _start(tester, locale: const Locale('en'));
+    final dock = find.byType(LedgerDock);
+    Offset tab(String label) =>
+        tester.getCenter(find.descendant(of: dock, matching: find.text(label)));
+
+    final canceled = await tester.startGesture(tab('Ledger'));
+    await canceled.moveTo(tab('Insights'));
+    await canceled.moveTo(tab('Assets'));
+    await tester.pump();
+    expect(find.byType(DashboardPage), findsOneWidget);
+    await canceled.cancel();
+    await tester.pumpAndSettle();
+    expect(find.byType(DashboardPage), findsOneWidget);
+
+    final committed = await tester.startGesture(tab('Ledger'));
+    await committed.moveTo(tab('Assets'));
+    await committed.moveTo(tab('Insights'));
+    await tester.pump();
+    expect(find.byType(DashboardPage), findsOneWidget);
+    await committed.up();
+    await tester.pumpAndSettle();
+    expect(find.byType(InsightsPage), findsOneWidget);
+  });
+
+  testWidgets('sheet handle cancels from its current position and dismisses', (
+    tester,
+  ) async {
+    await _start(tester);
+    await _tap(tester, find.bySemanticsLabel('记一笔'));
+    final handle = find.byType(LedgerSheetHandle);
+    final start = tester.getCenter(handle);
+
+    final canceled = await tester.startGesture(start);
+    await canceled.moveBy(const Offset(0, 22));
+    await canceled.moveBy(const Offset(0, 28));
+    await tester.pump();
+    expect(tester.getCenter(handle).dy, greaterThan(start.dy + 15));
+    await canceled.cancel();
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(handle).dy, closeTo(start.dy, 1));
+
+    final committed = await tester.startGesture(start);
+    await committed.moveBy(const Offset(0, 24));
+    await committed.moveBy(const Offset(0, 110));
+    await tester.pump();
+    final current = tester.getCenter(handle);
+    await committed.up();
+    await tester.pump();
+    expect(tester.getCenter(handle).dy, closeTo(current.dy, 1));
+    await tester.pumpAndSettle();
+    expect(handle, findsNothing);
+    expect(find.byType(DashboardPage), findsOneWidget);
   });
 
   testWidgets('opens a single-field dialog ready to type and select text', (

@@ -1,3 +1,4 @@
+import 'package:accounting/app/router/ledger_transition.dart';
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/security/presentation/privacy_scope.dart';
@@ -14,9 +15,13 @@ Future<T?> showLedgerDialog<T>(
   barrierLabel: context.strings.close,
   barrierDismissible: true,
   barrierColor: const Color(0x66000000),
-  transitionDuration: LedgerMotion.duration(context, LedgerMotion.fast),
-  transitionBuilder: (_, animation, _, child) =>
-      FadeTransition(opacity: animation, child: child),
+  transitionDuration: LedgerMotion.duration(context, LedgerMotion.standard),
+  transitionBuilder: (_, animation, secondary, child) => LedgerTransition(
+    animation: animation,
+    secondaryAnimation: secondary,
+    dialog: true,
+    child: child,
+  ),
   pageBuilder: (context, _, _) => SafeArea(
     child: Padding(
       padding: EdgeInsets.fromLTRB(
@@ -51,8 +56,9 @@ Future<T?> showLedgerDialog<T>(
 Future<T?> selectLedgerOption<T>(
   BuildContext context,
   String title,
-  Iterable<(T, String)> options,
-) => showLedgerDialog<T>(
+  Iterable<(T, String)> options, {
+  bool Function(T)? isSelected,
+}) => showLedgerDialog<T>(
   context,
   title: title,
   body: (dialog) => Column(
@@ -61,9 +67,16 @@ Future<T?> selectLedgerOption<T>(
       for (final (value, label) in options)
         Padding(
           padding: const EdgeInsets.only(bottom: LedgerSpace.xs),
-          child: LedgerButton(
-            label: label,
-            onPressed: () => Navigator.of(dialog).pop(value),
+          child: Semantics(
+            selected: isSelected?.call(value),
+            child: LedgerButton(
+              label: label,
+              primary: isSelected?.call(value) ?? false,
+              onPressed: () {
+                LedgerMotion.haptic(dialog);
+                Navigator.of(dialog).pop(value);
+              },
+            ),
           ),
         ),
     ],
@@ -155,11 +168,19 @@ class _LedgerTextFieldState extends State<LedgerTextField> {
           Text(widget.label, style: LedgerType.label(colors.muted)),
           const SizedBox(height: LedgerSpace.xs),
         ],
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.background,
-            border: Border.all(color: colors.line),
-            borderRadius: LedgerSpace.tile,
+        ListenableBuilder(
+          listenable: _focus,
+          builder: (context, child) => AnimatedContainer(
+            duration: LedgerMotion.duration(context, LedgerMotion.quick),
+            curve: LedgerMotion.enter,
+            decoration: BoxDecoration(
+              color: colors.background,
+              border: Border.all(
+                color: _focus.hasFocus ? colors.accent : colors.line,
+              ),
+              borderRadius: LedgerSpace.tile,
+            ),
+            child: child,
           ),
           child: Padding(
             padding: const EdgeInsets.all(LedgerSpace.sm),
