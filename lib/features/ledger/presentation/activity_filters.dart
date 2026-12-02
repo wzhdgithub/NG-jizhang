@@ -3,6 +3,7 @@ import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
+import 'package:accounting/features/ledger/domain/insight_models.dart';
 import 'package:accounting/features/ledger/domain/ledger_management.dart';
 import 'package:accounting/features/ledger/presentation/ledger_date_picker.dart';
 import 'package:accounting/features/ledger/presentation/ledger_format.dart';
@@ -10,44 +11,81 @@ import 'package:accounting/features/ledger/presentation/management_components.da
 import 'package:accounting/l10n/generated/app_localizations.dart';
 import 'package:flutter/widgets.dart';
 
-enum _Period { all, day, week, month, year, custom }
+enum _Period {
+  all,
+  day,
+  week,
+  month,
+  year,
+  custom,
+  monthlyReport,
+  annualReport,
+}
 
 Future<DateRangeChoice?> choosePeriod(
   BuildContext context,
   DateRange? current, {
   bool allowAll = true,
+  bool allowReports = false,
 }) async {
   final strings = context.strings;
+  final now = DateTime.now();
+  final today = calendarDay(now);
+  final monday = DateTime(now.year, now.month, now.day - (now.weekday - 1));
+  final week = (start: monday, end: civilShift(monday, 7));
+  final month = calendarMonth(now);
+  final year = (start: DateTime(now.year), end: DateTime(now.year + 1));
+  final selected = switch (current) {
+    null => _Period.all,
+    _ when current == today => _Period.day,
+    _ when current == week => _Period.week,
+    _ when current == month => _Period.month,
+    _ when current == year => _Period.year,
+    _ => _Period.custom,
+  };
   final choice = await selectLedgerOption(context, strings.date, [
     if (allowAll) (_Period.all, strings.allDates),
     (_Period.day, strings.todayRange),
     (_Period.week, strings.week),
     (_Period.month, strings.thisMonth),
     (_Period.year, strings.yearRange),
+    if (allowReports) ...[
+      (_Period.monthlyReport, strings.monthlyReport),
+      (_Period.annualReport, strings.annualReport),
+    ],
     (_Period.custom, strings.customRange),
-  ]);
+  ], isSelected: (item) => item == selected);
   if (choice == null || !context.mounted) return null;
-  final now = DateTime.now();
-  final today = calendarDay(now).start;
-  final monday = DateTime(now.year, now.month, now.day - (now.weekday - 1));
   return switch (choice) {
     _Period.all => (range: null),
-    _Period.day => (range: calendarDay(today)),
-    _Period.week => (
-      range: (
-        start: monday,
-        end: DateTime(monday.year, monday.month, monday.day + 7),
-      ),
-    ),
-    _Period.month => (range: calendarMonth(today)),
-    _Period.year => (
-      range: (start: DateTime(today.year), end: DateTime(today.year + 1)),
-    ),
+    _Period.day => (range: today),
+    _Period.week => (range: week),
+    _Period.month => (range: month),
+    _Period.year => (range: year),
     _Period.custom => _customPeriod(context, current),
+    _Period.monthlyReport || _Period.annualReport => _historicalPeriod(
+      context,
+      current?.start ?? today.start,
+      yearly: choice == _Period.annualReport,
+    ),
   };
 }
 
 typedef DateRangeChoice = ({DateRange? range});
+
+Future<DateRangeChoice?> _historicalPeriod(
+  BuildContext context,
+  DateTime initial, {
+  required bool yearly,
+}) async {
+  final selected = await pickLedgerPeriod(context, initial, yearly: yearly);
+  if (selected == null) return null;
+  return (
+    range: yearly
+        ? (start: selected, end: DateTime(selected.year + 1))
+        : calendarMonth(selected),
+  );
+}
 
 Future<DateRangeChoice?> _customPeriod(
   BuildContext context,

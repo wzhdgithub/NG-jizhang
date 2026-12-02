@@ -20,6 +20,10 @@ final captureInboxProvider = Provider(
 final captureRevisionProvider = NotifierProvider<LedgerRevision, int>(
   LedgerRevision.new,
 );
+final pendingCaptureCountProvider = FutureProvider.autoDispose((ref) {
+  ref.watch(captureRevisionProvider);
+  return ref.watch(captureInboxProvider).pendingCount();
+});
 final pendingCaptureProvider = FutureProvider.autoDispose.family((
   ref,
   int limit,

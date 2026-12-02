@@ -708,5 +708,26 @@
   "minimumApi": "最低 Android API",
   "openSourceLicenses": "开源许可证",
   "appUpdates": "版本更新",
-  "updateInstructions": "通过原发行渠道获取同包名、同签名的新版本，覆盖安装可保留本机账本。"
+  "updateInstructions": "通过原发行渠道获取同包名、同签名的新版本，覆盖安装可保留本机账本。",
+  "pendingEntryCount": "{count} 笔账单待确认",
+  "reportComparison": "同期对比",
+  "reportThrough": "截至 {date}",
+  "walletOverdraft": "账户透支",
+  "walletCreditBalance": "账户溢缴",
+  "@pendingEntryCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@reportThrough": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteBudget": "删除预算",
+  "deleteBudgetPrompt": "删除该预算并重新计算后续月份的结转额度。账单会保留。"
 }

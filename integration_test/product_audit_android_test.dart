@@ -5,6 +5,9 @@ import 'package:accounting/app/bootstrap/ledger_storage.dart';
 import 'package:accounting/core/database/ledger_database.dart';
 import 'package:accounting/design_system/glass/ledger_dock.dart';
 import 'package:accounting/design_system/components.dart';
+import 'package:accounting/features/auto_entry/data/capture_inbox.dart';
+import 'package:accounting/features/auto_entry/domain/capture_candidate.dart';
+import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -35,6 +38,17 @@ void main() {
       );
 
       try {
+        final now = DateTime.now();
+        await CaptureInbox(database).stage([
+          (
+            fingerprint: 'a' * 64,
+            source: CaptureSource.ocr,
+            kind: TransactionKind.expense,
+            minor: 12345,
+            occurredAt: now,
+            capturedAt: now,
+          ),
+        ], consent: false);
         await tester.pumpWidget(
           ProviderScope(
             overrides: [ledgerDatabaseProvider.overrideWithValue(database)],
@@ -50,10 +64,15 @@ void main() {
             .first;
         await screen.tap(destination('统计'));
         await shot('empty-statistics');
+        await screen.tap(find.text('同期对比'));
+        await screen.see(find.text('较上一期'));
+        await screen.tap(find.text('同期对比'));
         await screen.tap(destination('资产'));
         await shot('empty-assets');
         await screen.tap(destination('我的'));
         await screen.see(find.text('账本与预算'));
+        await screen.see(find.text('1 笔账单待确认'));
+        expect(find.text('识图与待确认'), findsOneWidget);
         await shot('profile');
 
         for (final label in [

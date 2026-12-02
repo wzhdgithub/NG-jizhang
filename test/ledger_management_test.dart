@@ -104,11 +104,11 @@ void main() {
       expect(purchase.worth, 900);
       expect(purchase.categoryContribution, 700);
       final total = (await repo.activityTotals(filter)).values.single;
-      expect(total.expense, BigInt.from(600));
+      expect(total.expense, BigInt.from(400));
       expect(total.income, BigInt.zero);
       final byDay = await repo.activityTotalsByDay(filter, first);
       expect(byDay.map((day, total) => MapEntry(day, total.expense)), {
-        first.day: BigInt.from(900),
+        first.day: BigInt.from(700),
         next.day: BigInt.from(-300),
       });
       final crossBook = ActivityFilter(text: '%', range: calendarMonth(first));
@@ -367,6 +367,30 @@ void main() {
       expense: BigInt.zero,
     ));
   });
+
+  test(
+    'an overdraft becomes a liability and a card overpayment becomes an asset',
+    () async {
+      await fixture.post(
+        BalanceEntry.opening(LedgerFixture.amount(fixture.cash, -1300)),
+      );
+      await fixture.post(
+        BalanceEntry.opening(LedgerFixture.amount(fixture.card, -500)),
+      );
+      final position = await repo.portfolio(book);
+      expect(
+        position.balances.map((item) => item.minor),
+        unorderedEquals([BigInt.from(-1300), BigInt.from(-500)]),
+      );
+      expect(position.valued!.assets, BigInt.from(500));
+      expect(position.valued!.liabilities, BigInt.from(1300));
+      expect(
+        position.valued!.assets - position.valued!.liabilities,
+        BigInt.from(-800),
+      );
+      expect((await repo.totals(book)).expense, BigInt.zero);
+    },
+  );
 
   test('cross-book moves preserve trace and tags and roll back incompatible batches', () async {
     final target = await repo.saveBook(

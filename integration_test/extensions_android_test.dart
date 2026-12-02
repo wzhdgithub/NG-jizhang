@@ -61,7 +61,7 @@ void main() {
           ),
         );
 
-        await screen.tap(find.text('记一笔'));
+        await screen.tap(labeled('记一笔'));
         await screen.typeAmount('20');
         await screen.tap(find.text('拆分分类'));
         await tester.enterText(find.byType(EditableText).first, '12');
@@ -118,7 +118,7 @@ void main() {
 
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
-        await screen.tap(find.text('记一笔'));
+        await screen.tap(labeled('记一笔'));
         await screen.tap(find.text('套用模板'));
         await screen.tap(find.text('QA template').last);
         await screen.tap(find.text('确定'));

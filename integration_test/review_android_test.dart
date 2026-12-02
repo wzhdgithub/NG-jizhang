@@ -99,7 +99,7 @@ void main() {
         await screen.see(find.text('支出 ¥18.00'));
         await screen.see(find.text('收入 ¥2,450.00'));
         await screenshot('home');
-        await screen.tap(find.text('记一笔'));
+        await screen.tap(labeled('记一笔'));
         expect(find.text('1').hitTestable(), findsOneWidget);
         await screen.typeAmount('1÷0');
         await screen.see(find.text('请输入有效金额'));

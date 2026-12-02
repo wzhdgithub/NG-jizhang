@@ -34,13 +34,15 @@ class LedgerDock extends StatelessWidget {
     required this.index,
     required this.onSelected,
     required this.onEntry,
+    this.scrolling = false,
   });
 
   final int index;
   final ValueChanged<int> onSelected;
   final VoidCallback onEntry;
+  final bool scrolling;
 
-  static double contentInset(BuildContext context) => heightOf(context) + 30;
+  static double contentInset(BuildContext context) => heightOf(context) + 26;
 
   static double heightOf(BuildContext context) =>
       LedgerSpace.dockHeight +
@@ -50,7 +52,6 @@ class LedgerDock extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.tones;
     final destinations = ledgerDestinations(context);
-    final scale = LedgerMotion.scale(context);
     final glass = prism.LiquidGlassScope.of(context);
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: LedgerSpace.dockMaxWidth),
@@ -60,25 +61,11 @@ class LedgerDock extends StatelessWidget {
           children: [
             Expanded(
               child: RepaintBoundary(
-                child: LayoutBuilder(
-                  builder: (context, bounds) {
-                    // Prism's lens is at least 84 dp wide. On a narrow bar it
-                    // covers part of the adjacent destination's icon.
-                    final compact = bounds.maxWidth < 260;
-                    final largeLabels =
-                        MediaQuery.textScalerOf(context).scale(12) > 16;
-                    return compact || scale != 1 || largeLabels
-                        ? _AdaptiveDock(
-                            destinations: destinations,
-                            index: index,
-                            onSelected: onSelected,
-                          )
-                        : prism.FloatingNavigationBar(
-                            destinations: destinations,
-                            selectedIndex: index,
-                            onSelected: onSelected,
-                          );
-                  },
+                child: _InteractiveDock(
+                  destinations: destinations,
+                  index: index,
+                  onSelected: onSelected,
+                  scrolling: scrolling,
                 ),
               ),
             ),
@@ -146,38 +133,34 @@ class _EntryControl extends StatelessWidget {
       ),
     );
     final surface = glass
-        ? prism.LiquidGlass(
-            style: prism.LiquidGlassStyle.tinted(
-              prism.Theme.of(context).colorScheme,
-              colors.accent,
-            ),
-            child: control,
-          )
+        ? prism.LiquidGlass(style: _dockGlass(colors), child: control)
         : control;
     return prism.ElasticPress(
       enabled: LedgerMotion.scale(context) == 1,
-      maxGrowth: 6,
+      maxGrowth: 4,
       child: surface,
     );
   }
 }
 
-class _AdaptiveDock extends StatefulWidget {
-  const _AdaptiveDock({
+class _InteractiveDock extends StatefulWidget {
+  const _InteractiveDock({
     required this.destinations,
     required this.index,
     required this.onSelected,
+    required this.scrolling,
   });
 
   final List<prism.NavigationDockDestination> destinations;
+  final bool scrolling;
   final int index;
   final ValueChanged<int> onSelected;
 
   @override
-  State<_AdaptiveDock> createState() => _AdaptiveDockState();
+  State<_InteractiveDock> createState() => _InteractiveDockState();
 }
 
-class _AdaptiveDockState extends State<_AdaptiveDock>
+class _InteractiveDockState extends State<_InteractiveDock>
     with TickerProviderStateMixin {
   late final _position = AnimationController.unbounded(
     vsync: this,
@@ -208,6 +191,13 @@ class _AdaptiveDockState extends State<_AdaptiveDock>
     );
   }
 
+  void _engage() {
+    final duration = LedgerMotion.duration(context, LedgerMotion.quick);
+    if (duration != Duration.zero) {
+      _lift.animateTo(1, duration: duration, curve: LedgerMotion.enter);
+    }
+  }
+
   void _track(double position) {
     final slot = position.clamp(0.0, widget.destinations.length - 1.0);
     if (LedgerMotion.enabled(context)) _position.value = slot;
@@ -230,7 +220,7 @@ class _AdaptiveDockState extends State<_AdaptiveDock>
   }
 
   @override
-  void didUpdateWidget(_AdaptiveDock oldWidget) {
+  void didUpdateWidget(_InteractiveDock oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.index != widget.index && _preview == null) {
       _settle(widget.index.toDouble(), velocity: _position.velocity);
@@ -266,25 +256,19 @@ class _AdaptiveDockState extends State<_AdaptiveDock>
           final slot = bounds.maxWidth / count;
           double indexOf(double x) => (rtl ? count - x / slot : x / slot) - .5;
           return Listener(
-            onPointerCancel: (_) {
-              if (_preview != null) _release(commit: false);
+            onPointerDown: (_) => _engage(),
+            onPointerUp: (_) {
+              if (_preview == null) _release(commit: false);
             },
+            onPointerCancel: (_) => _release(commit: false),
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               excludeFromSemantics: true,
               onHorizontalDragStart: (event) {
-                final duration = LedgerMotion.duration(
-                  context,
-                  LedgerMotion.quick,
-                );
-                if (duration != Duration.zero) {
-                  _lift.animateTo(
-                    1,
-                    duration: duration,
-                    curve: LedgerMotion.enter,
-                  );
-                }
                 _track(indexOf(event.localPosition.dx));
+              },
+              onHorizontalDragCancel: () {
+                if (_preview != null) _release(commit: false);
               },
               onHorizontalDragUpdate: (event) =>
                   _track(indexOf(event.localPosition.dx)),
@@ -306,20 +290,26 @@ class _AdaptiveDockState extends State<_AdaptiveDock>
                           ? _position.value.clamp(0.0, count - 1.0)
                           : current.toDouble();
                       final x = (rtl ? count - 1 - index : index) * slot;
-                      final stretch = _lift.value * 6;
+                      final stretch = _lift.value;
+                      final idleInset = slot * .11 * (1 - stretch);
                       return Transform.translate(
                         offset: Offset(x, 0),
                         child: Align(
                           alignment: Alignment.centerLeft,
                           child: Container(
                             width: slot,
-                            height: bounds.maxHeight - 3 - stretch / 2,
+                            height: bounds.maxHeight - 10 + stretch * 6,
                             padding: EdgeInsets.symmetric(
-                              horizontal: (8 - stretch) / 2,
+                              horizontal: 2 + idleInset,
                             ),
                             child: DecoratedBox(
                               decoration: BoxDecoration(
-                                color: colors.highlight,
+                                color: Color.alphaBlend(
+                                  colors.accent.withValues(
+                                    alpha: .13 + stretch * .10,
+                                  ),
+                                  colors.surface,
+                                ),
                                 borderRadius: LedgerSpace.pill,
                                 border: Border.all(
                                   color: colors.accent.withValues(
@@ -341,13 +331,8 @@ class _AdaptiveDockState extends State<_AdaptiveDock>
         },
       ),
     );
-    return prism.LiquidGlassScope.of(context)
-        ? prism.LiquidGlass(
-            style: prism.LiquidGlassStyle.pill(
-              prism.Theme.of(context).colorScheme,
-            ),
-            child: tabs,
-          )
+    final surface = prism.LiquidGlassScope.of(context)
+        ? prism.LiquidGlass(style: _dockGlass(colors), child: tabs)
         : DecoratedBox(
             decoration: BoxDecoration(
               color: colors.surface,
@@ -356,6 +341,16 @@ class _AdaptiveDockState extends State<_AdaptiveDock>
             ),
             child: tabs,
           );
+    return TweenAnimationBuilder<double>(
+      tween: Tween(
+        end: widget.scrolling && LedgerMotion.enabled(context) ? .94 : 1,
+      ),
+      duration: LedgerMotion.duration(context, LedgerMotion.standard),
+      curve: LedgerMotion.enter,
+      child: surface,
+      builder: (context, scale, child) =>
+          Transform.scale(scale: scale, transformHitTests: false, child: child),
+    );
   }
 
   Widget _tabs(BuildContext context, LedgerColors colors, int current) => Row(
@@ -377,7 +372,7 @@ class _AdaptiveDockState extends State<_AdaptiveDock>
               children: [
                 GlyphIcon(
                   destination.glyph,
-                  size: 21,
+                  size: 20,
                   color: position == current ? colors.highlightInk : colors.ink,
                 ),
                 FittedBox(
@@ -397,3 +392,16 @@ class _AdaptiveDockState extends State<_AdaptiveDock>
     ],
   );
 }
+
+prism.LiquidGlassStyle _dockGlass(LedgerColors colors) =>
+    prism.LiquidGlassStyle(
+      tint: colors.surface.withValues(alpha: .72),
+      blur: 1.5,
+      haze: .62,
+      hazeBlur: 12,
+      refraction: 35,
+      bevel: 12,
+      saturation: 1.25,
+      rim: .34,
+      hairline: .32,
+    );

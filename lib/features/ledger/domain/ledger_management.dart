@@ -84,6 +84,12 @@ typedef WalletProfile = ({
   ExchangeRate? valuationRate,
 });
 typedef WalletBalance = ({WalletProfile wallet, BigInt minor});
+
+extension WalletEconomicBalance on WalletBalance {
+  BigInt get economicMinor =>
+      wallet.account.kind == AccountKind.asset ? minor : -minor;
+}
+
 typedef AssetPosition = ({
   Currency currency,
   BigInt assets,

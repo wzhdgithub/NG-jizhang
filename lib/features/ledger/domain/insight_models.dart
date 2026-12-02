@@ -37,18 +37,54 @@ int civilDays(DateTime from, DateTime to) => DateTime.utc(
 DateTime civilShift(DateTime day, int offset) =>
     DateTime(day.year, day.month, day.day + offset);
 
-List<DateRange> reportWindows(DateRange range, ReportGrain requested) {
-  if (!range.start.isBefore(range.end)) {
-    throw ArgumentError('Invalid report range');
+typedef ReportPeriods = ({
+  DateRange current,
+  DateRange previous,
+  DateRange annual,
+});
+
+ReportPeriods reportPeriods(DateRange selected, {DateTime? asOf}) {
+  final previous = previousReport(selected);
+  final annual = annualComparison(selected);
+  final day = asOf == null ? null : calendarDay(asOf.toLocal());
+  if (day == null ||
+      day.start.isBefore(selected.start) ||
+      !day.start.isBefore(selected.end)) {
+    return (current: selected, previous: previous, annual: annual);
   }
+  final cutoff = day.end.isBefore(selected.end) ? day.end : selected.end;
+  final days = civilDays(selected.start, cutoff);
+  DateRange align(DateRange baseline) {
+    final end = civilShift(baseline.start, days);
+    return (
+      start: baseline.start,
+      end: end.isBefore(baseline.end) ? end : baseline.end,
+    );
+  }
+
+  return (
+    current: (start: selected.start, end: cutoff),
+    previous: align(previous),
+    annual: align(annual),
+  );
+}
+
+ReportGrain reportGrainFor(DateRange range, ReportGrain requested) {
   final days = civilDays(range.start, range.end);
-  final grain = days > 3650
+  return days > 3650
       ? ReportGrain.year
       : days > 620 && requested.index < ReportGrain.month.index
       ? ReportGrain.month
       : days > 90 && requested == ReportGrain.day
       ? ReportGrain.week
       : requested;
+}
+
+List<DateRange> reportWindows(DateRange range, ReportGrain requested) {
+  if (!range.start.isBefore(range.end)) {
+    throw ArgumentError('Invalid report range');
+  }
+  final grain = reportGrainFor(range, requested);
   final result = <DateRange>[];
   var cursor = range.start;
   while (cursor.isBefore(range.end)) {

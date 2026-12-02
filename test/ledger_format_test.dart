@@ -1,4 +1,5 @@
 import 'package:accounting/core/money/money.dart';
+import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/features/ledger/presentation/ledger_format.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -20,6 +21,16 @@ void main() {
       );
     }
   });
+
+  test(
+    'opening, calibration and transfer use their own display directions',
+    () {
+      expect(entryDisplayMinor(TransactionKind.opening, -100), -100);
+      expect(entryDisplayMinor(TransactionKind.adjustment, -200), -200);
+      expect(entryDisplayMinor(TransactionKind.expense, -300), -300);
+      expect(entryDisplayMinor(TransactionKind.transfer, -400), 400);
+    },
+  );
 
   test(
     'currency display keeps full integer precision across locale formatting',

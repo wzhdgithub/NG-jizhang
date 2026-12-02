@@ -215,6 +215,78 @@ void main() {
     expect(drill.map((item) => item.entry.cursor.id), [refund.id, expense.id]);
   });
 
+  test('partial month daily average and comparisons use matching elapsed civil days', () async {
+    final selected = calendarMonth(DateTime(2028, 3));
+    for (final (day, minor) in [
+      (DateTime(2028, 3, 1), 300),
+      (DateTime(2028, 3, 3, 23, 59), 400),
+      (DateTime(2028, 3, 4), 999),
+      (DateTime(2028, 2, 3), 600),
+      (DateTime(2028, 2, 4), 999),
+      (DateTime(2027, 3, 3), 500),
+      (DateTime(2027, 3, 4), 999),
+    ]) {
+      await fixture.post(fixture.expense(minor), occurredAt: day);
+    }
+    final result = await repo.report(
+      (bookId: book.id, currency: book.currency),
+      selected,
+      ReportGrain.day,
+      asOf: DateTime(2028, 3, 3, 12),
+    );
+    expect(result.periods.current.end, DateTime(2028, 3, 4));
+    expect(result.periods.previous.end, DateTime(2028, 2, 4));
+    expect(result.periods.annual.end, DateTime(2027, 3, 4));
+    expect(result.points, hasLength(3));
+    expect(result.total.expense, BigInt.from(700));
+    expect(result.dailyExpense, BigInt.from(233));
+    expect(result.previous.expense, BigInt.from(600));
+    expect(result.annual.expense, BigInt.from(500));
+    expect(result.expenses.single.minor, result.total.expense);
+    expect(result.largest, hasLength(2));
+
+    final leap = reportPeriods(
+      calendarMonth(DateTime(2028, 3)),
+      asOf: DateTime(2028, 3, 30),
+    );
+    expect(leap.previous.end, DateTime(2028, 3));
+  });
+
+  test(
+    'filtered flow and calendar total only selected split after refunds',
+    () async {
+      final date = DateTime(2026, 11, 28);
+      final expense = await repo.post(
+        bookId: book.id,
+        draft: CashFlow.expense(LedgerFixture.amount(fixture.cash, 1000), [
+          LedgerFixture.split(fixture.food, 700),
+          LedgerFixture.split(fixture.travel, 300),
+        ]),
+        occurredAt: date,
+        memo: 'QA split',
+      );
+      await fixture.repo.post(
+        bookId: book.id,
+        draft: Refund(expense.id, [LedgerFixture.split(fixture.travel, 100)]),
+        occurredAt: date,
+        memo: 'QA refund',
+      );
+      final filter = ActivityFilter(
+        bookId: book.id,
+        categoryId: fixture.travel.id,
+        text: 'QA',
+      );
+      final totals = (await repo.activityTotals(filter))[book.currency]!;
+      expect(totals.expense, BigInt.from(200));
+      expect((await repo.activityTotalsByDay(filter, date))[date.day], totals);
+      expect(
+        (await repo.searchActivity(filter))
+            .map((hit) => hit.categoryContribution),
+        unorderedEquals([300, -100]),
+      );
+    },
+  );
+
   test(
     'daily totals include transactions that fall outside the requested page',
     () async {
@@ -306,6 +378,53 @@ void main() {
         (await repo.portfolio(extra.id)).valued!.assets,
         BigInt.from(80000),
       );
+    },
+  );
+
+  test(
+    'deleting a budget uses its latest revision and recalculates rollover',
+    () async {
+      final january = calendarMonth(DateTime(2026, 1));
+      final february = calendarMonth(DateTime(2026, 2));
+      for (final range in [january, february]) {
+        await repo.saveBudget(
+          bookId: book.id,
+          categoryId: null,
+          range: range,
+          minor: 1000,
+          monthly: true,
+          rollover: true,
+        );
+      }
+      await fixture.post(fixture.expense(200), occurredAt: january.start);
+      final saved = await repo.budgets(book.id, february.start);
+      expect(saved.first.carried, BigInt.from(800));
+      final jan = saved.last.plan;
+      await repo.saveBudget(
+        bookId: book.id,
+        categoryId: null,
+        range: january,
+        minor: 900,
+        monthly: true,
+        rollover: true,
+        previous: jan,
+      );
+      await expectLater(
+        repo.deleteBudget(jan),
+        throwsA(
+          isA<LedgerException>().having(
+            (error) => error.code,
+            'code',
+            LedgerError.staleVersion,
+          ),
+        ),
+      );
+      await repo.deleteBudget(
+        (await repo.budgets(book.id, february.start)).last.plan,
+      );
+      final remaining = await repo.budgets(book.id, february.start);
+      expect(remaining.single.carried, BigInt.zero);
+      expect((await repo.totals(book.id)).expense, BigInt.from(200));
     },
   );
 

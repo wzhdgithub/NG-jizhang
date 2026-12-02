@@ -45,7 +45,7 @@ void main() {
         );
 
         await screen.see(find.text('还没有账单'));
-        await screen.tap(find.text('记一笔').first);
+        await screen.tap(labeled('记一笔'));
         await screen.typeAmount('12.5');
         await screen.tap(
           find.descendant(
@@ -54,7 +54,7 @@ void main() {
           ),
         );
         await screen.see(find.text('还没有账单'));
-        await screen.tap(find.text('记一笔').first);
+        await screen.tap(labeled('记一笔'));
         await screen.see(find.text('已恢复草稿'));
         expect(screen.amount, '¥12.5');
 

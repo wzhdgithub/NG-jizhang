@@ -18,7 +18,12 @@ final ledgerReportProvider = FutureProvider.autoDispose
       ref.watch(catalogRevisionProvider);
       return ref
           .watch(ledgerRepositoryProvider)
-          .report(request.scope, request.range, request.grain);
+          .report(
+            request.scope,
+            request.range,
+            request.grain,
+            asOf: DateTime.now(),
+          );
     });
 
 final budgetRevisionProvider = NotifierProvider<LedgerRevision, int>(
@@ -65,6 +70,11 @@ final class BudgetActions {
       rollover: rollover,
       previous: previous,
     );
+    _changed();
+  }
+
+  Future<void> remove(BudgetPlan plan) async {
+    await _repository.deleteBudget(plan);
     _changed();
   }
 }

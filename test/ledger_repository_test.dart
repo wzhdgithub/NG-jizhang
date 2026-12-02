@@ -214,6 +214,34 @@ void main() {
     },
   );
 
+  test(
+    'new refunds and refund date edits cannot precede the original expense',
+    () async {
+      final original = await f.post(f.expense(200));
+      final draft = Refund(original.id, [LedgerFixture.split(f.food, 50)]);
+      final earlier = original.occurredAt.subtract(
+        const Duration(milliseconds: 1),
+      );
+      await expectLater(
+        f.post(draft, occurredAt: earlier),
+        failsWith(LedgerError.invalidRefund),
+      );
+      final refund = await f.post(draft, occurredAt: original.occurredAt);
+      await expectLater(
+        f.repo.replace(
+          id: refund.id,
+          expectedVersion: refund.version,
+          draft: draft,
+          occurredAt: earlier,
+        ),
+        failsWith(LedgerError.invalidRefund),
+      );
+      expect((await f.repo.find(refund.id))!.version, refund.version);
+      final totals = await f.repo.totals(f.book.id);
+      expect(totals.expense, BigInt.from(150));
+    },
+  );
+
   test('refund caps are checked per category and restoration honors the current cap', () async {
     final expense = await f.post(
       CashFlow.expense(LedgerFixture.amount(f.cash, 100), [

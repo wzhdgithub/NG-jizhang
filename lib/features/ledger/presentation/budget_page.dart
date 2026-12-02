@@ -89,6 +89,13 @@ class _BudgetList extends ConsumerWidget {
                     item: item,
                     catalog: catalog,
                     onEdit: () => _edit(context, ref, catalog, item.plan),
+                    onRemove: () => showManagementForm(
+                      context,
+                      strings.deleteBudget,
+                      (_, _) => [Text(strings.deleteBudgetPrompt)],
+                      () => ref.read(budgetActionsProvider).remove(item.plan),
+                      submitLabel: strings.deleteBudget,
+                    ),
                   ),
                   const SizedBox(height: LedgerSpace.lg),
                 ],
@@ -107,8 +114,8 @@ class BudgetShortcut extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final strings = context.strings;
-    final data =
-        ref.watch(budgetsProvider(book.id)).value ?? const <BudgetStatus>[];
+    final budgets = ref.watch(budgetsProvider(book.id));
+    final data = budgets.value ?? const <BudgetStatus>[];
     final now = DateTime.now();
     final active = data.where((item) => isBudgetActive(item, now));
     final total = active
@@ -119,10 +126,13 @@ class BudgetShortcut extends ConsumerWidget {
       children: [
         LedgerOption(
           title: strings.ledgerBudget,
-          subtitle: total == null
+          subtitle: budgets.hasError
+              ? strings.loadFailure
+              : total == null
               ? null
               : "${strings.budgetRemaining} · ${visibleLedgerMoney(context, book.currency, total.remaining, strings.localeName)}",
-          glyph: LedgerGlyphs.chart,
+          glyph: LedgerGlyphs.target,
+          compact: true,
           onPressed: () => context.push('/budget'),
         ),
         BudgetOverrunNotice(active: active),
@@ -166,10 +176,12 @@ class _BudgetDetails extends StatelessWidget {
     required this.item,
     required this.catalog,
     required this.onEdit,
+    required this.onRemove,
   });
   final BudgetStatus item;
   final LedgerCatalog catalog;
   final VoidCallback onEdit;
+  final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) {
@@ -199,33 +211,18 @@ class _BudgetDetails extends StatelessWidget {
         ),
         if (item.remaining.isNegative && !AmountPrivacy.hides(context))
           LedgerFormError(strings.budgetOverspent),
-        DetailValue(
-          strings.budgetSpent,
-          amount(item.spent),
-          animateValue: true,
+        const SizedBox(height: LedgerSpace.sm),
+        LedgerMetrics(
+          metrics: [
+            LedgerMetric(strings.budgetSpent, amount(item.spent)),
+            LedgerMetric(strings.budgetAvailable, amount(available)),
+            LedgerMetric(strings.budgetRemaining, amount(item.remaining)),
+            if (plan.rollover)
+              LedgerMetric(strings.budgetCarry, amount(item.carried)),
+            if (item.daysLeft > 0)
+              LedgerMetric(strings.budgetDaily, amount(item.daily)),
+          ],
         ),
-        DetailValue(
-          strings.budgetAvailable,
-          amount(available),
-          animateValue: true,
-        ),
-        if (plan.rollover)
-          DetailValue(
-            strings.budgetCarry,
-            amount(item.carried),
-            animateValue: true,
-          ),
-        DetailValue(
-          strings.budgetRemaining,
-          amount(item.remaining),
-          animateValue: true,
-        ),
-        if (item.daysLeft > 0)
-          DetailValue(
-            strings.budgetDaily,
-            amount(item.daily),
-            animateValue: true,
-          ),
         const SizedBox(height: LedgerSpace.sm),
         Wrap(
           spacing: LedgerSpace.xs,
@@ -247,6 +244,7 @@ class _BudgetDetails extends StatelessWidget {
                 ),
               ),
             ),
+            LedgerButton(label: strings.deleteBudget, onPressed: onRemove),
           ],
         ),
       ],

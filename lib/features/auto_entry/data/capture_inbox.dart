@@ -42,6 +42,14 @@ final class CaptureInbox {
     }
   });
 
+  Future<int> pendingCount() async {
+    final row = await db.one(
+      "SELECT COUNT(*) AS pending FROM capture_candidates WHERE state = 'pending'",
+      const [],
+    );
+    return row!.read<int>('pending');
+  }
+
   Future<CaptureCandidate?> pending(String key) async {
     final row = await db.one(
       "SELECT * FROM capture_candidates WHERE fingerprint = ? AND state = 'pending'",

@@ -344,3 +344,37 @@ Debug 备份集成仍有 Drift 多实例提示，涉及独立数据库文件，�
 - 同一模拟器切换实体材质后，静止六秒仍为 0 帧。交互 252 帧，构建 P95 4.86 ms，光栅 P95 27.09 ms，105 帧超过 16.67 ms。样本为 build/motion-qa/profile-solid-idle.json、profile-solid-active.json。测后恢复自动材质。
 - Redmi K20 Pro 重连后，Android 14 / API 34、1080×2340、90 Hz、Impeller OpenGLES。使用独立合成账本复跑同类操作，并以真实设备触点注入从屏幕边缘返回。空闲采得 0 帧。交互共 365 帧，构建 P95 4.52 ms，光栅 P95 11.29 ms，35 帧超过 11.11 ms 预算。原始样本为 build/motion-qa/profile-redmi-idle.json、profile-redmi-active.json。已核对快记金额和返回后的界面截图。单次 Profile 冷启动的 ADB TotalTime 为 996 ms。
 - 120 Hz、低端 GPU、触感强度、多设备稳态内存及功耗待实测。预测性返回取消使用 Flutter 平台手势通道回归。
+
+## 产品级整改复验
+
+2026-12-02，基线 `712e11b`。界面与账务验证使用隔离应用包、临时 SQLite 和明确标记的合成数据。执行 Android 集成测试一律带 `--no-uninstall`。
+
+| 检查 | 运行证据 |
+| --- | --- |
+| `dart format --output=none --set-exit-if-changed lib test integration_test`、`flutter analyze --no-pub`、`git diff --check` | 格式化检查、静态分析及 Git 差异检查全部通过。 |
+| `flutter test --no-pub --reporter expanded test tool/release_stress_test.dart` | 十万条合成账单，核对 500 页分页、收支、余额、删除恢复、坏口令保护及加密迁移。Windows 并行任务下建库及检查 7,845 ms，全量分页 2,174 ms，备份 25,260 ms，第二库恢复 34,935 ms。 |
+| `flutter test --no-pub --no-uninstall --no-enable-impeller --dart-define=ACCOUNTING_SETTINGS_SANDBOX=true integration_test/release_suite.dart -d emulator-5554 --reporter expanded` | Android 15 / API 35，320×640 mdpi。覆盖加密恢复、中文离线 OCR、回收站、连续记账、报销、账户还款、标签、既有库迁移、我的页逐组导航、暗色及快速拖拽取消。11 项合跑时 10 项通过。统计场景原先仍按旧入口查找年度报告，更新为从周期选择进入后单项通过。合计 11 个场景均有通过证据。 |
+| `flutter build apk --debug --no-pub --target-platform android-arm,android-arm64,android-x64` | `build/product-qa/app-debug.apk`，开发包名 `dev.localfinance.accounting`，198,593,111 字节。SHA-256 `1276ab83174a893dbb62189c5221761fe38229ddcc37b1627bdd239304b8d8c6`。 |
+
+### 单项回归
+
+- `flutter test --no-pub --reporter expanded` 通过 113/113。新断言覆盖同期区间、分类分摊和退款汇总、余额方向、预算删除重算及过期修订号。
+- `flutter test --no-pub --no-uninstall --no-enable-impeller --dart-define=ACCOUNTING_SETTINGS_SANDBOX=true --dart-define=INSIGHT_SCREENSHOTS=true integration_test/insights_android_test.dart -d emulator-5554 --reporter expanded` 通过 1/1。实际操作覆盖选中分类下钻、返回、切换年度、预算联动、删除确认及账单保留。
+- `android/gradlew.bat -p android :app:testDebugUnitTest --rerun --offline` 通过 5/5。普通 Debug APK 确认为三 ABI，`zipalign -c -P 16 4` 返回 0。
+
+- Redmi K20 Pro 实体机运行 `flutter test --no-pub --no-uninstall --no-enable-impeller --dart-define=ACCOUNTING_SETTINGS_SANDBOX=true --dart-define=MOTION_SCREENSHOTS=true integration_test/motion_android_test.dart -d <设备ID> --reporter expanded`，1/1。验证拖动取消、连续输入、深色和减弱动效。
+
+Android 模拟器实录保存在忽略目录 `build/product-qa/screens/`。系统手势的 Widget 测试可模拟取消和提交，模拟器渲染数据按实测单列。测试结果与人工视觉验收分别记录。
+
+### Profile 运行与视觉核对
+
+- `flutter build apk --profile --no-pub --target-platform android-arm64,android-x64 --target tool/performance_main.dart` 生成 `build/product-qa/product-profile.apk`，93,075,231 字节，SHA-256 `8dd2e75959ac7c2632fea05fc0a74749c9d67962f4044d901c77b56f6032c3af`。Profile 专用包核对为 `dev.localfinance.accounting.benchmark`。使用现有 Flutter 镜像环境构建两个 APK。
+- Redmi K20 Pro，Android 14 / API 34，1080×2340，90 Hz，Impeller OpenGLES。十万笔合成账本，静止六秒记录 0 帧。滚动、连续切页、拖放切换、输入和系统边缘返回共 359 帧，构建 P95 4.75 ms、光栅 P95 11.46 ms。31 帧的构建或光栅超出 11.11 ms 帧预算。边缘返回由系统触点提交，已核对返回资产页的截图。该次 Profile 冷启动的 ADB TotalTime 为 957 ms。
+- Android 15 模拟器，60 Hz，Impeller OpenGLES。自动玻璃交互样本 69 帧，构建 P95 11.42 ms、光栅 P95 182.46 ms，超预算 60 帧。实体材质样本 149 帧，构建 P95 3.46 ms、光栅 P95 49.27 ms，超预算 139 帧。静止自动模式 0 帧，实体模式 1 帧。两次独立注入是单次样本，仍有明显卡顿。模拟器用系统返回键退场，预测性提交另在真机验证。
+- 已查看模拟器账单、统计、资产、我的、暗色快记及预算截图，也核对了真机十万条流水、负净资产、快记和系统边缘返回画面。可复核截图合集为 `build/product-qa/screens/product-review.png` 和 `build/product-qa/screens/redmi-review.png`。原始帧时序为同目录上一级的 `profile-*-active.json` 和 `profile-*-idle.json`。
+
+### 尚待外场验证
+
+- 人工视觉验收、TalkBack 完整流程、更多屏幕和系统版本、实际 120 Hz、低端 GPU、稳态内存及功耗。
+- 真实 WebDAV 账户、真实支付通知、多厂商后台提醒、强生物识别成功路径及不同启动器的组件表现。
+- 产品缺口与协议决策见 [整改矩阵](PRODUCT_AUDIT.md#发布前还需决策或验收)。

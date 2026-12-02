@@ -9,6 +9,8 @@ import 'package:accounting/design_system/glass/ledger_dock.dart';
 import 'package:accounting/features/ledger/application/ledger_view_models.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
+import 'package:accounting/features/ledger/domain/ledger_management.dart';
+import 'package:accounting/features/ledger/presentation/budget_page.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -89,8 +91,11 @@ void main() {
           ),
         );
 
+        await screen.see(find.text('阶段05统计合成支出'));
+        await screenshot('product-home');
         await screen.tap(dock('统计'));
         await screen.see(find.text('期间结余'));
+        await screenshot('product-statistics');
         await screen.see(find.text('−¥10.00'));
         await screen.see(find.byType(LineChart));
         await tester.ensureVisible(find.byType(LineChart).first);
@@ -107,11 +112,13 @@ void main() {
         await screen.see(find.text('阶段05统计合成支出'));
         expect(find.text('阶段05合成转账'), findsNothing);
         await screen.tap(labeled('返回'));
+        final period = find.text(insightRangeLabel(calendarMonth(now)));
         await tester.scrollUntilVisible(
-          find.text('年度报告'),
-          -550,
+          period,
+          -380,
           scrollable: find.byType(Scrollable).first,
         );
+        await screen.tap(period);
         await screen.tap(find.text('年度报告'));
         await screen.tap(find.text('确定'));
         await screen.see(find.textContaining('-01-01 –'));
@@ -134,6 +141,11 @@ void main() {
         expect(status.spent, BigInt.from(1400));
         expect(status.plan.minor, 1200);
         expect(status.remaining, -BigInt.from(200));
+
+        await screen.tap(find.text('删除预算'));
+        await screen.tap(find.text('删除预算').last);
+        expect(await repo.budgets(book.id, DateTime.now()), isEmpty);
+        expect((await repo.totals(book.id)).expense, BigInt.from(1400));
         expect(await repo.checkIntegrity(), isEmpty);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());

@@ -230,4 +230,85 @@ abstract final class LedgerGlyphs {
     GlyphBox(3.5, 7, 20.5, 17, 5),
     GlyphPolyline([GlyphVertex(7, 13), GlyphVertex(12, 9)]),
   ]);
+  static const target = Glyph([
+    GlyphCircle(12, 12, 8),
+    GlyphCircle(12, 12, 4),
+    GlyphCircle(12, 12, .9, solid: true),
+  ]);
+
+  static const transfer = Glyph([
+    GlyphPolyline([GlyphVertex(4, 8), GlyphVertex(20, 8), GlyphVertex(16, 4)]),
+    GlyphPolyline([
+      GlyphVertex(20, 16),
+      GlyphVertex(4, 16),
+      GlyphVertex(8, 20),
+    ]),
+  ]);
+
+  static const inbox = Glyph([
+    GlyphPolyline([
+      GlyphVertex(3, 13),
+      GlyphVertex(6, 5),
+      GlyphVertex(18, 5),
+      GlyphVertex(21, 13),
+      GlyphVertex(21, 19, 2),
+      GlyphVertex(3, 19, 2),
+    ], closed: true),
+    GlyphPolyline([
+      GlyphVertex(4, 13),
+      GlyphVertex(9, 13),
+      GlyphVertex(10, 15),
+      GlyphVertex(14, 15),
+      GlyphVertex(15, 13),
+      GlyphVertex(20, 13),
+    ]),
+  ]);
+
+  static const archive = Glyph([
+    GlyphBox(4, 4, 20, 8, 1.5),
+    GlyphPolyline([
+      GlyphVertex(5, 8),
+      GlyphVertex(5, 20, 2),
+      GlyphVertex(19, 20, 2),
+      GlyphVertex(19, 8),
+    ]),
+    GlyphPolyline([GlyphVertex(10, 12), GlyphVertex(14, 12)]),
+  ]);
+
+  static const copy = Glyph([
+    GlyphBox(8, 8, 20, 21, 2),
+    GlyphPolyline([
+      GlyphVertex(4, 16),
+      GlyphVertex(4, 4, 2),
+      GlyphVertex(16, 4),
+    ]),
+  ]);
+
+  static const cloud = Glyph([
+    GlyphPolyline([
+      GlyphVertex(7, 18, 3),
+      GlyphVertex(3, 15, 3),
+      GlyphVertex(6, 11, 3),
+      GlyphVertex(8, 11),
+      GlyphVertex(10, 6, 4),
+      GlyphVertex(15, 6, 4),
+      GlyphVertex(17, 10),
+      GlyphVertex(21, 11, 3),
+      GlyphVertex(21, 16, 2),
+      GlyphVertex(18, 18, 2),
+    ], closed: true),
+  ]);
+
+  static const info = Glyph([
+    GlyphCircle(12, 12, 8),
+    GlyphCircle(12, 8, 1, solid: true),
+    GlyphPolyline([GlyphVertex(12, 11), GlyphVertex(12, 16)]),
+  ]);
+
+  static const cash = Glyph([
+    GlyphBox(3, 6, 21, 18, 2),
+    GlyphCircle(12, 12, 2.6),
+    GlyphCircle(6, 12, .6, solid: true),
+    GlyphCircle(18, 12, .6, solid: true),
+  ]);
 }

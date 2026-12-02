@@ -105,7 +105,7 @@ final ledgerMonthProvider = FutureProvider.autoDispose
           .totals(
             bookId,
             start: DateTime(now.year, now.month),
-            end: DateTime(now.year, now.month + 1),
+            end: calendarDay(now).end,
           );
     });
 

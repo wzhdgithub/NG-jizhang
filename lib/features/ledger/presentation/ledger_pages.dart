@@ -1,3 +1,6 @@
+import 'package:accounting/design_system/ledger_dialog.dart';
+import 'package:accounting/features/auto_entry/application/android_features.dart';
+import 'package:accounting/features/ledger/application/management_view_models.dart';
 import 'package:accounting/design_system/appearance_controls.dart';
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/glass/ledger_dock.dart';
@@ -33,6 +36,7 @@ class LiveDashboardPage extends ConsumerWidget {
     final colors = context.tones;
     final provider = ledgerCatalogProvider(strings.localeName);
     final catalog = ref.watch(provider);
+    final books = ref.watch(bookProfilesProvider);
     return LedgerScroll.slivers(
       bottomSpace: LedgerDock.contentInset(context),
       slivers: [
@@ -46,7 +50,44 @@ class LiveDashboardPage extends ConsumerWidget {
                   minimum: const BoxConstraints(
                     minHeight: LedgerSpace.controlHeight,
                   ),
-                  onPressed: () => context.push('/books'),
+                  onPressed: () async {
+                    final profiles = books.value;
+                    if (profiles == null || profiles.length <= 1) {
+                      await context.push('/books');
+                      return;
+                    }
+                    final selected = await selectLedgerOption<String>(
+                      context,
+                      strings.manageBooks,
+                      [
+                        for (final item in profiles)
+                          (
+                            item.book.id,
+                            '${item.book.name} · ${item.book.currency.code}',
+                          ),
+                      ],
+                      isSelected: (id) => id == catalog.value?.book.id,
+                    );
+                    if (selected == null ||
+                        !context.mounted ||
+                        selected == catalog.value?.book.id) {
+                      return;
+                    }
+                    try {
+                      await ref
+                          .read(managementActionsProvider)
+                          .selectBook(selected);
+                    } catch (error) {
+                      if (!context.mounted) return;
+                      await showLedgerDialog<void>(
+                        context,
+                        title: strings.manageBooks,
+                        body: (context) => LedgerFormError(
+                          ledgerProblem(context.strings, error),
+                        ),
+                      );
+                    }
+                  },
                   child: Row(
                     children: [
                       GlyphIcon(
@@ -67,6 +108,12 @@ class LiveDashboardPage extends ConsumerWidget {
                           ),
                         ),
                       ),
+                      GlyphIcon(
+                        Glyphs.chevronDown,
+                        color: colors.muted,
+                        size: 16,
+                      ),
+                      const SizedBox(width: LedgerSpace.xs),
                     ],
                   ),
                 ),
@@ -74,12 +121,14 @@ class LiveDashboardPage extends ConsumerWidget {
               LedgerIconButton(
                 glyph: Glyphs.search,
                 label: strings.search,
+                quiet: true,
                 onPressed: () => context.push('/activity?global=true'),
               ),
               const SizedBox(width: LedgerSpace.xxs),
               LedgerIconButton(
                 glyph: LedgerGlyphs.calendar,
                 label: strings.calendar,
+                quiet: true,
                 onPressed: () => context.push('/activity?calendar=true'),
               ),
               const QuickAmountPrivacy(),
@@ -116,18 +165,35 @@ class LiveDashboardPage extends ConsumerWidget {
   }
 }
 
-class LiveProfilePage extends StatelessWidget {
+class LiveProfilePage extends ConsumerWidget {
   const LiveProfilePage({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final strings = context.strings;
+    final pending = ref.watch(pendingCaptureCountProvider).value ?? 0;
     return _CatalogPage(
       title: strings.profile,
       content: (context, catalog) => [
+        if (pending > 0) ...[
+          _option(
+            context,
+            strings.captureTitle,
+            LedgerGlyphs.inbox,
+            '/capture',
+            subtitle: strings.pendingEntryCount(pending),
+          ),
+          const LedgerRule(),
+        ],
         _ProfileGroup(strings.bookAndBudget, [
           BudgetShortcut(book: catalog.book),
-          _option(context, strings.manageBooks, LedgerGlyphs.book, '/books'),
+          _option(
+            context,
+            strings.manageBooks,
+            LedgerGlyphs.book,
+            '/books',
+            subtitle: catalog.book.name,
+          ),
           _option(
             context,
             strings.manageCategories,
@@ -138,12 +204,13 @@ class LiveProfilePage extends StatelessWidget {
           _option(context, strings.recycleBin, LedgerGlyphs.delete, '/recycle'),
         ]),
         _ProfileGroup(strings.entryTools, [
-          _option(
-            context,
-            strings.captureTitle,
-            LedgerGlyphs.phone,
-            '/capture',
-          ),
+          if (pending == 0)
+            _option(
+              context,
+              strings.captureTitle,
+              LedgerGlyphs.inbox,
+              '/capture',
+            ),
           _option(
             context,
             strings.recurringEntries,
@@ -153,7 +220,7 @@ class LiveProfilePage extends StatelessWidget {
           _option(
             context,
             strings.entryTemplates,
-            LedgerGlyphs.book,
+            LedgerGlyphs.copy,
             '/templates',
           ),
           _option(
@@ -165,12 +232,17 @@ class LiveProfilePage extends StatelessWidget {
         ]),
         _ProfileGroup(strings.dataAndPrivacy, [
           _option(context, strings.privacyCenter, LedgerGlyphs.eye, '/privacy'),
-          _option(context, strings.dataCenter, LedgerGlyphs.book, '/backups'),
-          _option(context, strings.cloudTitle, LedgerGlyphs.chart, '/webdav'),
+          _option(
+            context,
+            strings.dataCenter,
+            LedgerGlyphs.archive,
+            '/backups',
+          ),
+          _option(context, strings.cloudTitle, LedgerGlyphs.cloud, '/webdav'),
           _option(
             context,
             strings.transferCsv,
-            LedgerGlyphs.wallet,
+            LedgerGlyphs.transfer,
             '/data-exchange',
           ),
         ]),
@@ -187,7 +259,7 @@ class LiveProfilePage extends StatelessWidget {
             LedgerGlyphs.phone,
             '/android',
           ),
-          _option(context, strings.aboutApp, LedgerGlyphs.book, '/about'),
+          _option(context, strings.aboutApp, LedgerGlyphs.info, '/about'),
           if (!kReleaseMode)
             _option(
               context,
@@ -204,9 +276,11 @@ class LiveProfilePage extends StatelessWidget {
     BuildContext context,
     String label,
     Glyph glyph,
-    String path,
-  ) => LedgerOption(
+    String path, {
+    String? subtitle,
+  }) => LedgerOption(
     title: label,
+    subtitle: subtitle,
     glyph: glyph,
     compact: true,
     onPressed: () => context.push(path),
@@ -302,7 +376,7 @@ class _CatalogPage extends ConsumerWidget {
     return LedgerScroll(
       bottomSpace: LedgerDock.contentInset(context),
       children: [
-        PageHeading(title: title, compact: true),
+        PageHeading(title: title),
         LedgerResult(
           value: catalog,
           retry: () => ref.invalidate(provider),
@@ -645,6 +719,8 @@ class _ActivityRow extends StatelessWidget {
           ? LedgerGlyphs.income
           : expense
           ? LedgerGlyphs.bag
+          : entry.kind == TransactionKind.transfer
+          ? LedgerGlyphs.transfer
           : LedgerGlyphs.wallet,
       iconColor: profile == null
           ? null
@@ -661,9 +737,7 @@ class _ActivityRow extends StatelessWidget {
                   visibleLedgerMoney(
                     context,
                     amount.currency,
-                    BigInt.from(
-                      expense ? -amount.minor.abs() : amount.minor.abs(),
-                    ),
+                    BigInt.from(entryDisplayMinor(entry.kind, amount.minor)),
                     strings.localeName,
                     positiveSign: positive,
                   ),

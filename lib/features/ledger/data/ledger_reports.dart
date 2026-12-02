@@ -8,6 +8,8 @@ typedef AssetSlice = ({
   DateTime firstDay,
 });
 typedef LedgerReport = ({
+  ReportPeriods periods,
+  BigInt dailyExpense,
   BookTotals total,
   BookTotals previous,
   BookTotals annual,
@@ -64,17 +66,22 @@ extension LedgerReports on DriftLedgerRepository {
   Future<LedgerReport> report(
     ReportScope scope,
     DateRange range,
-    ReportGrain grain,
-  ) => _db.transaction(() async {
+    ReportGrain grain, {
+    DateTime? asOf,
+  }) => _db.transaction(() async {
     if (scope.bookId != null &&
         (await _book(scope.bookId!)).currency != scope.currency) {
       throw const LedgerException(LedgerError.wrongCurrency);
     }
-    final windows = reportWindows(range, grain);
-    final before = previousReport(range);
-    final comparable = annualComparison(range);
-    final rows = await _reportWindows(scope, [...windows, before, comparable]);
-    final assets = await _reportAssets(scope, range.end);
+    final periods = reportPeriods(range, asOf: asOf);
+    final current = periods.current;
+    final windows = reportWindows(current, reportGrainFor(range, grain));
+    final rows = await _reportWindows(scope, [
+      ...windows,
+      periods.previous,
+      periods.annual,
+    ]);
+    final assets = await _reportAssets(scope, current.end);
     // Recover opening value from the closing snapshot and movements in the interval.
     var net =
         assets.fold(BigInt.zero, (total, item) => total + item.minor) -
@@ -92,17 +99,22 @@ extension LedgerReports on DriftLedgerRepository {
       points.add((range: window, flow: bucket.flow, netAssets: net));
     }
     return (
+      periods: periods,
+      dailyExpense: roundRatio(
+        expense,
+        BigInt.from(civilDays(current.start, current.end).clamp(1, 999999999)),
+      ),
       total: (income: income, expense: expense),
       previous: rows[windows.length].flow,
       annual: rows.last.flow,
       points: points,
-      expenses: await _expenseDistribution(scope, range),
+      expenses: await _expenseDistribution(scope, current),
       assets: assets,
       largest: await searchActivity(
         ActivityFilter(
           bookId: scope.bookId,
           valuationCurrency: scope.currency.code,
-          range: range,
+          range: current,
           kind: TransactionKind.expense,
           order: EntryOrder.highest,
         ),

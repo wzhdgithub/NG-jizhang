@@ -16,6 +16,7 @@ import 'package:accounting/features/security/presentation/privacy_scope.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:prism_ui/icons/glyph.dart';
 
 class LedgerPortfolioPage extends ConsumerWidget {
   const LedgerPortfolioPage({super.key});
@@ -23,6 +24,7 @@ class LedgerPortfolioPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final strings = context.strings;
+    final hidden = AmountPrivacy.hides(context);
     final request = ledgerCatalogProvider(strings.localeName);
     final catalog = ref.watch(request);
     final book = catalog.value?.book;
@@ -61,44 +63,52 @@ class LedgerPortfolioPage extends ConsumerWidget {
                     SectionHeading(strings.portfolioByCurrency),
                     for (final total in portfolio.native) _Position(total),
                   ],
+                  const SizedBox(height: LedgerSpace.sm),
                   if (portfolio.balances.isEmpty) Text(strings.noAccounts),
-                  for (final side in AccountKind.values) ...[
-                    SectionHeading(
-                      side == AccountKind.asset
-                          ? strings.assetAccounts
-                          : strings.liabilityAccounts,
-                    ),
-                    for (final balance in portfolio.balances.where(
+                  for (final side in AccountKind.values)
+                    if (portfolio.balances.any(
                       (item) => item.wallet.account.kind == side,
                     )) ...[
-                      LedgerOption(
-                        key: ValueKey(balance.wallet.account.id),
-                        title: balance.wallet.account.name,
-                        subtitle: _walletSubtitle(context, balance.wallet),
-                        glyph: LedgerGlyphs.wallet,
-                        trailing: Flexible(
-                          child: Align(
-                            alignment: AlignmentDirectional.centerEnd,
-                            child: LedgerMotionAmount(
-                              visibleLedgerMoney(
-                                context,
-                                balance.wallet.account.currency,
-                                balance.minor,
-                                strings.localeName,
+                      SectionHeading(
+                        side == AccountKind.asset
+                            ? strings.assetAccounts
+                            : strings.liabilityAccounts,
+                      ),
+                      for (final balance in portfolio.balances.where(
+                        (item) => item.wallet.account.kind == side,
+                      )) ...[
+                        LedgerOption(
+                          key: ValueKey(balance.wallet.account.id),
+                          title: balance.wallet.account.name,
+                          subtitle: _walletSubtitle(context, balance),
+                          glyph: _walletGlyph(balance.wallet.type),
+                          trailing: Flexible(
+                            child: Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: LedgerMotionAmount(
+                                visibleLedgerMoney(
+                                  context,
+                                  balance.wallet.account.currency,
+                                  balance.minor,
+                                  strings.localeName,
+                                ),
+                                style: LedgerType.amount(
+                                  !hidden && balance.economicMinor.isNegative
+                                      ? context.tones.warm
+                                      : context.tones.ink,
+                                ),
+                                animate: !AmountPrivacy.hides(context),
+                                textAlign: TextAlign.end,
                               ),
-                              style: LedgerType.amount(context.tones.ink),
-                              animate: !AmountPrivacy.hides(context),
-                              textAlign: TextAlign.end,
                             ),
                           ),
+                          onPressed: () => context.push(
+                            '/wallet/${balance.wallet.account.id}',
+                          ),
                         ),
-                        onPressed: () => context.push(
-                          '/wallet/${balance.wallet.account.id}',
-                        ),
-                      ),
-                      const LedgerRule(),
+                        const LedgerRule(),
+                      ],
                     ],
-                  ],
                 ],
               ),
             );
@@ -109,10 +119,32 @@ class LedgerPortfolioPage extends ConsumerWidget {
   }
 }
 
-String? _walletSubtitle(BuildContext context, WalletProfile wallet) {
-  if (wallet.archived) return context.strings.archivedItem;
-  final type = walletLabel(context.strings, wallet.type);
-  return type == wallet.account.name ? null : type;
+Glyph _walletGlyph(WalletType type) => switch (type) {
+  WalletType.cash => LedgerGlyphs.cash,
+  WalletType.bank || WalletType.creditCard => LedgerGlyphs.wallet,
+  WalletType.wechat || WalletType.alipay => LedgerGlyphs.phone,
+  WalletType.credit => LedgerGlyphs.calendar,
+  WalletType.investment => LedgerGlyphs.chart,
+  WalletType.borrowed || WalletType.lent => LedgerGlyphs.transfer,
+  WalletType.virtual => LedgerGlyphs.tag,
+  WalletType.custom => LedgerGlyphs.archive,
+  WalletType.customLiability => LedgerGlyphs.book,
+};
+
+String? _walletSubtitle(BuildContext context, WalletBalance balance) {
+  final strings = context.strings;
+  final wallet = balance.wallet;
+  final type = walletLabel(strings, wallet.type);
+  final side = wallet.account.kind;
+  final parts = [
+    if (type != wallet.account.name) type,
+    if (wallet.archived) strings.archivedItem,
+    if (!AmountPrivacy.hides(context) && balance.minor.isNegative)
+      side == AccountKind.asset
+          ? strings.walletOverdraft
+          : strings.walletCreditBalance,
+  ];
+  return parts.isEmpty ? null : parts.join(' · ');
 }
 
 class _Position extends StatelessWidget {
@@ -124,22 +156,34 @@ class _Position extends StatelessWidget {
     final strings = context.strings;
     String display(BigInt amount) =>
         visibleLedgerMoney(context, value.currency, amount, strings.localeName);
+    final colors = context.tones;
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DetailValue(
-          strings.netAssets,
+        Text(
+          '${strings.netAssets} · ${value.currency.code}',
+          style: LedgerType.label(colors.muted),
+        ),
+        const SizedBox(height: LedgerSpace.xxs),
+        LedgerMotionAmount(
           display(value.assets - value.liabilities),
-          animateValue: true,
+          style: LedgerType.amount(colors.ink, size: 34, emphasized: true),
+          animate: !AmountPrivacy.hides(context),
         ),
-        DetailValue(
-          strings.totalAssets,
-          display(value.assets),
-          animateValue: true,
-        ),
-        DetailValue(
-          strings.totalLiability,
-          display(value.liabilities),
-          animateValue: true,
+        const SizedBox(height: LedgerSpace.sm),
+        LedgerMetrics(
+          metrics: [
+            LedgerMetric(
+              strings.totalAssets,
+              display(value.assets),
+              tone: colors.positive,
+            ),
+            LedgerMetric(
+              strings.totalLiability,
+              display(value.liabilities),
+              tone: colors.warm,
+            ),
+          ],
         ),
       ],
     );

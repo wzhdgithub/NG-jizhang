@@ -225,8 +225,9 @@ Future<bool> showManagementForm(
   BuildContext context,
   String title,
   List<Widget> Function(BuildContext, StateSetter) fields,
-  Future<void> Function() save,
-) async {
+  Future<void> Function() save, {
+  String? submitLabel,
+}) async {
   var busy = false;
   Object? error;
   final done = await showLedgerDialog<bool>(
@@ -259,7 +260,7 @@ Future<bool> showManagementForm(
             LedgerButton(
               label: busy
                   ? context.strings.sendingEntry
-                  : context.strings.apply,
+                  : submitLabel ?? context.strings.apply,
               animateLabel: true,
               primary: true,
               onPressed: busy

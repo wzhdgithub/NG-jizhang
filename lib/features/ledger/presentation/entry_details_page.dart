@@ -140,7 +140,7 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
                 switch (kind) {
                   TransactionKind.expense => LedgerGlyphs.bag,
                   TransactionKind.income => LedgerGlyphs.income,
-                  TransactionKind.transfer => LedgerGlyphs.wallet,
+                  TransactionKind.transfer => LedgerGlyphs.transfer,
                   _ => LedgerGlyphs.book,
                 },
                 color: colors.accent,
@@ -177,7 +177,7 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
     String amount(Posting posting) => visibleLedgerMoney(
       context,
       posting.currency,
-      BigInt.from(posting.minor).abs(),
+      BigInt.from(entryDisplayMinor(kind, posting.minor)),
       strings.localeName,
     );
 
@@ -305,7 +305,7 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
               visibleLedgerMoney(
                 context,
                 catalog.book.currency,
-                BigInt.from(postings[index].bookMinor).abs(),
+                BigInt.from(entryDisplayMinor(kind, postings[index].bookMinor)),
                 strings.localeName,
               ),
               animateValue: true,

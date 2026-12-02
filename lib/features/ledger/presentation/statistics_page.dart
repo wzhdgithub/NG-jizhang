@@ -13,7 +13,7 @@ import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/features/ledger/domain/ledger_management.dart';
 import 'package:accounting/features/ledger/presentation/activity_filters.dart';
 import 'package:accounting/features/ledger/presentation/budget_page.dart';
-import 'package:accounting/features/ledger/presentation/ledger_date_picker.dart';
+import 'package:accounting/design_system/motion_section.dart';
 import 'package:accounting/features/ledger/presentation/ledger_format.dart';
 import 'package:accounting/features/ledger/presentation/ledger_pages.dart';
 import 'package:accounting/features/ledger/presentation/report_charts.dart';
@@ -34,6 +34,7 @@ class _StatisticsState extends ConsumerState<StatisticsPage> {
   DateRange _range = calendarMonth(DateTime.now());
   ReportGrain _grain = ReportGrain.day;
   ReportScope? _chosen;
+  bool _compare = false;
 
   @override
   Widget build(BuildContext context) {
@@ -52,53 +53,41 @@ class _StatisticsState extends ConsumerState<StatisticsPage> {
     return LedgerScroll(
       bottomSpace: LedgerDock.contentInset(context),
       children: [
-        PageHeading(
-          title: strings.statistics,
-          eyebrow: scope == null
-              ? null
-              : "${scope.bookId == null ? strings.allBooks : selected?.book.name ?? book!.name} · ${scope.currency.code}",
-        ),
+        PageHeading(title: strings.statistics),
         if (scope != null) ...[
-          Wrap(
-            spacing: LedgerSpace.xs,
-            runSpacing: LedgerSpace.xs,
+          Row(
             children: [
-              LedgerButton(
-                label: insightRangeLabel(_range),
-                animateLabel: true,
-                glyph: LedgerGlyphs.calendar,
-                onPressed: () async {
-                  final selected = await choosePeriod(
-                    context,
-                    _range,
-                    allowAll: false,
-                  );
-                  if (mounted && selected?.range != null) {
-                    setState(() => _range = selected!.range!);
-                  }
-                },
+              Expanded(
+                child: LedgerOption(
+                  title: insightRangeLabel(_range),
+                  subtitle: scope.bookId == null
+                      ? '${strings.allBooks} · ${scope.currency.code}'
+                      : '${selected?.book.name ?? book!.name} · ${scope.currency.code}',
+                  glyph: LedgerGlyphs.calendar,
+                  compact: true,
+                  onPressed: _pickPeriod,
+                ),
               ),
-              LedgerButton(
-                label: strings.monthlyReport,
-                onPressed: () => _periodReport(yearly: false),
-              ),
-              LedgerButton(
-                label: strings.annualReport,
-                onPressed: () => _periodReport(yearly: true),
-              ),
-              LedgerButton(
+              const SizedBox(width: LedgerSpace.xs),
+              LedgerIconButton(
+                glyph: LedgerGlyphs.book,
                 label: strings.reportScope,
-                onPressed: books.isEmpty ? null : () => _pickScope(books),
-              ),
-              LedgerButton(
-                label: _grainLabel(strings, _grain),
-                animateLabel: true,
-                onPressed: _pickGrain,
+                onPressed: books.isEmpty
+                    ? null
+                    : () => _pickScope(books, scope),
               ),
             ],
           ),
+          const LedgerRule(),
           const SizedBox(height: LedgerSpace.sm),
-          _ReportBody(scope: scope, range: _range, grain: _grain),
+          _ReportBody(
+            scope: scope,
+            range: _range,
+            grain: reportGrainFor(_range, _grain),
+            showComparison: _compare,
+            onCompare: () => setState(() => _compare = !_compare),
+            onGrain: _pickGrain,
+          ),
         ] else
           LedgerResult(
             value: catalog,
@@ -109,7 +98,7 @@ class _StatisticsState extends ConsumerState<StatisticsPage> {
     );
   }
 
-  Future<void> _pickScope(List<BookProfile> books) async {
+  Future<void> _pickScope(List<BookProfile> books, ReportScope scope) async {
     final strings = context.strings;
     final result = await selectLedgerOption<ReportScope>(
       context,
@@ -127,6 +116,7 @@ class _StatisticsState extends ConsumerState<StatisticsPage> {
             "${strings.allBooks} · ${currency.code}",
           ),
       ],
+      isSelected: (item) => item == scope,
     );
     if (mounted && result != null) setState(() => _chosen = result);
   }
@@ -136,25 +126,29 @@ class _StatisticsState extends ConsumerState<StatisticsPage> {
     final selected = await selectLedgerOption(
       context,
       strings.reportGrain,
-      ReportGrain.values.map((item) => (item, _grainLabel(strings, item))),
+      ReportGrain.values
+          .where((item) => reportGrainFor(_range, item) == item)
+          .map((item) => (item, _grainLabel(strings, item))),
+      isSelected: (item) => item == reportGrainFor(_range, _grain),
     );
     if (mounted && selected != null) setState(() => _grain = selected);
   }
 
-  Future<void> _periodReport({required bool yearly}) async {
-    final selected = await pickLedgerPeriod(
+  Future<void> _pickPeriod() async {
+    final selected = await choosePeriod(
       context,
-      _range.start,
-      yearly: yearly,
+      _range,
+      allowAll: false,
+      allowReports: true,
     );
-    if (mounted && selected != null) {
-      setState(() {
-        _range = yearly
-            ? (start: selected, end: DateTime(selected.year + 1))
-            : calendarMonth(selected);
-        _grain = yearly ? ReportGrain.month : ReportGrain.day;
-      });
-    }
+    if (!mounted || selected?.range == null) return;
+    final range = selected!.range!;
+    setState(() {
+      _range = range;
+      _grain = civilDays(range.start, range.end) > 90
+          ? ReportGrain.month
+          : ReportGrain.day;
+    });
   }
 }
 
@@ -171,10 +165,16 @@ class _ReportBody extends ConsumerWidget {
     required this.scope,
     required this.range,
     required this.grain,
+    required this.showComparison,
+    required this.onCompare,
+    required this.onGrain,
   });
   final ReportScope scope;
   final DateRange range;
   final ReportGrain grain;
+  final bool showComparison;
+  final VoidCallback onCompare;
+  final VoidCallback onGrain;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -211,14 +211,31 @@ class _ReportBody extends ConsumerWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _Summary(report: report, scope: scope, range: range),
-            const SizedBox(height: LedgerSpace.md),
+            _Summary(report: report, scope: scope),
+            const SizedBox(height: LedgerSpace.sm),
+            LedgerOption(
+              title: strings.reportGrain,
+              subtitle: _grainLabel(strings, grain),
+              compact: true,
+              glyph: LedgerGlyphs.chart,
+              onPressed: onGrain,
+            ),
             ReportTrend(
               currency: scope.currency,
               points: report.points,
               onDrill: (point, flow) => open(point.range, flow: flow),
             ),
-            const SizedBox(height: LedgerSpace.lg),
+            LedgerOption(
+              title: strings.reportComparison,
+              glyph: LedgerGlyphs.calendar,
+              compact: true,
+              expanded: showComparison,
+              onPressed: onCompare,
+            ),
+            LedgerSection(
+              child: showComparison ? _Comparisons(report: report) : null,
+            ),
+            const SizedBox(height: LedgerSpace.sm),
             ReportShares(
               title: strings.categoryBreakdown,
               chartLabel: strings.positiveShare,
@@ -230,7 +247,7 @@ class _ReportBody extends ConsumerWidget {
                     id: (item.bookId, item.id),
                     minor: item.minor,
                     onDrill: () => open(
-                      range,
+                      report.periods.current,
                       bookId: item.bookId,
                       category: item.id,
                       flow: CategoryKind.expense,
@@ -293,7 +310,7 @@ class _ReportBody extends ConsumerWidget {
                     id: (item.bookId, item.id),
                     minor: item.minor,
                     onDrill: () => open(
-                      (start: item.firstDay, end: range.end),
+                      (start: item.firstDay, end: report.periods.current.end),
                       bookId: item.bookId,
                       account: item.id,
                     ),
@@ -312,92 +329,100 @@ class _ReportBody extends ConsumerWidget {
 }
 
 class _Summary extends StatelessWidget {
-  const _Summary({
-    required this.report,
-    required this.scope,
-    required this.range,
-  });
+  const _Summary({required this.report, required this.scope});
   final LedgerReport report;
   final ReportScope scope;
-  final DateRange range;
 
   @override
   Widget build(BuildContext context) {
     final strings = context.strings;
     final colors = context.tones;
     final totals = report.total;
-    final leftover = totals.income - totals.expense;
-    final days = civilDays(range.start, range.end);
     String value(BigInt minor) =>
         visibleLedgerMoney(context, scope.currency, minor, strings.localeName);
-    String compare(BigInt major, BigInt prior) {
-      if (AmountPrivacy.hides(context)) return '••••';
-      final difference = changeInBasisPoints(major, prior);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: LedgerSpace.xs,
+          children: [
+            Text(strings.periodBalance, style: LedgerType.label(colors.muted)),
+            Text(
+              strings.reportThrough(
+                ledgerDay(civilShift(report.periods.current.end, -1)),
+              ),
+              style: LedgerType.label(colors.muted),
+            ),
+          ],
+        ),
+        const SizedBox(height: LedgerSpace.xxs),
+        LedgerMotionAmount(
+          value(totals.income - totals.expense),
+          style: LedgerType.amount(colors.ink, size: 34, emphasized: true),
+          animate: !AmountPrivacy.hides(context),
+        ),
+        const SizedBox(height: LedgerSpace.sm),
+        LedgerMetrics(
+          metrics: [
+            LedgerMetric(
+              strings.income,
+              value(totals.income),
+              tone: colors.positive,
+            ),
+            LedgerMetric(strings.expense, value(totals.expense)),
+            LedgerMetric(strings.dailyAverage, value(report.dailyExpense)),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _Comparisons extends StatelessWidget {
+  const _Comparisons({required this.report});
+  final LedgerReport report;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.strings;
+    final hidden = AmountPrivacy.hides(context);
+    String compare(BigInt current, BigInt baseline) {
+      if (hidden) return '••••';
+      final difference = changeInBasisPoints(current, baseline);
       return difference == null
           ? strings.noComparison
           : formatPercent(difference);
     }
 
-    Widget comparisons(String title, BookTotals baseline) => Column(
-      children: [
-        SectionHeading(title),
-        DetailValue(
-          strings.income,
-          compare(totals.income, baseline.income),
-          animateValue: true,
-        ),
-        DetailValue(
-          strings.expense,
-          compare(totals.expense, baseline.expense),
-          animateValue: true,
-        ),
-        DetailValue(
-          strings.periodBalance,
-          compare(leftover, baseline.income - baseline.expense),
-          animateValue: true,
-        ),
-      ],
-    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.balance,
-            borderRadius: LedgerSpace.tile,
+        for (final (label, range, baseline) in [
+          (strings.reportPrevious, report.periods.previous, report.previous),
+          (strings.reportAnnual, report.periods.annual, report.annual),
+        ]) ...[
+          SectionHeading(label),
+          Text(
+            insightRangeLabel(range),
+            style: LedgerType.label(context.tones.muted),
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(LedgerSpace.lg),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  strings.periodBalance,
-                  style: LedgerType.body(colors.balanceInk),
-                ),
-                const SizedBox(height: LedgerSpace.xs),
-                LedgerMotionAmount(
-                  value(leftover),
-                  style: LedgerType.amount(colors.balanceInk, size: 34),
-                  animate: !AmountPrivacy.hides(context),
-                ),
-              ],
+          DetailValue(
+            strings.income,
+            compare(report.total.income, baseline.income),
+          ),
+          DetailValue(
+            strings.expense,
+            compare(report.total.expense, baseline.expense),
+          ),
+          DetailValue(
+            strings.periodBalance,
+            compare(
+              report.total.income - report.total.expense,
+              baseline.income - baseline.expense,
             ),
           ),
-        ),
-        DetailValue(strings.income, value(totals.income), animateValue: true),
-        DetailValue(strings.expense, value(totals.expense), animateValue: true),
-        DetailValue(
-          strings.dailyAverage,
-          value(
-            days > 0
-                ? roundRatio(totals.expense, BigInt.from(days))
-                : BigInt.zero,
-          ),
-          animateValue: true,
-        ),
-        comparisons(strings.reportPrevious, report.previous),
-        comparisons(strings.reportAnnual, report.annual),
+        ],
       ],
     );
   }

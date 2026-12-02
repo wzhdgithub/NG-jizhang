@@ -5,6 +5,8 @@ import 'package:accounting/features/security/presentation/privacy_scope.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
+import 'package:prism_ui/icons/glyphs.dart';
+import 'package:prism_ui/icons/glyph_icon.dart';
 
 Future<T?> showLedgerDialog<T>(
   BuildContext context, {
@@ -64,21 +66,32 @@ Future<T?> selectLedgerOption<T>(
   body: (dialog) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      for (final (value, label) in options)
-        Padding(
-          padding: const EdgeInsets.only(bottom: LedgerSpace.xs),
-          child: Semantics(
-            selected: isSelected?.call(value),
-            child: LedgerButton(
-              label: label,
-              primary: isSelected?.call(value) ?? false,
-              onPressed: () {
-                LedgerMotion.haptic(dialog);
-                Navigator.of(dialog).pop(value);
-              },
-            ),
+      for (final (index, (value, label)) in options.indexed) ...[
+        if (index > 0) const LedgerRule(),
+        prism.PressSurface(
+          fill: isSelected?.call(value) == true
+              ? dialog.tones.highlight
+              : const Color(0x00000000),
+          selected: isSelected?.call(value) ?? false,
+          shape: RoundedRectangleBorder(borderRadius: LedgerSpace.tile),
+          minimum: const BoxConstraints(minHeight: LedgerSpace.controlHeight),
+          padding: const EdgeInsets.symmetric(
+            horizontal: LedgerSpace.sm,
+            vertical: LedgerSpace.xs,
+          ),
+          onPressed: () {
+            LedgerMotion.haptic(dialog);
+            Navigator.of(dialog).pop(value);
+          },
+          child: Row(
+            children: [
+              Expanded(child: Text(label)),
+              if (isSelected?.call(value) == true)
+                GlyphIcon(Glyphs.check, size: 18, color: dialog.tones.accent),
+            ],
           ),
         ),
+      ],
     ],
   ),
 );

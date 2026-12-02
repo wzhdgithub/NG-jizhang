@@ -12,7 +12,7 @@ import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/features/ledger/domain/ledger_extensions.dart';
 import 'package:accounting/features/ledger/domain/ledger_management.dart';
 import 'package:accounting/features/ledger/domain/insight_models.dart';
-import 'package:drift/drift.dart' show QueryRow;
+import 'package:drift/drift.dart' show QueryRow, Variable;
 import 'package:accounting/features/ledger/domain/posting_rules.dart';
 import 'package:uuid/uuid.dart';
 
@@ -165,7 +165,7 @@ final class DriftLedgerRepository {
     }
 
     final id = _uuid.v4();
-    final plan = await _plan(book, draft, id);
+    final plan = await _plan(book, draft, id, occurredAt: occurredAt);
     final entry = (
       id: id,
       bookId: bookId,
@@ -229,7 +229,14 @@ final class DriftLedgerRepository {
     }
     await _checkNoActiveRefund(current);
     final book = await _book(current.bookId);
-    final plan = await _plan(book, draft, id);
+    final plan = await _plan(
+      book,
+      draft,
+      id,
+      occurredAt: _normalize(occurredAt) == current.occurredAt
+          ? null
+          : occurredAt,
+    );
     return _mutate(
       current,
       book,
@@ -363,7 +370,12 @@ final class DriftLedgerRepository {
 
   Future<List<String>> checkIntegrity() => _store.checkIntegrity();
 
-  Future<PostingPlan> _plan(Book book, LedgerDraft draft, String id) async {
+  Future<PostingPlan> _plan(
+    Book book,
+    LedgerDraft draft,
+    String id, {
+    DateTime? occurredAt,
+  }) async {
     final accountIds = switch (draft) {
       CashFlow() => [draft.account.accountId],
       Transfer() => [draft.from.accountId, draft.to.accountId],
@@ -383,7 +395,9 @@ final class DriftLedgerRepository {
     );
     if (draft is Refund) {
       final original = await _store.read(draft.originalId);
-      if (original == null) {
+      if (original == null ||
+          (occurredAt != null &&
+              _normalize(occurredAt).isBefore(original.occurredAt))) {
         throw const LedgerException(LedgerError.invalidRefund);
       }
       final receiving = draft.receivingAccountId;

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/security/presentation/privacy_scope.dart';
 import 'package:accounting/l10n/generated/app_localizations.dart';
@@ -43,15 +45,16 @@ class LedgerScroll extends StatelessWidget {
       textStyle: LedgerType.body(colors.ink),
       child: LayoutBuilder(
         builder: (context, bounds) {
-          final edge = bounds.maxWidth < 350 ? LedgerSpace.md : LedgerSpace.lg;
-          final margin = ((bounds.maxWidth - LedgerSpace.maxWidth) / 2).clamp(
+          final safeArea = MediaQuery.paddingOf(context);
+          final width = bounds.maxWidth - safeArea.horizontal;
+          final edge = width < 600 ? LedgerSpace.md : LedgerSpace.lg;
+          final margin = ((width - LedgerSpace.maxWidth) / 2).clamp(
             0.0,
             double.infinity,
           );
-          final safeArea = MediaQuery.paddingOf(context);
           final insets = EdgeInsets.fromLTRB(
             edge + margin + safeArea.left,
-            heading == null ? safeArea.top + LedgerSpace.md : 0,
+            heading == null ? safeArea.top + LedgerSpace.sm : 0,
             edge + margin + safeArea.right,
             bottomSpace,
           );
@@ -77,7 +80,7 @@ class LedgerScroll extends StatelessWidget {
               Padding(
                 padding: EdgeInsets.fromLTRB(
                   insets.left,
-                  safeArea.top + LedgerSpace.md,
+                  safeArea.top + LedgerSpace.sm,
                   insets.right,
                   0,
                 ),
@@ -113,7 +116,7 @@ class PageHeading extends StatelessWidget {
     final colors = context.tones;
     return Padding(
       padding: EdgeInsets.only(
-        bottom: compact ? LedgerSpace.sm : LedgerSpace.lg,
+        bottom: compact ? LedgerSpace.xs : LedgerSpace.md,
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -189,10 +192,12 @@ class LedgerIconButton extends StatelessWidget {
     required this.glyph,
     required this.label,
     required this.onPressed,
+    this.quiet = false,
   });
   final Glyph glyph;
   final String label;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
+  final bool quiet;
 
   @override
   Widget build(BuildContext context) {
@@ -200,16 +205,23 @@ class LedgerIconButton extends StatelessWidget {
     return Semantics(
       label: label,
       button: true,
+      enabled: onPressed != null,
       excludeSemantics: true,
       onTap: onPressed,
       child: prism.PressSurface(
-        fill: colors.surface,
+        fill: quiet ? const Color(0x00000000) : colors.surface,
         shape: prism.AppShape.full,
-        side: BorderSide(color: colors.line),
+        side: quiet ? BorderSide.none : BorderSide(color: colors.line),
         onPressed: onPressed,
         child: SizedBox.square(
           dimension: LedgerSpace.controlHeight,
-          child: Center(child: GlyphIcon(glyph, size: 22, color: colors.ink)),
+          child: Center(
+            child: GlyphIcon(
+              glyph,
+              size: 20,
+              color: onPressed == null ? colors.muted : colors.ink,
+            ),
+          ),
         ),
       ),
     );
@@ -382,6 +394,7 @@ class LedgerOption extends StatelessWidget {
     this.trailing,
     this.onPressed,
     this.compact = false,
+    this.expanded,
   });
 
   final String title;
@@ -392,15 +405,16 @@ class LedgerOption extends StatelessWidget {
   final Widget? trailing;
   final VoidCallback? onPressed;
   final bool compact;
+  final bool? expanded;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.tones;
     final badge = SizedBox.square(
-      dimension: compact ? 32 : 40,
+      dimension: compact ? 28 : 36,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: colors.highlight,
+          color: compact ? const Color(0x00000000) : colors.highlight,
           borderRadius: LedgerSpace.tile,
         ),
         child: Center(
@@ -415,7 +429,7 @@ class LedgerOption extends StatelessWidget {
     final heroTag = iconHeroTag;
     final row = Padding(
       padding: EdgeInsets.symmetric(
-        vertical: compact ? LedgerSpace.xs : LedgerSpace.sm,
+        vertical: LedgerSpace.xs,
         horizontal: LedgerSpace.xxs,
       ),
       child: Row(
@@ -440,18 +454,29 @@ class LedgerOption extends StatelessWidget {
             trailing!,
           ],
           if (trailing == null && onPressed != null)
-            GlyphIcon(Glyphs.chevronForward, size: 17, color: colors.muted),
+            Transform.rotate(
+              angle: expanded == true ? math.pi : 0,
+              child: GlyphIcon(
+                expanded == null ? Glyphs.chevronForward : Glyphs.chevronDown,
+                size: 17,
+                color: colors.muted,
+              ),
+            ),
         ],
       ),
     );
     if (onPressed == null) return row;
-    return prism.PressSurface(
-      fill: const Color(0x00000000),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(12)),
+    return Semantics(
+      expanded: expanded,
+      child: prism.PressSurface(
+        fill: const Color(0x00000000),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(12)),
+        ),
+        onPressed: onPressed,
+        minimum: const BoxConstraints(minHeight: LedgerSpace.controlHeight),
+        child: row,
       ),
-      onPressed: onPressed,
-      child: row,
     );
   }
 }
@@ -474,7 +499,7 @@ class DetailValue extends StatelessWidget {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: LedgerSpace.md),
+          padding: const EdgeInsets.symmetric(vertical: LedgerSpace.sm),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -497,4 +522,50 @@ class DetailValue extends StatelessWidget {
       ],
     );
   }
+}
+
+class LedgerMetric extends StatelessWidget {
+  const LedgerMetric(this.label, this.value, {super.key, this.tone});
+  final String label;
+  final String value;
+  final Color? tone;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(label, style: LedgerType.label(context.tones.muted)),
+      const SizedBox(height: LedgerSpace.xxs),
+      LedgerMotionAmount(
+        value,
+        style: LedgerType.amount(tone ?? context.tones.ink),
+        animate: !AmountPrivacy.hides(context),
+      ),
+    ],
+  );
+}
+
+class LedgerMetrics extends StatelessWidget {
+  const LedgerMetrics({super.key, required this.metrics});
+  final List<LedgerMetric> metrics;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+      final gap = LedgerSpace.sm;
+      final columns = ((box.maxWidth + gap) / (82 * scale + gap)).floor().clamp(
+        1,
+        metrics.length,
+      );
+      final width = (box.maxWidth - gap * (columns - 1)) / columns;
+      return Wrap(
+        spacing: gap,
+        runSpacing: LedgerSpace.sm,
+        children: [
+          for (final metric in metrics) SizedBox(width: width, child: metric),
+        ],
+      );
+    },
+  );
 }

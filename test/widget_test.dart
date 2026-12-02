@@ -37,10 +37,7 @@ Future<void> _start(
 }
 
 Finder _dockText(String label) => find
-    .descendant(
-      of: find.byType(prism.FloatingNavigationBar),
-      matching: find.text(label),
-    )
+    .descendant(of: find.byType(LedgerDock), matching: find.text(label))
     .first;
 
 Future<void> _tap(WidgetTester tester, Finder finder) async {
@@ -56,7 +53,7 @@ void main() {
     await _start(tester);
     expect(find.byType(DashboardPage), findsOneWidget);
     await _tap(tester, find.text('日历'));
-    final dock = tester.state(find.byType(prism.FloatingNavigationBar));
+    final dock = tester.element(_dockText('账单'));
 
     final start = tester.getCenter(_dockText('账单'));
     final end = tester.getCenter(_dockText('统计'));
@@ -69,7 +66,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(InsightsPage), findsOneWidget);
-    expect(tester.state(find.byType(prism.FloatingNavigationBar)), same(dock));
+    expect(tester.element(_dockText('账单')), same(dock));
     await _tap(tester, _dockText('资产'));
     expect(find.byType(AccountsPage), findsOneWidget);
     await _tap(tester, _dockText('我的'));

@@ -5,6 +5,7 @@ import 'package:accounting/design_system/glass/ledger_dock.dart';
 import 'package:accounting/design_system/glass/ledger_glass.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:go_router/go_router.dart';
 
 class LedgerShell extends StatefulWidget {
@@ -24,6 +25,15 @@ class LedgerShell extends StatefulWidget {
 class _LedgerShellState extends State<LedgerShell> {
   Timer? _feedback;
   bool _openingEntry = false;
+  final _scrolling = ValueNotifier(false);
+
+  bool _trackScroll(ScrollNotification event) {
+    if (event.depth != 0 || event.metrics.axis != Axis.vertical) return false;
+    if (event is UserScrollNotification) {
+      _scrolling.value = event.direction != ScrollDirection.idle;
+    }
+    return false;
+  }
 
   Future<void> _openEntry() async {
     if (_openingEntry) return;
@@ -43,6 +53,7 @@ class _LedgerShellState extends State<LedgerShell> {
   @override
   void dispose() {
     _feedback?.cancel();
+    _scrolling.dispose();
     super.dispose();
   }
 
@@ -60,21 +71,34 @@ class _LedgerShellState extends State<LedgerShell> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Positioned.fill(bottom: keyboard, child: navigation),
+          Positioned.fill(
+            bottom: keyboard,
+            child: NotificationListener<ScrollNotification>(
+              onNotification: _trackScroll,
+              child: navigation,
+            ),
+          ),
           PositionedDirectional(
             start: padding.left + LedgerSpace.dockGutter,
             end: padding.right + LedgerSpace.dockGutter,
-            bottom: padding.bottom + LedgerSpace.md,
+            bottom: padding.bottom + LedgerSpace.xs,
             child: Align(
               alignment: Alignment.bottomCenter,
               child: TweenAnimationBuilder<double>(
                 tween: Tween(end: dockVisible ? 1 : 0),
                 duration: duration,
                 curve: LedgerMotion.enter,
-                child: LedgerDock(
-                  index: navigation.currentIndex,
-                  onSelected: navigation.goBranch,
-                  onEntry: _openEntry,
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: _scrolling,
+                  builder: (context, scrolling, _) => LedgerDock(
+                    index: navigation.currentIndex,
+                    onSelected: (index) {
+                      _scrolling.value = false;
+                      navigation.goBranch(index);
+                    },
+                    onEntry: _openEntry,
+                    scrolling: scrolling,
+                  ),
                 ),
                 builder: (context, progress, child) => Offstage(
                   offstage: progress == 0,

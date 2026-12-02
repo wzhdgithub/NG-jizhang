@@ -714,5 +714,26 @@
   "minimumApi": "Minimum Android API",
   "openSourceLicenses": "Open-source licenses",
   "appUpdates": "Updates",
-  "updateInstructions": "Get updates from the original distributor. An update with the same package name and signing key preserves the local ledger."
+  "updateInstructions": "Get updates from the original distributor. An update with the same package name and signing key preserves the local ledger.",
+  "pendingEntryCount": "{count, plural, one{1 entry to review} other{{count} entries to review}}",
+  "reportComparison": "Period comparison",
+  "reportThrough": "Through {date}",
+  "walletOverdraft": "Overdrawn",
+  "walletCreditBalance": "Credit balance",
+  "@pendingEntryCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@reportThrough": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteBudget": "Delete budget",
+  "deleteBudgetPrompt": "The plan will be removed and later rollover amounts will be recalculated. Bills will be kept."
 }

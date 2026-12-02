@@ -1,3 +1,4 @@
+import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
@@ -396,7 +397,7 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
         : visibleLedgerMoney(
             context,
             amount.currency,
-            BigInt.from(amount.minor).abs(),
+            BigInt.from(entryDisplayMinor(entry.kind, amount.minor)),
             strings.localeName,
           );
     final selected = _selected.containsKey(id);
@@ -423,7 +424,15 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
             kind,
             if (memo.isNotEmpty && category != null) category,
           ].join(' · '),
-          glyph: selected ? LedgerGlyphs.add : LedgerGlyphs.book,
+          glyph: selected
+              ? LedgerGlyphs.add
+              : switch (entry.kind) {
+                  TransactionKind.expense => LedgerGlyphs.bag,
+                  TransactionKind.income ||
+                  TransactionKind.refund => LedgerGlyphs.income,
+                  TransactionKind.transfer => LedgerGlyphs.transfer,
+                  _ => LedgerGlyphs.wallet,
+                },
           iconColor: selected ? context.tones.accent : null,
           trailing: Flexible(
             child: Align(

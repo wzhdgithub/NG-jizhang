@@ -81,6 +81,20 @@ extension LedgerBudgets on DriftLedgerRepository {
     );
   });
 
+  Future<void> deleteBudget(BudgetPlan plan) => _db.transaction(() async {
+    final deleted = await _db.customUpdate(
+      'DELETE FROM budgets WHERE id = ? AND book_id = ? AND revision = ?',
+      variables: [
+        Variable(plan.id),
+        Variable(plan.bookId),
+        Variable(plan.revision),
+      ],
+    );
+    if (deleted != 1) {
+      throw const LedgerException(LedgerError.staleVersion);
+    }
+  });
+
   Future<List<BudgetStatus>> budgets(String bookId, DateTime today) =>
       _db.transaction(() async {
         await _book(bookId);

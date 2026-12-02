@@ -57,6 +57,12 @@ DateTime parseLedgerDate(String value) {
   return parsed;
 }
 
+int entryDisplayMinor(TransactionKind kind, int minor) => switch (kind) {
+  TransactionKind.expense => -minor.abs(),
+  TransactionKind.transfer => minor.abs(),
+  _ => minor,
+};
+
 String ledgerDay(DateTime value) => ledgerDate(value).split(' ').first;
 
 String ledgerKind(AppLocalizations strings, TransactionKind kind) =>

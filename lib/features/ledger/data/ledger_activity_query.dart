@@ -13,9 +13,6 @@ typedef ActivityHit = ({
 
 typedef _ActivityScope = ({String? search, String where, List<Object> values});
 const _worth = 'ABS(e.book_minor)';
-const _activityIncome = "CASE WHEN t.kind = 'income' THEN $_worth ELSE 0 END";
-const _activityExpense =
-    "CASE t.kind WHEN 'expense' THEN $_worth WHEN 'refund' THEN -$_worth ELSE 0 END";
 const _activityTables = '''
   FROM transactions t
   JOIN transaction_entries e ON e.transaction_id = t.id AND e.ordinal = 0
@@ -39,6 +36,23 @@ List<String> _activityCategoryArgs(ActivityFilter filter) => [
   filter.categoryId!,
   if (filter.includeCategoryChildren && !filter.rawCategory) filter.categoryId!,
 ];
+
+String _activityCategoryValue(ActivityFilter filter) =>
+    '(SELECT SUM(s.book_minor) $_activitySplits '
+    'WHERE s.transaction_id = t.id AND ${_activityCategoryMatch(filter)})';
+
+String _activityFlowValue(ActivityFilter filter, CategoryKind kind) {
+  final value = filter.categoryId == null ? _worth : 's.book_minor';
+  return kind == CategoryKind.income
+      ? "CASE WHEN t.kind = 'income' THEN $value ELSE 0 END"
+      : "CASE t.kind WHEN 'expense' THEN $value WHEN 'refund' THEN -$value ELSE 0 END";
+}
+
+const _activityFlowCategoryJoin = """
+  JOIN transaction_splits s ON s.transaction_id = t.id
+  JOIN categories k ON s.category_id = k.id
+  LEFT JOIN categories target ON k.merged_id = target.id
+""";
 
 extension LedgerActivitySearch on DriftLedgerRepository {
   Future<List<ActivityHit>> searchActivity(
@@ -66,7 +80,7 @@ extension LedgerActivitySearch on DriftLedgerRepository {
         b.name AS book_name, b.currency_code AS valuation_currency, bc.scale AS valuation_scale,
         $_worth AS worth, category.id AS category_id, category.name AS category_name,
         parent.name AS parent_name,
-        ${filter.categoryId == null ? 'NULL' : '(SELECT SUM(s.book_minor) $_activitySplits WHERE s.transaction_id = t.id AND ${_activityCategoryMatch(filter)})'} AS category_contribution
+        ${filter.categoryId == null ? 'NULL' : _activityCategoryValue(filter)} AS category_contribution
       $_activityTables
       JOIN currencies c ON c.code = e.currency_code
       JOIN currencies bc ON bc.code = b.currency_code
@@ -118,15 +132,17 @@ extension LedgerActivitySearch on DriftLedgerRepository {
   Future<Map<Currency, BookTotals>> activityTotals(
     ActivityFilter filter,
   ) async {
-    final scope = await _activityScope(filter);
+    final scope = await _activityScope(filter, sumCategory: true);
+    final byCategory = filter.categoryId != null;
     final rows = await _db.rows(
       '''
       ${scope.search == null ? '' : _searchNames}
       SELECT b.currency_code, c.scale,
-        ${LedgerStore.sumSql(_activityIncome, 'income')},
-        ${LedgerStore.sumSql(_activityExpense, 'expense')}
+        ${LedgerStore.sumSql(_activityFlowValue(filter, CategoryKind.income), 'income')},
+        ${LedgerStore.sumSql(_activityFlowValue(filter, CategoryKind.expense), 'expense')}
       $_activityTables
       JOIN currencies c ON c.code = b.currency_code
+      ${byCategory ? _activityFlowCategoryJoin : ''}
       WHERE ${scope.where}
       GROUP BY b.currency_code, c.scale
       ''',
@@ -148,16 +164,19 @@ extension LedgerActivitySearch on DriftLedgerRepository {
     final days = DateTime(month.year, month.month + 1, 0).day;
     final scope = await _activityScope(
       filter.change(text: filter.text, range: calendarMonth(month)),
+      sumCategory: true,
     );
     final windows = List.filled(days, '(?, ?, ?)').join(', ');
+    final byCategory = filter.categoryId != null;
     final rows = await _db.rows(
       '''
       ${scope.search == null ? 'WITH' : '$_searchNames,'} days(day, start, end) AS (VALUES $windows)
       SELECT d.day,
-        ${LedgerStore.sumSql(_activityIncome, 'income')},
-        ${LedgerStore.sumSql(_activityExpense, 'expense')}
+        ${LedgerStore.sumSql(_activityFlowValue(filter, CategoryKind.income), 'income')},
+        ${LedgerStore.sumSql(_activityFlowValue(filter, CategoryKind.expense), 'expense')}
       $_activityTables
       JOIN days d ON t.occurred_at >= d.start AND t.occurred_at < d.end
+      ${byCategory ? _activityFlowCategoryJoin : ''}
       WHERE ${scope.where} AND t.kind IN ('income', 'expense', 'refund')
       GROUP BY d.day
       ''',
@@ -183,6 +202,7 @@ extension LedgerActivitySearch on DriftLedgerRepository {
   Future<_ActivityScope> _activityScope(
     ActivityFilter filter, {
     bool deleted = false,
+    bool sumCategory = false,
   }) async {
     final ranged = filter.range;
     final byDate =
@@ -212,7 +232,9 @@ extension LedgerActivitySearch on DriftLedgerRepository {
           WHERE a.transaction_id = t.id AND a.account_id = ?)
       ''',
       if (filter.categoryId != null)
-        '''
+        sumCategory
+            ? _activityCategoryMatch(filter)
+            : '''
         EXISTS (
           SELECT 1 $_activitySplits
           WHERE s.transaction_id = t.id AND ${_activityCategoryMatch(filter)}
@@ -278,11 +300,10 @@ extension LedgerActivitySearch on DriftLedgerRepository {
     var complete = true;
     for (final profile in await wallets(book.id)) {
       final balance = await _store.balance(profile.account);
-      balances.add((wallet: profile, minor: balance.minor));
+      final position = (wallet: profile, minor: balance.minor);
+      balances.add(position);
       final currency = balance.account.currency;
-      var economic = balance.account.kind == AccountKind.asset
-          ? balance.minor
-          : -balance.minor;
+      var economic = position.economicMinor;
       final previous = positions[currency];
       positions[currency] = (
         currency: currency,

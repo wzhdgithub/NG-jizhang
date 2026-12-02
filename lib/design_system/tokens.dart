@@ -12,11 +12,11 @@ abstract final class LedgerSpace {
   static const xl = 32.0;
   static const maxWidth = 640.0;
   static const dockMaxWidth = 460.0;
-  static const dockHeight = 58.0;
+  static const dockHeight = 54.0;
   static const dockGutter = 12.0;
   static const controlHeight = 48.0;
-  static final panel = BorderRadius.circular(20);
-  static final tile = BorderRadius.circular(14);
+  static final panel = BorderRadius.circular(16);
+  static final tile = BorderRadius.circular(10);
   static final pill = BorderRadius.circular(99);
 }
 
@@ -48,14 +48,14 @@ class LedgerColors {
 
   static Color backgroundFor(Brightness brightness) =>
       brightness == Brightness.dark
-      ? const Color(0xFF121916)
-      : const Color(0xFFF5F6F0);
+      ? const Color(0xFF141917)
+      : const Color(0xFFF6F7F4);
 
   Color get background => _theme.scaffoldBackgroundColor;
-  Color get surface => _color(0xFFFFFDF7, 0xFF1B2520);
-  Color get ink => _color(0xFF152820, 0xFFF1F5EB);
-  Color get muted => _color(0xFF51635A, 0xFFA8B8AC);
-  Color get line => _color(0xFFD9DFD4, 0xFF37433C);
+  Color get surface => _color(0xFFFFFFFF, 0xFF1D2521);
+  Color get ink => _color(0xFF17241E, 0xFFEFF4F0);
+  Color get muted => _color(0xFF55635C, 0xFFACB9B1);
+  Color get line => _color(0xFFDCE2DD, 0xFF38443D);
   Color get accent => _theme.colorScheme.primary;
   Color get accentInk => _theme.colorScheme.onPrimary;
   Color get highlight => Color.alphaBlend(
@@ -67,13 +67,13 @@ class LedgerColors {
   Color get balanceInk => const Color(0xFFF4FAEB);
   Color get balanceMuted => const Color(0xFFC4D8CC);
   Color get positive => _color(0xFF286444, 0xFFA9DCA7);
-  Color get warm => _color(0xFF895535, 0xFFEAB68F);
+  Color get warm => _color(0xFF9A473B, 0xFFF4AF9E);
 }
 
 abstract final class LedgerType {
   static TextStyle title(Color color) => TextStyle(
     color: color,
-    fontSize: 32,
+    fontSize: 28,
     height: 1.15,
     fontWeight: FontWeight.w700,
     letterSpacing: -0.6,
@@ -81,7 +81,7 @@ abstract final class LedgerType {
 
   static TextStyle section(Color color) => TextStyle(
     color: color,
-    fontSize: 20,
+    fontSize: 18,
     height: 1.25,
     fontWeight: FontWeight.w700,
     letterSpacing: -0.24,
@@ -89,9 +89,9 @@ abstract final class LedgerType {
 
   static TextStyle body(Color color) => TextStyle(
     color: color,
-    fontSize: 15,
-    height: 1.35,
-    fontWeight: FontWeight.w500,
+    fontSize: 14,
+    height: 1.42,
+    fontWeight: FontWeight.w400,
   );
 
   static TextStyle label(Color color) => TextStyle(
@@ -111,6 +111,9 @@ abstract final class LedgerType {
     height: 1.16,
     letterSpacing: size >= 30 ? -0.85 : -0.15,
     fontWeight: emphasized ? FontWeight.w700 : FontWeight.w600,
-    fontFeatures: const [FontFeature.tabularFigures()],
+    fontFeatures: const [
+      FontFeature.tabularFigures(),
+      FontFeature.liningFigures(),
+    ],
   );
 }
