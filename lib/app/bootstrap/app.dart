@@ -10,6 +10,7 @@ import 'package:accounting/features/auto_entry/application/android_feature_lifec
 import 'package:accounting/features/ledger/application/extension_actions.dart';
 import 'package:accounting/features/security/application/privacy_controller.dart';
 import 'package:accounting/features/security/presentation/privacy_gate.dart';
+import 'package:accounting/features/updates/presentation/update_lifecycle.dart';
 import 'package:accounting/l10n/generated/app_localizations.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -69,8 +70,9 @@ class AccountingApp extends ConsumerWidget {
     final language = ref.watch(
       visualSettingsProvider.select((value) => value.language.code),
     );
+    final router = ref.watch(appRouterProvider);
     final app = WidgetsApp.router(
-      routerConfig: ref.watch(appRouterProvider),
+      routerConfig: router,
       onGenerateTitle: (context) => AppLocalizations.of(context)!.appName,
       color: AppTheme.seed,
       locale: locale ?? (language == null ? null : Locale(language)),
@@ -85,7 +87,11 @@ class AccountingApp extends ConsumerWidget {
           AppTheme(child: secured ? PrivacyGate(child: child!) : child!),
     );
     return initializeStorage
-        ? AndroidFeatureLifecycle(child: _RecurringLifecycle(child: app))
+        ? AndroidFeatureLifecycle(
+            child: _RecurringLifecycle(
+              child: UpdateLifecycle(router: router, child: app),
+            ),
+          )
         : app;
   }
 }

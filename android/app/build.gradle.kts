@@ -12,8 +12,25 @@ val sandboxDefine = Base64.getEncoder()
     .encodeToString("ACCOUNTING_SETTINGS_SANDBOX=true".toByteArray(Charsets.UTF_8))
 val settingsSandbox = providers.gradleProperty("dart-defines").orNull.orEmpty()
     .split(',').contains(sandboxDefine)
+val updateSandboxDefine = Base64.getEncoder()
+    .encodeToString("ACCOUNTING_UPDATE_SANDBOX=true".toByteArray(Charsets.UTF_8))
+val updateSandbox = providers.gradleProperty("dart-defines").orNull.orEmpty()
+    .split(',').contains(updateSandboxDefine)
+
+val releaseSigning = providers.environmentVariable("ACCOUNTING_RELEASE_KEYSTORE").orNull
+val releaseSigningRequired = providers.environmentVariable("ACCOUNTING_REQUIRE_RELEASE_SIGNING").orNull == "true"
+require(!releaseSigningRequired || releaseSigning != null) { "Release keystore is required" }
 
 android {
+    if (releaseSigning != null) {
+        signingConfigs.create("official") {
+            storeFile = file(releaseSigning)
+            storePassword = providers.environmentVariable("ACCOUNTING_STORE_PASSWORD").get()
+            keyAlias = providers.environmentVariable("ACCOUNTING_KEY_ALIAS").get()
+            keyPassword = providers.environmentVariable("ACCOUNTING_KEY_PASSWORD").get()
+        }
+        buildTypes.getByName("release").signingConfig = signingConfigs.getByName("official")
+    }
     namespace = "dev.localfinance.accounting"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
@@ -28,12 +45,14 @@ android {
         applicationId = when {
             performanceSandbox -> "dev.localfinance.accounting.benchmark"
             settingsSandbox -> "dev.localfinance.accounting.settingsqa"
+            updateSandbox -> "dev.localfinance.accounting.updateqa"
             else -> "dev.localfinance.accounting"
         }
         manifestPlaceholders["ledgerAppLabel"] = when {
             performanceSandbox -> "记账（Profile 测试）"
             settingsSandbox -> "记账（设置测试）"
-            else -> "记账（开发版）"
+            updateSandbox -> "记账（更新测试）"
+            else -> "NG 记账"
         }
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.

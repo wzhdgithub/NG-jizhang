@@ -19,6 +19,7 @@ class MainActivity : FlutterActivity() {
     private var security: SecurityBridge? = null
     private var resumed = false
     private var documents: LedgerDocuments? = null
+    private var updates: UpdateBridge? = null
     private var pendingNotification: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -26,6 +27,7 @@ class MainActivity : FlutterActivity() {
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         security = SecurityBridge(this, messenger)
         documents = LedgerDocuments(this, messenger)
+        updates = UpdateBridge(this, messenger)
 
         ledgerChannel = MethodChannel(messenger, "dev.localfinance.accounting/ledger-storage").also { channel ->
             channel.setMethodCallHandler { call, result ->
@@ -95,6 +97,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == UpdateBridge.permissionCode) updates?.permissionReturned()
         if (requestCode == ReceiptPicker.request) receiptPicker?.handle(resultCode, data?.data, data?.clipData)
         if (requestCode == LedgerDocuments.request) documents?.handle(resultCode, data?.data)
     }
@@ -133,6 +136,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        updates?.close()
+        updates = null
         documents?.close()
         documents = null
         security?.close()

@@ -1,0 +1,262 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+
+import '../domain/update_manifest.dart';
+import 'update_transport.dart';
+
+typedef DownloadProgress = ({int received, int? total, double bytesPerSecond});
+
+class UpdateDownload {
+  UpdateDownload(
+    this.directory,
+    this.availableBytes, {
+    this.transport = const UpdateTransport(),
+  });
+
+  final Directory directory;
+  final Future<int> Function() availableBytes;
+  final UpdateTransport transport;
+  HttpClient? _client;
+  bool _active = false;
+  bool _cancelled = false;
+
+  void cancel() {
+    _cancelled = true;
+    _client?.close(force: true);
+  }
+
+  void _checkCancellation() {
+    if (_cancelled) throw const UpdateException(UpdateIssue.cancelled);
+  }
+
+  File _file(UpdateManifest update, String extension) => File(
+    '${directory.path}${Platform.pathSeparator}${update.sha256}.$extension',
+  );
+
+  Future<void> clean() async {
+    if (_active || !await directory.exists()) return;
+    final expire = DateTime.now().subtract(const Duration(days: 7));
+    await for (final entry in directory.list(followLinks: false)) {
+      if (entry is File &&
+          RegExp(r'^[0-9a-f]{64}\.(apk|part\.apk)$')
+              .hasMatch(entry.uri.pathSegments.last) &&
+          (await entry.lastModified()).isBefore(expire)) {
+        await entry.delete();
+      }
+    }
+  }
+
+  Future<File> run(
+    UpdateManifest update, {
+    required void Function(DownloadProgress) progress,
+    required void Function() verifying,
+    required Future<void> Function(File) verifyPackage,
+  }) async {
+    if (_active) throw const UpdateException(UpdateIssue.unavailable);
+    _active = true;
+    _cancelled = false;
+    try {
+      await directory.create(recursive: true);
+      final target = _file(update, 'apk');
+      final partial = _file(update, 'part.apk');
+      if (await target.exists()) {
+        try {
+          await _verify(target, update, verifying, verifyPackage);
+          return target;
+        } on UpdateException catch (error) {
+          if (error.issue != UpdateIssue.integrity) rethrow;
+          await target.delete();
+        }
+      }
+      if (await partial.exists() && update.bytes == await partial.length()) {
+        try {
+          await _verify(partial, update, verifying, verifyPackage);
+          return await partial.rename(target.path);
+        } on UpdateException catch (error) {
+          if (error.issue != UpdateIssue.integrity) rethrow;
+          await partial.delete();
+        }
+      }
+
+      UpdateException? failure;
+      for (final url in update.urls) {
+        // A corrupt retained prefix gets one clean attempt from this source.
+        final hasPrefix = await partial.exists() && await partial.length() > 0;
+        for (var attempt = 0; attempt < (hasPrefix ? 2 : 1); attempt++) {
+          final client = _client = transport.client();
+          try {
+            await _transfer(client, url, partial, update.bytes, progress);
+            await _verify(partial, update, verifying, verifyPackage);
+            return await partial.rename(target.path);
+          } on UpdateException catch (error) {
+            _checkCancellation();
+            failure = error;
+            if (error.issue == UpdateIssue.integrity) {
+              if (await partial.exists()) await partial.delete();
+              continue;
+            }
+            if (error.issue != UpdateIssue.network &&
+                error.issue != UpdateIssue.unavailable &&
+                error.issue != UpdateIssue.configuration) {
+              if (error.issue != UpdateIssue.storage &&
+                  error.issue != UpdateIssue.cancelled &&
+                  await partial.exists()) {
+                await partial.delete();
+              }
+              rethrow;
+            }
+            break;
+          } on HttpException {
+            _checkCancellation();
+            failure = const UpdateException(UpdateIssue.network);
+            break;
+          } on SocketException {
+            _checkCancellation();
+            failure = const UpdateException(UpdateIssue.network);
+            break;
+          } on TlsException {
+            _checkCancellation();
+            failure = const UpdateException(UpdateIssue.network);
+            break;
+          } on TimeoutException {
+            _checkCancellation();
+            failure = const UpdateException(UpdateIssue.network);
+            break;
+          } finally {
+            client.close(force: true);
+            _client = null;
+          }
+        }
+      }
+      throw failure ?? const UpdateException(UpdateIssue.unavailable);
+    } on FileSystemException {
+      throw const UpdateException(UpdateIssue.storage);
+    } finally {
+      _active = false;
+    }
+  }
+
+  Future<void> _verify(
+    File file,
+    UpdateManifest update,
+    void Function() verifying,
+    Future<void> Function(File) verifyPackage,
+  ) async {
+    _checkCancellation();
+    verifying();
+    final length = await file.length();
+    if (length == 0 ||
+        length > UpdateManifest.maxApkBytes ||
+        (update.bytes != null && length != update.bytes) ||
+        (await sha256.bind(file.openRead()).first).toString() !=
+            update.sha256) {
+      throw const UpdateException(UpdateIssue.integrity);
+    }
+    _checkCancellation();
+    await verifyPackage(file);
+    _checkCancellation();
+  }
+
+  Future<void> _space(int received, int? total) async {
+    const reserve = 16 * 1024 * 1024;
+    // Allow for the installer's private staging copy in addition to this file.
+    final expected = total ?? received + 8 * 1024 * 1024;
+    if (await availableBytes() < reserve + expected + expected - received) {
+      throw const UpdateException(UpdateIssue.storage);
+    }
+  }
+
+  Future<void> _transfer(
+    HttpClient client,
+    Uri url,
+    File partial,
+    int? expectedSize,
+    void Function(DownloadProgress) progress,
+  ) async {
+    _checkCancellation();
+    var received = await partial.exists() ? await partial.length() : 0;
+    if (received >= UpdateManifest.maxApkBytes ||
+        (expectedSize != null && received > expectedSize)) {
+      await partial.delete();
+      received = 0;
+    }
+    final response = await transport.get(client, url, offset: received);
+    _checkCancellation();
+    transport.requireIdentity(response);
+    final length = response.contentLength >= 0 ? response.contentLength : null;
+    int? total;
+    if (response.statusCode == HttpStatus.partialContent && received > 0) {
+      final header =
+          response.headers.value(HttpHeaders.contentRangeHeader) ?? '';
+      final range = RegExp(r'^bytes (\d+)-(\d+)/(\d+)$').firstMatch(header);
+      final start = int.tryParse(range?.group(1) ?? '');
+      final end = int.tryParse(range?.group(2) ?? '');
+      total = int.tryParse(range?.group(3) ?? '');
+      if (start != received ||
+          total == null ||
+          end != total - 1 ||
+          total <= received ||
+          (length != null && length != total - received)) {
+        throw const UpdateException(UpdateIssue.integrity);
+      }
+    } else if (response.statusCode == HttpStatus.ok) {
+      received = 0;
+      total = length;
+    } else if (response.statusCode == HttpStatus.requestedRangeNotSatisfiable &&
+        received > 0) {
+      throw const UpdateException(UpdateIssue.integrity);
+    } else {
+      throw const UpdateException(UpdateIssue.unavailable);
+    }
+    if (total != null &&
+        (total > UpdateManifest.maxApkBytes ||
+            (expectedSize != null && total != expectedSize))) {
+      throw const UpdateException(UpdateIssue.integrity);
+    }
+    total ??= expectedSize;
+    await _space(received, total);
+    final initial = received;
+    var nextSpaceCheck = received + 8 * 1024 * 1024;
+    final timer = Stopwatch()..start();
+    var last = 0;
+    void report() {
+      final time = timer.elapsedMilliseconds;
+      last = time;
+      progress((
+        received: received,
+        total: total,
+        bytesPerSecond: time <= 0 ? 0 : (received - initial) * 1000 / time,
+      ));
+    }
+
+    final output = await partial.open(
+      mode: received == 0 ? FileMode.write : FileMode.append,
+    );
+    try {
+      report();
+      await for (final chunk in response.timeout(transport.timeout)) {
+        _checkCancellation();
+        received += chunk.length;
+        if (received > (total ?? UpdateManifest.maxApkBytes)) {
+          throw const UpdateException(UpdateIssue.integrity);
+        }
+        if (received >= nextSpaceCheck) {
+          await _space(received, total);
+          nextSpaceCheck = received + 8 * 1024 * 1024;
+        }
+        await output.writeFrom(chunk);
+        if (timer.elapsedMilliseconds - last >= 240) report();
+      }
+      _checkCancellation();
+      await output.flush();
+      report();
+      if (total != null && received != total) {
+        throw const UpdateException(UpdateIssue.network);
+      }
+    } finally {
+      await output.close();
+    }
+  }
+}

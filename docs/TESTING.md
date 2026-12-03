@@ -600,3 +600,27 @@ WebDAV 以回环 TLS 验证读写、探针清理、全量备份和恢复、认�
 Android 测试使用 `flutter test --no-pub --no-uninstall --no-enable-impeller --dds-port 48177 --dart-define=ACCOUNTING_SETTINGS_SANDBOX=true --dart-define=PRODUCT_AUDIT_SCREENSHOTS=true -d emulator-5574 --reporter expanded`，普通尺寸同时启用 `MOTION_SCREENSHOTS`。测试包 `dev.localfinance.accounting.settingsqa` 使用独立临时 SQLite，截图账务为合成数据。`build/top-navigation/expanded.jpg` 展示普通尺寸四个主页面，`navigation-qa.jpg` 对照首页展开和折叠、深色首页及账单详情。 小屏专项复跑再次通过，ADB 采集 83 张原生画面。`small-status.jpg` 展示浅色首页、统计折叠态及深色首页，系统图标可读，状态栏与页头底色连续。
 
 实体 Redmi K20 Pro（Android 14）有锁屏凭据，本轮画面和交互证据来自 Android 15 模拟器。未对实体机、其他厂商状态栏或帧时序作结论。
+
+
+## 关于页与远程更新
+
+2026-12-04，Android 构建基线 Flutter 3.50.1、minSdk 24、targetSdk 36。品牌素材与两份用户附件的 SHA-256 一致。关于页读取 Android 实际元数据，使用原有导航、Prism Surface、共同动效和手势路由。测试使用隔离 Android 包 `dev.localfinance.accounting.updateqa`，安装包为同一调试证书签署的构建号 1、2，仅通过模拟器回环 HTTPS 提供签名清单和真实 APK。
+
+| 验证 | 结果 |
+| --- | --- |
+| 主机功能 | `flutter test --no-pub --reporter expanded` 共 130 项通过，2 个本机私有样本跳过。新增覆盖实际 Ed25519、HTTPS、缺失/错误/不可信清单、配置源超时和回退、整数版本新旧判断、自动和手动缓存、普通和必要更新、跳过和稍后、下载中断、Range、忽略 Range、损坏文件、空间不足及未知长度的确定性约束。 |
+| 发布工具 | `node --test test/release_manifest_test.mjs` 通过，涵盖真实签名、同版本重跑、错误标签与证书公钥、摘要一致性和防回退。工作流 YAML 可解析，两段 Bash 通过语法检查。 |
+| Android UI | Android 15 模拟器，390×844 mdpi、320×640 mdpi / 字号 1.65 / 系统动画比例 0。截图覆盖冷启动提示、关于页、应用详情、浅深色、下载、取消、重试及后台切回。关闭抽屉与切至后台均未终止在途下载。备用源实际收到 `Range: bytes=9854975-`。 |
+| 证据 | 本地 `build/update-qa/`。常规 `about-light.png`、窄屏深色 `about-small-dark.png`、`sheet-small-dark.png`、`update-flow.mp4`。合成测试账单为 758.00 元。 |
+
+Android 15 模拟器通过设置页先拒绝未知来源安装，应用显示拒绝状态。随后在 Android 设置中主动允许，进入系统安装器并取消，应用显示取消状态。重试后在系统界面确认更新，PackageManager 报告 versionCode 从 1 变为 2。安装前后首页均显示同一笔 758.00 元合成支出，SharedPreferences 中关闭自动更新的选项依然存在。证据包括 `permission-denied.png`、`android-cancelled.png`、`ledger-before.png`、`ledger-after.png` 和 `install-flow.mp4`。测试过程只通过覆盖安装，无卸载。
+
+正式证书和分发许可尚待持有人确认。未向正式用户发布，GitHub 上的签名构建、下载和更新清单推广链路待授权后运行。包名和签名不匹配已在主机上验证错误状态传播。设备对不同签名和包名 APK 的拒绝分支、真实同步凭据存续、低 API 和其他厂商系统安装器待补测。
+
+Kotlin 的 `:app:testDebugUnitTest --offline` 共 7 项通过，其中 2 项覆盖 Android APK 元数据、包名、版本、系统兼容性及证书集合拒绝规则。实体 Redmi K20 Pro 已连接但处于安全锁屏。本轮系统安装证据来自模拟器。
+
+未签名 Release 候选 `build/update-qa/app-release-unsigned.apk` 为 106,551,373 字节，SHA-256 `244E5E1CC8D518D49BE19D215BADFC938E181A88280EBE549A81BAA1407C8547`。确认包名 `dev.localfinance.accounting`、名称「NG 记账」、版本 0.1.0+1、minSdk 24、targetSdk 36 和三种 ABI，16 KiB ZIP 对齐通过。Release 使用 Flutter 配置生成后由 Gradle 离线构建，本机临时 Maven 仓使用同版本缓存的 Flutter 引擎。APK 无调试集成插件，签名验证如预期报告无签名。
+
+完整 Android 回归 `flutter test --no-pub --no-uninstall --no-enable-impeller --dds-port 48177 --dart-define=ACCOUNTING_SETTINGS_SANDBOX=true -d emulator-5574 integration_test/release_suite.dart --reporter expanded` 在 Android 15 / 390×844 mdpi 通过 12 项，覆盖记账、报销、备份恢复、统计、设置导航、许可证、深色及共享手势。主机格式检查和静态分析通过，Git 差异检查通过。
+
+最终 Debug APK 位于 build/update-qa/app-debug.apk，213399387 字节。SHA-256 FDFEEB17C8633ADB60F6DAA234618E1265D6B585D2250EC71D23320A649F4228。通用三 ABI 构建及 16 KiB ZIP 对齐通过。
