@@ -489,3 +489,30 @@ Android 15 模拟器使用 Impeller OpenGLES，60 Hz。静止六秒录得 0 帧�
 - 390×844、Impeller OpenGLES 的 Profile 互动样本共 181 帧，构建 P95 3.19 ms，光栅 P95 17.22 ms。14 帧中至少一个耗时阶段超过 16.67 ms，静止六秒样本为 0 帧。样本在最后的大字尺寸修正前采集。最终采集复跑时模拟器断连，保留已验证的 `profile-active.json` 和 `profile-idle.json`。
 - Debug SHA-256 为 `4817d60b292f73d6a68e15a10e76e8662a49a58ff23b9aeeaedecd0071b4cbec`。Profile SHA-256 为 `9514d83e844dd7d17238dfd0f0388510f90d60e4453cc07c0320affd0a3d38cc`。
 - Redmi K20 Pro 实体机处于锁屏，隔离测试包安装后未建立测试连接。本轮设备证据来自模拟器，实际系统壁纸配色、90/120 Hz、不同低端 GPU 和功耗仍待验证。
+
+## 首页卡片弹性交互
+
+2026-12-03，基线 `0985b25`。参考为本次所附 KernelSU 录屏，1080×2374，6.03 秒、374 帧。按视频实际时间戳逐帧读取卡片前景范围、直边斜率和无内容区域的底色。关键帧和量测表留在本地 `build/elastic-card/reference/`。
+
+| 参考观察 | 量测结果 |
+| --- | --- |
+| 按下和停留 | 静止卡片约 1008×330 px。三次停留时横向包围盒约缩小 6%，中部高度约缩小 5%。底色中位数从 RGB 222/248/227 到 199/223/204，色相基本相同。 |
+| 拖动方向与透视 | 1.47 秒和 3.20 秒的横向中心相对初始位置分别移动约 32 px 和 −31 px，前沿接近原位，后沿缩进。上下缘斜率不同，持续取样约 2%–4%。第三次卡片中部向上约 17 px，第二次向下约 17 px。文字、圆角及图标跟随同一表面。 |
+| 释放和页面滚动 | 以 1.58 秒开始松弛的横向边缘为例，约 130 ms 首次越过原位，约 175 ms 达到 6 px 越界峰值。随后回落至原边缘。页面上下平移同时改变卡片与相邻内容的位置。 |
+
+录屏没有触点显示，无法从画面直接恢复手指轨迹、精确按下时刻及原实现弹簧系数。实现以量测到的位移、色差、透视和回弹表现为目标。
+
+### 设备录屏和量测
+
+- Android 15 / API 35 模拟器，390×844 mdpi、60 Hz。使用独立 Profile 包 `dev.localfinance.accounting.benchmark` 和本地合成账务。通过 Android 原生触屏事件按下、停留、左右换向、松手、重新接管及取消。录屏 `home-no.mp4`、`home-yes.mp4` 及逐帧几何表在 `build/elastic-card/`。
+- 月度概览静止时为 358×145 px，拖动停留时为 337×138 px，分别缩小约 5.9% 和 4.8%。卡片中心显示约 ±12.5 px 的横向位移，浅色主题的底色暗约 10%。直边斜率随方向反转，较陡的一侧约 3.5%–3.7%。浅色录屏约 1.63–1.78 秒见换向，2.14–2.48 秒见放开、重新按下和取消后恢复。深、浅两组恢复后的首页卡片区域与各自静止基线逐像素相同。
+- 首轮画面中原有 1 dp 分隔线在倾斜时段断续。启用变换时的双线性采样后使用 ANGLE 模拟器和 Skia 复拍，两种主题的分隔线均连续。
+- 同一模拟器上连续交互的整页 Profile 样本中，Impeller OpenGLES 采集 116 帧，构建 P95 1.91 ms、光栅 P95 15.78 ms，4 帧至少一个阶段超过 16.67 ms。Skia 采集 122 帧，构建 P95 1.67 ms、光栅 P95 19.32 ms，35 帧超预算。两组静止 3 秒均无新增帧。原始样本为 `profile-*.json`。Redmi K20 Pro 处于锁屏，实体设备的触感、90/120 Hz 帧时序及功耗待验。
+
+### 构建和检查
+
+- `dart format --output=none --set-exit-if-changed lib test integration_test`、`flutter analyze --no-pub`、`git diff --check` 通过。底栏和导航宿主相对 `0985b25` 的差异为空。
+- `flutter test --no-pub --reporter expanded` 通过 119 项。新增用例覆盖按住后双轴跟随、换向、回弹中重新接管、滚动和点击竞争、已有长按、取消、应用失活、嵌套路由覆盖及减弱动效。
+- Android 使用 `--no-uninstall --no-enable-impeller --dds-port 48177 --dart-define=ACCOUNTING_SETTINGS_SANDBOX=true --dart-define=MOTION_SCREENSHOTS=true -d emulator-5574 --reporter expanded`。`integration_test/release_suite.dart` 首轮通过前 10 项，最后一项的新增滚动断言受测试夹具影响。将卡片用例移到独立的临时账本，并从列表顶部开始纵滑。`integration_test/motion_android_test.dart` 最终 2/2 通过，包含原有动效回归与新增卡片测试。后者核对首页纵向滚动、预算拖动松手不跳转、正常点按进入预算及减弱动效。每项使用独立的临时 SQLite。
+- `flutter build apk --debug --no-pub --target-platform android-arm,android-arm64,android-x64` 生成 `build/elastic-card/app-debug.apk`，应用 ID 为 `dev.localfinance.accounting`，通过 `zipalign -c -P 16 4`。模拟器覆盖安装并冷启动成功。SHA-256 为 `d1e41e24570c790e0c0c43dadc2e882dada9064de0a0ea6b3c60ca404d4f0bf5`。
+- `flutter build apk --profile --no-pub --target-platform android-x64 -t tool/performance_main.dart` 生成 `build/elastic-card/home-card-profile.apk`，SHA-256 为 `a26ae1da83324e4f65ac4be6d23edeead30991e7d86a1be4edfb37be91955d72`。

@@ -154,6 +154,7 @@ class BudgetShortcut extends ConsumerWidget {
             )
           : null,
       chevronWithTrailing: true,
+      showPressEffect: !featured,
       onPressed: () => context.push('/budget'),
     );
     return Column(
@@ -161,6 +162,7 @@ class BudgetShortcut extends ConsumerWidget {
       children: [
         if (featured)
           LedgerPanel(
+            elasticStrength: .85,
             inset: const EdgeInsets.symmetric(
               horizontal: LedgerSpace.sm,
               vertical: LedgerSpace.xs,

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:accounting/app/router/ledger_shared_surface.dart';
 
+import 'package:accounting/design_system/elastic_card.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/security/presentation/privacy_scope.dart';
 import 'package:accounting/l10n/generated/app_localizations.dart';
@@ -419,6 +420,7 @@ class LedgerOption extends StatelessWidget {
     this.titleFlex = 1,
     this.fitTitle = false,
     this.dense = false,
+    this.showPressEffect = true,
   });
 
   final String title;
@@ -437,6 +439,7 @@ class LedgerOption extends StatelessWidget {
   final int titleFlex;
   final bool fitTitle;
   final bool dense;
+  final bool showPressEffect;
 
   @override
   Widget build(BuildContext context) {
@@ -551,6 +554,7 @@ class LedgerOption extends StatelessWidget {
       child: prism.PressSurface(
         fill: const Color(0x00000000),
         shape: RoundedRectangleBorder(borderRadius: LedgerSpace.control),
+        look: showPressEffect ? prism.PressLook.ink : prism.PressLook.none,
         onPressed: pressed,
         minimum: const BoxConstraints(minHeight: LedgerSpace.controlHeight),
         child: row,
@@ -676,19 +680,35 @@ class LedgerPanel extends StatelessWidget {
     super.key,
     required this.child,
     this.inset = const EdgeInsets.all(LedgerSpace.md),
+    this.elasticStrength = 0,
   });
   final Widget child;
   final EdgeInsetsGeometry inset;
+  final double elasticStrength;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: context.tones.surface,
-      borderRadius: LedgerSpace.panel,
-      border: Border.all(color: context.tones.line.withValues(alpha: .62)),
-    ),
-    child: Padding(padding: inset, child: child),
-  );
+  Widget build(BuildContext context) {
+    final colors = context.tones;
+    final border = Border.all(color: colors.line.withValues(alpha: .62));
+    final content = Padding(padding: inset, child: child);
+    if (elasticStrength > 0) {
+      return ElasticCard(
+        color: colors.surface,
+        radius: LedgerSpace.panel,
+        border: border,
+        strength: elasticStrength,
+        child: content,
+      );
+    }
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: LedgerSpace.panel,
+        border: border,
+      ),
+      child: content,
+    );
+  }
 }
 
 class LedgerActionGroup extends StatelessWidget {
@@ -719,77 +739,83 @@ class LedgerBalancePanel extends StatelessWidget {
     required this.breakdown,
     this.caption,
     this.dense = false,
+    this.elastic = false,
   });
   final String label;
   final String value;
   final String? caption;
   final bool dense;
+  final bool elastic;
   final List<(String, String)> breakdown;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.tones;
-    return ClipRRect(
-      borderRadius: LedgerSpace.panel,
-      child: ColoredBox(
-        color: colors.balance,
-        child: CustomPaint(
-          painter: _BalanceAccent(colors.balanceInk),
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: LedgerSpace.md,
-              vertical: dense ? LedgerSpace.sm : LedgerSpace.md,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+    final content = CustomPaint(
+      painter: _BalanceAccent(colors.balanceInk),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: LedgerSpace.md,
+          vertical: dense ? LedgerSpace.sm : LedgerSpace.md,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: LedgerSpace.xs,
+              runSpacing: LedgerSpace.xxs,
               children: [
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  spacing: LedgerSpace.xs,
-                  runSpacing: LedgerSpace.xxs,
-                  children: [
-                    Text(label, style: LedgerType.body(colors.balanceMuted)),
-                    if (caption != null)
-                      Text(
-                        caption!,
-                        style: LedgerType.label(colors.balanceMuted),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: LedgerSpace.xxs),
-                LedgerMotionAmount(
-                  value,
-                  style: LedgerType.amount(
-                    colors.balanceInk,
-                    size: dense ? 34 : 36,
-                    emphasized: true,
-                  ),
-                  animate: !AmountPrivacy.hides(context),
-                ),
-                const SizedBox(height: LedgerSpace.xs),
-                SizedBox(
-                  height: 1,
-                  child: ColoredBox(
-                    color: colors.balanceInk.withValues(alpha: .30),
-                  ),
-                ),
-                const SizedBox(height: LedgerSpace.xs),
-                LedgerMetrics(
-                  metrics: [
-                    for (final (label, value) in breakdown)
-                      LedgerMetric(
-                        label,
-                        value,
-                        tone: colors.balanceInk,
-                        labelTone: colors.balanceMuted,
-                      ),
-                  ],
-                ),
+                Text(label, style: LedgerType.body(colors.balanceMuted)),
+                if (caption != null)
+                  Text(caption!, style: LedgerType.label(colors.balanceMuted)),
               ],
             ),
-          ),
+            const SizedBox(height: LedgerSpace.xxs),
+            LedgerMotionAmount(
+              value,
+              style: LedgerType.amount(
+                colors.balanceInk,
+                size: dense ? 34 : 36,
+                emphasized: true,
+              ),
+              animate: !AmountPrivacy.hides(context),
+            ),
+            const SizedBox(height: LedgerSpace.xs),
+            SizedBox(
+              height: 1,
+              child: ColoredBox(
+                color: colors.balanceInk.withValues(alpha: .30),
+              ),
+            ),
+            const SizedBox(height: LedgerSpace.xs),
+            LedgerMetrics(
+              metrics: [
+                for (final (label, value) in breakdown)
+                  LedgerMetric(
+                    label,
+                    value,
+                    tone: colors.balanceInk,
+                    labelTone: colors.balanceMuted,
+                  ),
+              ],
+            ),
+          ],
         ),
       ),
+    );
+    if (elastic) {
+      return ElasticCard(
+        color: colors.balance,
+        radius: LedgerSpace.panel,
+        clipContent: true,
+        holdToDrag: LedgerMotion.cardHold,
+        child: content,
+      );
+    }
+    return ClipRRect(
+      borderRadius: LedgerSpace.panel,
+      child: ColoredBox(color: colors.balance, child: content),
     );
   }
 }

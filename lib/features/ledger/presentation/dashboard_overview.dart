@@ -30,6 +30,7 @@ class DashboardOverview extends ConsumerWidget {
           builder: (totals) => LedgerBalancePanel(
             label: strings.monthExpense,
             dense: true,
+            elastic: true,
             caption: ledgerMonthLabel(now),
             value: value(totals.expense),
             breakdown: [

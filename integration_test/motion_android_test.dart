@@ -9,12 +9,18 @@ import 'package:accounting/app/router/ledger_transition.dart'
     show LedgerSheetHandle;
 import 'package:accounting/app/theme/visual_settings.dart';
 import 'package:accounting/core/database/ledger_database.dart';
+import 'package:accounting/core/money/money.dart';
 import 'package:accounting/design_system/amount_keypad.dart';
 import 'package:accounting/design_system/components.dart';
+import 'package:accounting/design_system/elastic_card.dart';
 import 'package:accounting/design_system/glass/ledger_dock.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/ledger/application/extension_actions.dart';
+import 'package:accounting/features/ledger/application/ledger_view_models.dart'
+    show defaultCatalog;
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
+import 'package:accounting/features/ledger/domain/ledger.dart';
+import 'package:accounting/features/ledger/presentation/budget_page.dart';
 import 'package:accounting/features/ledger/presentation/entry_details_page.dart';
 import 'package:accounting/features/ledger/presentation/ledger_details_route.dart';
 import 'package:accounting/features/ledger/presentation/ledger_pages.dart';
@@ -266,6 +272,125 @@ void main() {
       );
       await shot('dark-reduced');
       expect(tester.takeException(), isNull);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await database.close();
+      await temporary.delete(recursive: true);
+    }
+  });
+
+  testWidgets('Android home elastic cards preserve budget taps and scrolling', (
+    tester,
+  ) async {
+    final parent = await androidLedgerDirectory();
+    final temporary = await parent.createTemp('elastic-card-qa-');
+    final database = LedgerDatabase.open(
+      File.fromUri(temporary.uri.resolve('test.sqlite')),
+    );
+    final screen = DeviceScreen(tester);
+    final surface = GlobalKey();
+    Future<void> shot(String name) => qaScreenshot(
+      tester,
+      surface,
+      parent,
+      'elastic-card-$name.png',
+      enabled: const bool.fromEnvironment('MOTION_SCREENSHOTS'),
+    );
+    try {
+      final repo = DriftLedgerRepository(database);
+      final catalog = await repo.openCatalog(defaultCatalog('zh'));
+      final cash = catalog.accounts.first;
+      final category = catalog.categories.values.firstWhere(
+        (category) => category.kind == CategoryKind.expense,
+      );
+      final now = DateTime.now();
+      for (var index = 0; index < 14; index++) {
+        await repo.post(
+          bookId: catalog.book.id,
+          occurredAt: now.subtract(Duration(minutes: index)),
+          memo: '弹性卡片滚动合成样本 $index',
+          draft: CashFlow.expense(
+            AccountAmount(cash.id, Money(cash.currency, 100)),
+            [(categoryId: category.id, minor: 100)],
+          ),
+        );
+      }
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            ledgerDatabaseProvider.overrideWithValue(database),
+            systemMotionScaleProvider.overrideWith((_) => Stream.value(1.0)),
+          ],
+          child: RepaintBoundary(
+            key: surface,
+            child: const AccountingApp(locale: Locale('zh')),
+          ),
+        ),
+      );
+      final cards = find.byType(ElasticCard);
+      final budget = find.descendant(of: cards, matching: find.text('预算'));
+      await screen.see(budget);
+      final ref = ProviderScope.containerOf(tester.element(cards.first));
+      final original = ref.read(visualSettingsProvider);
+      final appearance = ref.read(visualSettingsProvider.notifier);
+      try {
+        await appearance.configure(
+          appearance: Appearance.light,
+          reduceMotion: false,
+        );
+        await tester.pumpAndSettle();
+        final budgetStart = tester.getCenter(budget);
+        final drag = await tester.startGesture(budgetStart);
+        await drag.moveBy(const Offset(95, 12));
+        await tester.pumpAndSettle();
+        expect(tester.getCenter(budget).dx, greaterThan(budgetStart.dx + 2));
+        await shot('budget-drag');
+        await drag.up();
+        await tester.pumpAndSettle();
+        expect(find.byType(LedgerBudgetPage), findsNothing);
+        expect(tester.getCenter(budget), budgetStart);
+        await screen.tap(budget);
+        await screen.see(find.byType(LedgerBudgetPage));
+        await screen.tap(labeled('返回'));
+        await screen.see(budget);
+
+        final scroll = tester.state<ScrollableState>(
+          find.byType(Scrollable).first,
+        );
+        final before = scroll.position.minScrollExtent;
+        scroll.position.jumpTo(before);
+        await tester.pumpAndSettle();
+        await tester.dragFrom(
+          tester.getCenter(cards.first),
+          const Offset(0, -125),
+        );
+        await tester.pumpAndSettle();
+        expect(scroll.position.pixels, greaterThan(before + 50));
+        expect(find.byType(LedgerBudgetPage), findsNothing);
+        await shot('scrolled');
+        scroll.position.jumpTo(before);
+
+        await appearance.configure(
+          appearance: Appearance.dark,
+          reduceMotion: true,
+        );
+        await tester.pumpAndSettle();
+        final reducedStart = tester.getCenter(budget);
+        final reducedDrag = await tester.startGesture(reducedStart);
+        await reducedDrag.moveBy(const Offset(95, 0));
+        await tester.pumpAndSettle();
+        expect(tester.getCenter(budget), reducedStart);
+        await reducedDrag.up();
+        expect(find.byType(LedgerBudgetPage), findsNothing);
+        await shot('dark-reduced');
+        expect(tester.takeException(), isNull);
+      } finally {
+        await appearance.configure(
+          appearance: original.appearance,
+          reduceMotion: original.reduceMotion,
+        );
+      }
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();

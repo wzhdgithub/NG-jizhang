@@ -16,6 +16,23 @@ abstract final class LedgerMotion {
     ratio: .84,
   );
 
+  static const cardHold = Duration(milliseconds: 260);
+  static const cardSpring = SpringDescription(
+    mass: 1,
+    stiffness: 460,
+    damping: 27,
+  );
+  static const cardPressSpring = SpringDescription(
+    mass: 1,
+    stiffness: 700,
+    damping: 35,
+  );
+  static const cardFollowSpring = SpringDescription(
+    mass: 1,
+    stiffness: 4500,
+    damping: 125,
+  );
+
   static double scale(BuildContext context) =>
       MediaQuery.maybeDisableAnimationsOf(context) == true
       ? 0
