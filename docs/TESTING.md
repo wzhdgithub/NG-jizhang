@@ -444,3 +444,29 @@ Android 15 模拟器使用 Impeller OpenGLES，60 Hz。静止六秒录得 0 帧�
 ### 放大字号
 
 将同一设备临时设为 390×844、系统字号 1.65 倍，以相同隔离参数单独运行 `integration_test/product_audit_android_test.dart`，通过 1/1。重新进入「我的」下的 14 个二级入口，检查长标题换行、深色外观和深色快记。已查看 `screens/scaled/large-font-gallery.png`，测试后恢复原有模拟器显示设定。
+
+## UI 与动效专项重构
+
+2026-12-03，基线 `3509a93`。Flutter 3.50.1，Android 15 / API 35，360×780 mdpi、60 Hz、左右侧边手势导航。原生录屏和 Profile 使用独立 `dev.localfinance.accounting.benchmark` 包和十万笔合成账单。集成测试使用 `dev.localfinance.accounting.settingsqa` 与临时 SQLite，设备测试均传入 `--no-uninstall`。
+
+### 录屏和关键帧
+
+- `build/ui-motion/predictive-and-dock.mp4` 是 Android `screenrecord` 采集的 33.86 秒录屏。逐帧检查了 1.12–1.42 秒账单行展开、两侧手势停留和取消、右侧提交、25.07–25.34 秒普通返回、Tab 切换、快记与备注输入法。关键帧见同目录的 `keyframes.png` 和 `transition-sequence.png`。
+- 第一轮录屏中发现容器裁切了详情正文，金额与时间在手势中段交叠。改为保留正文最终布局，在共享元素接近落位时独立淡入。复拍的左右中段仅绘制图标、分类和金额，详情正文落位后位置稳定。对比取消前后的 360×724 应用区域，左右两组截图像素均一致。
+- Profile 使用 Impeller OpenGLES。静止六秒录得 0 帧，展开、左侧取消和右侧提交共 139 帧，构建 P95 5.55 ms，光栅 P95 14.95 ms，1 帧超过 16.67 ms。帧时序留在 `profile-emulator-idle.json` 与 `profile-emulator-active.json`。
+- 实体材质对照共 114 帧，构建 P95 8.88 ms、光栅 P95 32.93 ms，26 帧超预算。对照静止段也出现 5 个超预算帧，两个样本不足以分离玻璃自身开销。对应原始时序为 `profile-emulator-solid-*.json`。
+
+### 代码检查与产物
+
+- `dart format --output=none --set-exit-if-changed lib test integration_test`、`flutter analyze --no-pub` 与 `git diff --check` 通过。主机 `flutter test --no-pub --reporter expanded` 通过 114 项。附件测试检查预览内容在展开中和落位后的布局尺寸一致，并覆盖缩放与关闭。
+- `git diff a13444a --exit-code -- lib/design_system/glass/ledger_dock.dart` 返回 0。原 58 dp 结构、玻璃参数和内部交互源码一致。
+- `flutter build apk --debug --no-pub --target-platform android-arm,android-arm64,android-x64` 产物为 `build/ui-motion/app-debug.apk`。应用 ID 为 `dev.localfinance.accounting`，通过 `zipalign -c -P 16 4`。SHA-256 为 `d43666d02b81f60acc7f57d5e01a7e343d45fbd03476b83442584a0268cab4fe`。
+- `flutter build apk --profile --no-pub --target-platform android-x64 -t tool/performance_main.dart` 生成 `build/ui-motion/product-profile.apk`，SHA-256 为 `75a0c947bdb217712a4555cb41a07220083f8c7e97ff881b46f00e238948304`。
+
+### Android 回归
+
+- `flutter test --no-pub --no-uninstall --no-enable-impeller --dds-port 48177 --dart-define=ACCOUNTING_SETTINGS_SANDBOX=true integration_test/release_suite.dart -d emulator-5554 --reporter expanded` 通过 11/11。采集截图时同时启用了 `MOTION_SCREENSHOTS`、`INSIGHT_SCREENSHOTS`、`PRODUCT_AUDIT_SCREENSHOTS` 和 `REVIEW_SCREENSHOTS`。最初运行遇到 DDS 启动失败，关闭 DDS 后黄金图的监听通道不可用，正式结果来自 DDS 正常工作的整轮复测。
+- 回归包含 Tab 拖动取消与提交、连续记账、备注键盘、编辑退款、删除恢复、报销拆分、模板、流水与统计下钻、14 个个人页入口，以及合成附件打开与返回。专项测试预读合成账单后核对共享路径，另由原生录屏验证正常点按和系统手势路径。
+- 临时启用 320×640 mdpi 与系统字号 1.65 倍，单独运行 `integration_test/product_audit_android_test.dart`，通过 1/1。已查看 `screens/large-profile.png`、`screens/large-quick-entry-dark.png`、`screens/qa-dark-reduced.png` 和 `screens/qa-attachment-viewer.png`。恢复显示尺寸 360×780 和字号 1.0。
+- 整套设备回归和常规字号录屏完成后，针对小屏实拍发现的编辑和退款按钮高度差做了等高调整。调整后主机 114 项通过，重新构建 Profile 并复拍 320×640、1.65 倍的深色详情。系统配色开关、底栏和顶部入口实际换色见 `screens/profile-emulator-system-accent.png` 和 `screens/profile-emulator-ledger-system-accent.png`。恢复了测试包的系统主题、自动玻璃和默认配色。
+- 最终 Debug APK 覆盖安装后，首次 `adb shell am start -W` 等待超时，随后确认进程在前台、首页已渲染，再次发出启动指令返回 `Status: ok`。首页截图为 `screens/debug-delivery.png`。本轮待验证实体机、厂商手势、不同实际刷新率及玻璃功耗。

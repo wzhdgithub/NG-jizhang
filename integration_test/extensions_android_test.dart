@@ -83,6 +83,7 @@ void main() {
           hasLength(2),
         );
         await screen.tap(find.byKey(ValueKey(bill.cursor.id)));
+        await screen.tap(find.text('记账工具'));
         await screen.tap(find.text('存为模板'));
         await tester.enterText(find.byType(EditableText).last, 'QA template');
         await screen.tap(find.text('确定'));

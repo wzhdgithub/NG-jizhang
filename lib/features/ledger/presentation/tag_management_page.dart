@@ -123,12 +123,32 @@ class EntryTagSection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final selected in [saved.value ?? const <LedgerTag>[]])
-          if (selected.isNotEmpty)
-            DetailValue(
-              strings.tagsLabel,
-              selected.map((item) => item.name).join(' · '),
-            ),
+        if (saved.value case final selected? when selected.isNotEmpty) ...[
+          SectionHeading(strings.tagsLabel),
+          Wrap(
+            spacing: LedgerSpace.xs,
+            runSpacing: LedgerSpace.xs,
+            children: [
+              for (final tag in selected)
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: context.tones.highlight,
+                    borderRadius: LedgerSpace.pill,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: LedgerSpace.sm,
+                      vertical: LedgerSpace.xxs,
+                    ),
+                    child: Text(
+                      tag.name,
+                      style: LedgerType.label(context.tones.ink),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
         if (entry.deletedAt == null &&
             bookTags.value?.isNotEmpty == true &&
             saved.hasValue)

@@ -1,3 +1,5 @@
+import 'package:accounting/app/router/ledger_shared_surface.dart';
+import 'package:accounting/features/ledger/presentation/ledger_details_route.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
@@ -18,7 +20,6 @@ import 'package:accounting/features/ledger/presentation/management_components.da
 import 'package:accounting/features/security/presentation/privacy_scope.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 class ActivityBrowsePage extends ConsumerStatefulWidget {
   const ActivityBrowsePage({
@@ -440,13 +441,16 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  LedgerMotionAmount(
-                    contribution == null
-                        ? display
-                        : '${strings.billAmount} · $display',
-                    style: LedgerType.amount(context.tones.ink),
-                    animate: !AmountPrivacy.hides(context),
-                    textAlign: TextAlign.end,
+                  LedgerSharedElement(
+                    LedgerSharedSlot.amount,
+                    child: LedgerMotionAmount(
+                      contribution == null
+                          ? display
+                          : '${strings.billAmount} · $display',
+                      style: LedgerType.amount(context.tones.ink),
+                      animate: !AmountPrivacy.hides(context),
+                      textAlign: TextAlign.end,
+                    ),
                   ),
                   if (contribution != null)
                     Text(
@@ -471,7 +475,7 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
           ),
           onOpen: _bulk
               ? null
-              : (origin) => context.push('/details/$id', extra: origin),
+              : (origin) => openLedgerDetails(context, id, origin),
           onPressed: !_bulk
               ? null
               : () {

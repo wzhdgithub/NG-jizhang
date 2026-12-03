@@ -1,14 +1,22 @@
+import 'package:accounting/app/router/ledger_shared_surface.dart';
+
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:accounting/app/bootstrap/app.dart';
 import 'package:accounting/app/bootstrap/ledger_storage.dart';
-import 'package:accounting/app/router/ledger_transition.dart';
+import 'package:accounting/app/router/ledger_transition.dart'
+    show LedgerSheetHandle;
 import 'package:accounting/app/theme/visual_settings.dart';
 import 'package:accounting/core/database/ledger_database.dart';
 import 'package:accounting/design_system/amount_keypad.dart';
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/glass/ledger_dock.dart';
 import 'package:accounting/design_system/tokens.dart';
+import 'package:accounting/features/ledger/application/extension_actions.dart';
+import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
+import 'package:accounting/features/ledger/presentation/entry_details_page.dart';
+import 'package:accounting/features/ledger/presentation/ledger_details_route.dart';
 import 'package:accounting/features/ledger/presentation/ledger_pages.dart';
 import 'package:accounting/features/ledger/presentation/statistics_page.dart';
 import 'package:flutter/services.dart';
@@ -124,17 +132,36 @@ void main() {
       await screen.see(row);
       await tester.ensureVisible(row);
       await tester.pumpAndSettle();
+      final option = find.ancestor(
+        of: row,
+        matching: find.byType(LedgerOption),
+      );
+      final entryKey =
+          tester.widget<LedgerOption>(option).key! as ValueKey<String>;
+      final detailsData = ledgerDetailDataProvider(entryKey.value);
+      final loaded = ref.listen(detailsData, (_, _) {});
+      addTearDown(loaded.close);
+      await ref.read(detailsData.future);
       await tester.tap(row.hitTestable());
       await tester.pump();
+      await screen.see(find.byType(LiveEntryDetailsPage));
       await tester.pump(const Duration(milliseconds: 70));
       final shared = find.byWidgetPredicate(
         (widget) =>
-            widget is ClipRRect &&
-            widget.key == const ValueKey('ledger-shared-surface') &&
-            widget.clipper != null,
+            widget is LedgerSharedSurface &&
+            widget.origin != null &&
+            widget.progress < 1,
       );
       if (scale > 0) {
-        expect(shared, findsOneWidget);
+        final route = tester.widget<LedgerSharedSurface>(
+          find.byType(LedgerSharedSurface),
+        );
+        expect(
+          shared,
+          findsOneWidget,
+          reason:
+              'origin available: ${route.origin?.available}, progress: ${route.progress}',
+        );
         expect(find.byType(Hero), findsNothing);
         await shot('container-opening', settle: false);
       }
@@ -142,7 +169,11 @@ void main() {
       await screen.see(find.text('账单详情'));
       await shot('entry-detail');
 
-      Future<Object?> back(String method, [double? progress]) async {
+      Future<Object?> back(
+        String method, [
+        double? progress,
+        int edge = 1,
+      ]) async {
         final channel = SystemChannels.backGesture;
         final reply = await tester.binding.defaultBinaryMessenger
             .handlePlatformMessage(
@@ -154,8 +185,8 @@ void main() {
                       ? null
                       : {
                           'progress': progress,
-                          'swipeEdge': 1,
-                          'touchOffset': [359.0, 345.0],
+                          'swipeEdge': edge,
+                          'touchOffset': [edge == 0 ? 1.0 : 359.0, 345.0],
                         },
                 ),
               ),
@@ -165,7 +196,7 @@ void main() {
       }
 
       if (scale > 0) {
-        expect(await back('startBackGesture', 0), isTrue);
+        expect(await back('startBackGesture', 0, 0), isTrue);
         await back('updateBackGestureProgress', .55);
         await tester.pump();
         expect(shared, findsOneWidget);
@@ -174,6 +205,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('账单详情'), findsOneWidget);
         expect(shared, findsNothing);
+        await shot('container-cancelled');
         expect(await back('startBackGesture', 0), isTrue);
         await back('updateBackGestureProgress', .40);
         await back('commitBackGesture');
@@ -184,6 +216,32 @@ void main() {
       expect(shared, findsNothing);
       await screen.see(row);
       await shot('container-returned');
+
+      await screen.tap(row);
+      await screen.see(find.text('账单详情'));
+      final bill = tester
+          .widget<LiveEntryDetailsPage>(find.byType(LiveEntryDetailsPage))
+          .id;
+      final recorder = ui.PictureRecorder();
+      ui.Canvas(recorder).drawColor(const Color(0xFF537C99), ui.BlendMode.src);
+      final picture = recorder.endRecording();
+      final synthetic = await picture.toImage(384, 256);
+      picture.dispose();
+      final png = (await synthetic.toByteData(format: ui.ImageByteFormat.png))!
+          .buffer
+          .asUint8List();
+      synthetic.dispose();
+      final repo = ref.read(ledgerRepositoryProvider);
+      await repo.addAttachment(bill, (image: png, thumbnail: png));
+      final id = (await repo.attachments(bill)).single.id;
+      ref.invalidate(billAttachmentsProvider(bill));
+      await screen.tap(find.byKey(ValueKey(id)));
+      await screen.see(find.byType(InteractiveViewer));
+      await shot('attachment-viewer');
+      await screen.tap(labeled('返回'));
+      await screen.see(find.byKey(ValueKey(id)));
+      await screen.tap(labeled('返回'));
+      await screen.see(row);
 
       await ref
           .read(visualSettingsProvider.notifier)

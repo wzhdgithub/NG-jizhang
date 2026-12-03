@@ -143,15 +143,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ),
         GoRoute(
           path: '/details/:id',
-          pageBuilder: (context, state) => _page(
-            context,
-            state,
-            LiveEntryDetailsPage(id: state.pathParameters['id']!),
-            origin: switch (state.extra) {
-              final LedgerTransitionOrigin origin => origin,
-              _ => null,
-            },
-          ),
+          pageBuilder: (context, state) {
+            final launch = state.extra;
+            return _page(
+              context,
+              state,
+              LiveEntryDetailsPage(id: state.pathParameters['id']!),
+              origin: launch is LedgerTransitionOrigin ? launch : null,
+              background: (context) => context.tones.background,
+            );
+          },
         ),
         for (final (path, mode) in [
           ('/edit/:id', EditorMode.edit),
@@ -242,12 +243,14 @@ LedgerPage<bool> _page(
   Widget child, {
   bool sheet = false,
   LedgerTransitionOrigin? origin,
+  Color Function(BuildContext)? background,
 }) => LedgerPage<bool>(
   key: state.pageKey,
   child: child,
   sheet: sheet,
   barrierLabel: sheet ? context.strings.close : null,
   origin: origin,
+  background: background,
   duration: LedgerMotion.duration(context, LedgerMotion.emphasized),
   reverseDuration: LedgerMotion.duration(context, LedgerMotion.standard),
 );

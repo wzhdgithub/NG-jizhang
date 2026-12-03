@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:accounting/app/router/ledger_transition.dart';
+import 'package:accounting/app/router/ledger_shared_surface.dart';
 
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/security/presentation/privacy_scope.dart';
@@ -22,6 +22,7 @@ class LedgerScroll extends StatelessWidget {
     required this.children,
     this.heading,
     this.bottomSpace = 24,
+    this.sharedSurface = false,
   }) : slivers = null,
        controller = null;
 
@@ -31,6 +32,7 @@ class LedgerScroll extends StatelessWidget {
     this.controller,
     this.bottomSpace = 24,
   }) : children = const [],
+       sharedSurface = false,
        heading = null;
 
   final List<Widget> children;
@@ -38,62 +40,69 @@ class LedgerScroll extends StatelessWidget {
   final ScrollController? controller;
   final Widget? heading;
   final double bottomSpace;
+  final bool sharedSurface;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.tones;
-    return prism.Surface(
-      color: colors.background,
-      textStyle: LedgerType.body(colors.ink),
-      child: LayoutBuilder(
-        builder: (context, bounds) {
-          final safeArea = MediaQuery.paddingOf(context);
-          final width = bounds.maxWidth - safeArea.horizontal;
-          final edge = width < 600 ? LedgerSpace.md : LedgerSpace.lg;
-          final margin = ((width - LedgerSpace.maxWidth) / 2).clamp(
-            0.0,
-            double.infinity,
-          );
-          final insets = EdgeInsets.fromLTRB(
-            edge + margin + safeArea.left,
-            heading == null ? safeArea.top + LedgerSpace.sm : 0,
-            edge + margin + safeArea.right,
-            bottomSpace,
-          );
-          final sections = slivers;
-          final scroll = Padding(
-            padding: EdgeInsets.only(bottom: safeArea.bottom),
-            child: sections == null
-                ? ListView(padding: insets, children: children)
-                : CustomScrollView(
-                    controller: controller,
-                    slivers: [
-                      SliverPadding(
-                        padding: insets,
-                        sliver: SliverMainAxisGroup(slivers: sections),
-                      ),
-                    ],
-                  ),
-          );
-          final pageHeading = heading;
-          if (pageHeading == null) return scroll;
-          return Column(
-            children: [
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  insets.left,
-                  safeArea.top + LedgerSpace.sm,
-                  insets.right,
-                  0,
+    final layout = LayoutBuilder(
+      builder: (context, bounds) {
+        final safeArea = MediaQuery.paddingOf(context);
+        final width = bounds.maxWidth - safeArea.horizontal;
+        final edge = width < 600 ? LedgerSpace.md : LedgerSpace.lg;
+        final margin = ((width - LedgerSpace.maxWidth) / 2).clamp(
+          0.0,
+          double.infinity,
+        );
+        final insets = EdgeInsets.fromLTRB(
+          edge + margin + safeArea.left,
+          heading == null ? safeArea.top + LedgerSpace.sm : 0,
+          edge + margin + safeArea.right,
+          bottomSpace,
+        );
+        final sections = slivers;
+        final scroll = Padding(
+          padding: EdgeInsets.only(bottom: safeArea.bottom),
+          child: sections == null
+              ? ListView(padding: insets, children: children)
+              : CustomScrollView(
+                  controller: controller,
+                  slivers: [
+                    SliverPadding(
+                      padding: insets,
+                      sliver: SliverMainAxisGroup(slivers: sections),
+                    ),
+                  ],
                 ),
-                child: pageHeading,
+        );
+        final pageHeading = heading;
+        if (pageHeading == null) return scroll;
+        return Column(
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                insets.left,
+                safeArea.top + LedgerSpace.sm,
+                insets.right,
+                0,
               ),
-              Expanded(child: scroll),
-            ],
-          );
-        },
-      ),
+              child: pageHeading,
+            ),
+            Expanded(child: scroll),
+          ],
+        );
+      },
     );
+    return sharedSurface
+        ? prism.Surface.transparent(
+            textStyle: LedgerType.body(colors.ink),
+            child: layout,
+          )
+        : prism.Surface(
+            color: colors.background,
+            textStyle: LedgerType.body(colors.ink),
+            child: layout,
+          );
   }
 }
 
@@ -395,6 +404,7 @@ class LedgerOption extends StatelessWidget {
     this.iconColor,
     this.onOpen,
     this.coveredBottom = 0,
+    this.sharedBackground,
     this.trailing,
     this.onPressed,
     this.compact = false,
@@ -412,6 +422,7 @@ class LedgerOption extends StatelessWidget {
   final Color? iconColor;
   final ValueChanged<LedgerTransitionOrigin?>? onOpen;
   final double coveredBottom;
+  final Color? sharedBackground;
   final Widget? trailing;
   final VoidCallback? onPressed;
   final bool compact;
@@ -424,21 +435,23 @@ class LedgerOption extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.tones;
+    final badgeStyle = LedgerBadgeStyle(
+      glyph,
+      iconColor ?? colors.highlightInk,
+      compact
+          ? const Color(0x00000000)
+          : iconColor?.withValues(alpha: .12) ?? colors.highlight,
+      20,
+    );
     final badge = SizedBox.square(
       dimension: compact || dense ? 32 : 36,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: compact
-              ? const Color(0x00000000)
-              : iconColor?.withValues(alpha: .12) ?? colors.highlight,
+          color: badgeStyle.fill,
           borderRadius: LedgerSpace.tile,
         ),
         child: Center(
-          child: GlyphIcon(
-            glyph,
-            size: 20,
-            color: iconColor ?? colors.highlightInk,
-          ),
+          child: GlyphIcon(glyph, size: badgeStyle.size, color: badgeStyle.ink),
         ),
       ),
     );
@@ -447,8 +460,14 @@ class LedgerOption extends StatelessWidget {
     final pressed = open == null
         ? onPressed
         : () => open(
-            LedgerTransitionOrigin.capture(context, bottomInset: coveredBottom),
+            LedgerTransitionOrigin.capture(
+              context,
+              color: sharedBackground ?? colors.background,
+              radius: LedgerSpace.control.topLeft.x,
+              bottomInset: coveredBottom,
+            ),
           );
+    final titleText = Text(title, style: LedgerType.item(colors.ink));
     final row = Padding(
       padding: EdgeInsets.symmetric(
         vertical: dense ? 6 : LedgerSpace.xs,
@@ -456,7 +475,15 @@ class LedgerOption extends StatelessWidget {
       ),
       child: Row(
         children: [
-          badge,
+          if (open == null)
+            badge
+          else
+            LedgerSharedElement(
+              LedgerSharedSlot.badge,
+              badge: badgeStyle,
+              radius: LedgerSpace.tile.topLeft.x,
+              child: badge,
+            ),
           const SizedBox(width: LedgerSpace.sm),
           Expanded(
             flex: titleFlex,
@@ -473,8 +500,13 @@ class LedgerOption extends StatelessWidget {
                       maxLines: 1,
                     ),
                   )
+                else if (open != null)
+                  LedgerSharedElement(
+                    LedgerSharedSlot.category,
+                    child: titleText,
+                  )
                 else
-                  Text(title, style: LedgerType.item(colors.ink)),
+                  titleText,
                 if (subtitle != null)
                   Wrap(
                     crossAxisAlignment: WrapCrossAlignment.center,

@@ -1,3 +1,5 @@
+import 'package:accounting/app/router/ledger_shared_surface.dart';
+import 'package:accounting/features/ledger/presentation/ledger_details_route.dart';
 import 'package:accounting/core/money/money.dart';
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/glass/ledger_dock.dart';
@@ -277,23 +279,24 @@ class _ReportBody extends ConsumerWidget {
                 trailing: Flexible(
                   child: Align(
                     alignment: AlignmentDirectional.centerEnd,
-                    child: LedgerMotionAmount(
-                      visibleLedgerMoney(
-                        context,
-                        scope.currency,
-                        BigInt.from(hit.worth),
-                        strings.localeName,
+                    child: LedgerSharedElement(
+                      LedgerSharedSlot.amount,
+                      child: LedgerMotionAmount(
+                        visibleLedgerMoney(
+                          context,
+                          scope.currency,
+                          BigInt.from(hit.worth),
+                          strings.localeName,
+                        ),
+                        style: LedgerType.amount(context.tones.ink),
+                        animate: !AmountPrivacy.hides(context),
+                        textAlign: TextAlign.end,
                       ),
-                      style: LedgerType.amount(context.tones.ink),
-                      animate: !AmountPrivacy.hides(context),
-                      textAlign: TextAlign.end,
                     ),
                   ),
                 ),
-                onOpen: (origin) => context.push(
-                  '/details/${hit.entry.cursor.id}',
-                  extra: origin,
-                ),
+                onOpen: (origin) =>
+                    openLedgerDetails(context, hit.entry.cursor.id, origin),
               ),
             const SizedBox(height: LedgerSpace.lg),
             ReportTrend(

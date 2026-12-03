@@ -1,3 +1,5 @@
+import 'package:accounting/app/router/ledger_shared_surface.dart';
+
 import 'dart:ui' as ui;
 
 import 'package:accounting/app/bootstrap/app.dart';
@@ -56,12 +58,15 @@ void main() {
     await tester.pumpAndSettle();
 
     final thumbnail = find.byKey(ValueKey(seed.attachment));
-    final fullImage = find.byType(FadeInImage);
+    final fullImage = find.descendant(
+      of: find.byType(InteractiveViewer),
+      matching: find.byType(Image),
+    );
     final shared = find.byWidgetPredicate(
       (widget) =>
-          widget is ClipRRect &&
-          widget.key == const ValueKey('ledger-shared-surface') &&
-          widget.clipper != null,
+          widget is LedgerSharedSurface &&
+          widget.origin != null &&
+          widget.progress < 1,
     );
     await tester.ensureVisible(thumbnail);
     await tester.pumpAndSettle();
@@ -76,20 +81,25 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(thumbnail);
+    await tester.runAsync(() async {
+      await tester.tap(thumbnail);
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+    });
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 45));
     expect(fullImage, findsOneWidget);
     expect(shared, findsOneWidget);
     expect(find.byType(Hero), findsNothing);
     expect(tester.getRect(fullImage).width, greaterThan(76));
+    final openingSize = tester.getSize(fullImage);
     await tester.pumpAndSettle();
     expect(shared, findsNothing);
     expect(fullImage, findsOneWidget);
+    expect(tester.getSize(fullImage), openingSize);
 
     await tester.runAsync(
       () => precacheImage(
-        tester.widget<FadeInImage>(fullImage).image,
+        tester.widget<Image>(fullImage).image,
         tester.element(fullImage),
       ),
     );
@@ -121,7 +131,10 @@ void main() {
     expect(thumbnail, findsOneWidget);
     expect(await seed.repo.attachments(seed.bill), hasLength(1));
 
-    await tester.tap(thumbnail);
+    await tester.runAsync(() async {
+      await tester.tap(thumbnail);
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+    });
     await tester.pumpAndSettle();
     await tester.tap(find.text('Remove image'));
     await tester.pumpAndSettle();

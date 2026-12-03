@@ -1,3 +1,5 @@
+import 'package:accounting/app/router/ledger_shared_surface.dart';
+import 'package:accounting/features/ledger/presentation/ledger_details_route.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/features/auto_entry/application/android_features.dart';
 import 'package:accounting/features/ledger/application/management_view_models.dart';
@@ -774,6 +776,7 @@ class _ActivityRow extends StatelessWidget {
     return LedgerOption(
       key: ValueKey(entry.cursor.id),
       coveredBottom: shared ? LedgerDock.contentInset(context) : 0,
+      sharedBackground: colors.surface,
       title: title,
       subtitle: label.isEmpty ? account?.name : label,
       subtitleSuffix: label.isEmpty ? null : account?.name,
@@ -801,30 +804,32 @@ class _ActivityRow extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (amount != null)
-                LedgerMotionAmount(
-                  visibleLedgerMoney(
-                    context,
-                    amount.currency,
-                    BigInt.from(entryDisplayMinor(entry.kind, amount.minor)),
-                    strings.localeName,
-                    positiveSign: positive,
-                  ),
-                  textAlign: TextAlign.end,
-                  animate: !AmountPrivacy.hides(context),
-                  style: LedgerType.amount(
-                    positive
-                        ? colors.positive
-                        : expense
-                        ? colors.warm
-                        : colors.ink,
+                LedgerSharedElement(
+                  LedgerSharedSlot.amount,
+                  child: LedgerMotionAmount(
+                    visibleLedgerMoney(
+                      context,
+                      amount.currency,
+                      BigInt.from(entryDisplayMinor(entry.kind, amount.minor)),
+                      strings.localeName,
+                      positiveSign: positive,
+                    ),
+                    textAlign: TextAlign.end,
+                    animate: !AmountPrivacy.hides(context),
+                    style: LedgerType.amount(
+                      positive
+                          ? colors.positive
+                          : expense
+                          ? colors.warm
+                          : colors.ink,
+                    ),
                   ),
                 ),
             ],
           ),
         ),
       ),
-      onOpen: (origin) =>
-          context.push('/details/${entry.cursor.id}', extra: origin),
+      onOpen: (origin) => openLedgerDetails(context, entry.cursor.id, origin),
     );
   }
 }

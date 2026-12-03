@@ -55,110 +55,120 @@ class _LedgerShellState extends State<LedgerShell> {
     final route = ModalRoute.of(context);
     final coverage = route?.secondaryAnimation ?? kAlwaysDismissedAnimation;
     final duration = LedgerMotion.duration(context, LedgerMotion.standard);
-    return AnimatedBuilder(
-      animation: coverage,
+    final dockBottom = padding.bottom + LedgerSpace.md;
+    final dockHeight = LedgerDock.heightOf(context);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: keyboard == 0 ? 1 : 0),
+      duration: duration,
+      curve: LedgerMotion.enter,
       child: navigation,
-      builder: (context, content) {
-        final exposed = 1 - (coverage.value / .55).clamp(0.0, 1.0);
-        final dockVisible = keyboard == 0 && exposed > 0;
-        final interactive =
-            keyboard == 0 && (route?.isCurrent ?? true) && exposed == 1;
-        final feedbackVisible = _feedback != null && interactive;
-        return GlassScene(
-          active: dockVisible,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              Positioned.fill(bottom: keyboard, child: content!),
-              PositionedDirectional(
-                start: padding.left + LedgerSpace.dockGutter,
-                end: padding.right + LedgerSpace.dockGutter,
-                bottom: padding.bottom + LedgerSpace.md,
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween(end: keyboard == 0 ? 1 : 0),
-                    duration: duration,
-                    curve: LedgerMotion.enter,
-                    child: LedgerDock(
-                      index: navigation.currentIndex,
-                      onSelected: navigation.goBranch,
-                      onEntry: _openEntry,
-                    ),
-                    builder: (context, keyboardProgress, child) {
-                      final progress = keyboardProgress * exposed;
-                      return Offstage(
-                        offstage: progress == 0,
-                        child: ExcludeFocus(
+      builder: (context, keyboardProgress, content) => AnimatedBuilder(
+        animation: coverage,
+        child: content,
+        builder: (context, content) {
+          final exposed =
+              1 -
+              Curves.easeInOut.transform(
+                (coverage.value / .86).clamp(0.0, 1.0),
+              );
+          final progress = keyboardProgress * exposed;
+          final travel = (1 - progress) * .35;
+          final aboveKeyboard =
+              dockBottom + dockHeight * (1 - travel) > keyboard;
+          final visible = (progress * 255).round() > 0 && aboveKeyboard;
+          final interactive =
+              keyboard == 0 && (route?.isCurrent ?? true) && progress == 1;
+          final feedbackVisible = _feedback != null && interactive;
+          return GlassScene(
+            active: visible,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Positioned.fill(bottom: keyboard, child: content!),
+                PositionedDirectional(
+                  start: padding.left + LedgerSpace.dockGutter,
+                  end: padding.right + LedgerSpace.dockGutter,
+                  bottom: dockBottom,
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    child: Offstage(
+                      offstage: !visible,
+                      child: ExcludeFocus(
+                        excluding: !interactive,
+                        child: ExcludeSemantics(
                           excluding: !interactive,
-                          child: ExcludeSemantics(
-                            excluding: !interactive,
-                            child: IgnorePointer(
-                              ignoring: !interactive,
-                              child: FractionalTranslation(
-                                translation: Offset(0, (1 - progress) * .35),
-                                child: Opacity(opacity: progress, child: child),
+                          child: IgnorePointer(
+                            ignoring: !interactive,
+                            child: FractionalTranslation(
+                              translation: Offset(0, travel),
+                              child: Opacity(
+                                opacity: progress,
+                                child: LedgerDock(
+                                  index: navigation.currentIndex,
+                                  onSelected: navigation.goBranch,
+                                  onEntry: _openEntry,
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      );
-                    },
-                  ),
-                ),
-              ),
-              PositionedDirectional(
-                start: LedgerSpace.lg,
-                end: LedgerSpace.lg,
-                bottom:
-                    padding.bottom +
-                    LedgerDock.heightOf(context) +
-                    LedgerSpace.xl,
-                child: Center(
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween(end: feedbackVisible ? 1 : 0),
-                    duration: duration,
-                    curve: LedgerMotion.enter,
-                    builder: (context, progress, child) => Offstage(
-                      offstage: progress == 0,
-                      child: IgnorePointer(
-                        child: ExcludeSemantics(
-                          excluding: !feedbackVisible,
-                          child: FractionalTranslation(
-                            translation: Offset(0, .35 * (1 - progress)),
-                            child: Opacity(opacity: progress, child: child),
-                          ),
-                        ),
-                      ),
-                    ),
-                    child: Semantics(
-                      liveRegion: true,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: colors.balance,
-                          borderRadius: LedgerSpace.pill,
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: LedgerSpace.md,
-                            vertical: LedgerSpace.sm,
-                          ),
-                          child: Text(
-                            widget.preview
-                                ? context.strings.entryReviewed
-                                : context.strings.entrySaved,
-                            style: LedgerType.body(colors.balanceInk),
-                          ),
-                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
-          ),
-        );
-      },
+                PositionedDirectional(
+                  start: LedgerSpace.lg,
+                  end: LedgerSpace.lg,
+                  bottom:
+                      padding.bottom +
+                      LedgerDock.heightOf(context) +
+                      LedgerSpace.xl,
+                  child: Center(
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(end: feedbackVisible ? 1 : 0),
+                      duration: duration,
+                      curve: LedgerMotion.enter,
+                      builder: (context, progress, child) => Offstage(
+                        offstage: progress == 0,
+                        child: IgnorePointer(
+                          child: ExcludeSemantics(
+                            excluding: !feedbackVisible,
+                            child: FractionalTranslation(
+                              translation: Offset(0, .35 * (1 - progress)),
+                              child: Opacity(opacity: progress, child: child),
+                            ),
+                          ),
+                        ),
+                      ),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: colors.balance,
+                            borderRadius: LedgerSpace.pill,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: LedgerSpace.md,
+                              vertical: LedgerSpace.sm,
+                            ),
+                            child: Text(
+                              widget.preview
+                                  ? context.strings.entryReviewed
+                                  : context.strings.entrySaved,
+                              style: LedgerType.body(colors.balanceInk),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 }

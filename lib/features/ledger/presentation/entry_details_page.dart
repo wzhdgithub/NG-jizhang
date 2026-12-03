@@ -1,3 +1,5 @@
+import 'package:accounting/app/router/ledger_shared_surface.dart';
+import 'package:accounting/features/ledger/presentation/ledger_details_route.dart';
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
@@ -19,6 +21,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:prism_ui/icons/glyph_icon.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 class LiveEntryDetailsPage extends ConsumerStatefulWidget {
   const LiveEntryDetailsPage({super.key, required this.id});
@@ -72,44 +75,54 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
   @override
   Widget build(BuildContext context) {
     final strings = context.strings;
-    final provider = ledgerDetailsProvider(widget.id);
+    final provider = ledgerDetailDataProvider(widget.id);
     final result = ref.watch(provider);
     final moved = ref.watch(entryMovedProvider(widget.id)).value ?? false;
+    final entry = result.value?.entry;
+    final refund =
+        !moved &&
+            entry != null &&
+            entry.deletedAt == null &&
+            entry.plan.kind == TransactionKind.expense
+        ? ref.watch(entryRefundCapacityProvider(entry.id))
+        : null;
+    final animation = ModalRoute.of(context)?.animation;
     return LedgerScroll(
+      sharedSurface: true,
       heading: PageHeading(
         title: strings.details,
         onBack: () => ledgerBack(context),
         compact: true,
       ),
       children: [
-        LedgerResult(
-          value: result,
-          retry: () => ref.invalidate(provider),
-          builder: (entry) => entry == null
-              ? Text(strings.entryMissing)
-              : Consumer(
-                  builder: (context, ref, _) {
-                    final catalogProvider = catalogForBookProvider(
-                      entry.bookId,
-                    );
-                    final refundAvailable =
-                        !moved &&
-                            entry.deletedAt == null &&
-                            entry.plan.kind == TransactionKind.expense
-                        ? ref.watch(entryRefundCapacityProvider(entry.id))
-                        : null;
-                    return LedgerResult(
-                      value: ref.watch(catalogProvider),
-                      retry: () => ref.invalidate(catalogProvider),
-                      builder: (catalog) => _content(
-                        entry,
-                        catalog,
-                        moved: moved,
-                        refundAvailable: refundAvailable,
-                      ),
-                    );
-                  },
-                ),
+        AnimatedBuilder(
+          animation: animation ?? kAlwaysCompleteAnimation,
+          builder: (context, child) =>
+              !result.hasValue && animation?.isCompleted == false
+              ? const SizedBox.shrink()
+              : child!,
+          child: LedgerResult(
+            value: result,
+            retainOnRefresh: true,
+            retry: () {
+              final details = ledgerDetailsProvider(widget.id);
+              final bookId = ref.read(details).value?.bookId;
+              ref.invalidate(details);
+              if (bookId != null) {
+                ref.invalidate(catalogForBookProvider(bookId));
+              }
+              ref.invalidate(provider);
+            },
+            builder: (data) {
+              if (data == null) return Text(strings.entryMissing);
+              return _content(
+                data.entry,
+                data.catalog,
+                moved: moved,
+                refundAvailable: refund,
+              );
+            },
+          ),
         ),
       ],
     );
@@ -167,82 +180,179 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
     final tint = profile == null
         ? colors.accent
         : ledgerTint(context, profile.decoration.tint);
+    final badge = LedgerBadgeStyle(
+      glyph,
+      tint,
+      tint.withValues(alpha: .12),
+      26,
+    );
+    final canRefund = refundAvailable != null;
+    final showTools =
+        !deleted &&
+        (kind == TransactionKind.expense || kind == TransactionKind.income);
+    final account = first == null
+        ? null
+        : accountById[first.accountId]?.name ?? first.currency.code;
+    final hasExchange = postings.any(
+      (posting) =>
+          posting.currency != catalog.book.currency && posting.rate != null,
+    );
+
+    Widget anchor(LedgerSharedSlot slot, Widget child) => deleted || moved
+        ? child
+        : LedgerSharedElement(slot, destination: true, child: child);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LedgerPanel(
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            LedgerSpace.sm,
+            LedgerSpace.sm,
+            LedgerSpace.sm,
+            LedgerSpace.md,
+          ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: tint.withValues(alpha: .12),
-                      borderRadius: LedgerSpace.tile,
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(LedgerSpace.xs),
-                      child: GlyphIcon(glyph, color: tint, size: 20),
+              LedgerSharedElement(
+                LedgerSharedSlot.badge,
+                destination: !deleted && !moved,
+                badge: badge,
+                radius: 16,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: badge.fill,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: SizedBox.square(
+                    dimension: 52,
+                    child: Center(
+                      child: GlyphIcon(glyph, size: badge.size, color: tint),
                     ),
                   ),
-                  const SizedBox(width: LedgerSpace.xs),
-                  Expanded(
-                    child: Semantics(
-                      header: true,
-                      child: Text(
-                        categoryLabel,
-                        style: LedgerType.section(colors.ink),
-                      ),
-                    ),
+                ),
+              ),
+              const SizedBox(height: LedgerSpace.xs),
+              Semantics(
+                header: true,
+                child: anchor(
+                  LedgerSharedSlot.category,
+                  Text(
+                    categoryLabel,
+                    textAlign: TextAlign.center,
+                    style: LedgerType.item(colors.ink),
                   ),
-                ],
+                ),
               ),
               if (first != null) ...[
-                const SizedBox(height: LedgerSpace.xs),
-                LedgerMotionAmount(
-                  amount(first),
-                  style: LedgerType.amount(
-                    colors.ink,
-                    size: 36,
-                    emphasized: true,
+                const SizedBox(height: LedgerSpace.xxs),
+                anchor(
+                  LedgerSharedSlot.amount,
+                  LedgerMotionAmount(
+                    amount(first),
+                    style: LedgerType.amount(
+                      colors.ink,
+                      size: 38,
+                      emphasized: true,
+                    ),
+                    animate: !AmountPrivacy.hides(context),
+                    textAlign: TextAlign.center,
                   ),
-                  animate: !AmountPrivacy.hides(context),
                 ),
               ],
+              const SizedBox(height: LedgerSpace.xs),
               Wrap(
                 spacing: LedgerSpace.xs,
+                runSpacing: LedgerSpace.xxs,
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  if (category != null)
+                  if (category != null && kind == TransactionKind.refund)
                     Text(kindLabel, style: LedgerType.label(colors.muted)),
+                  if (account != null && kind != TransactionKind.transfer)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        GlyphIcon(
+                          LedgerGlyphs.wallet,
+                          color: colors.muted,
+                          size: 14,
+                        ),
+                        const SizedBox(width: LedgerSpace.xxs),
+                        Flexible(
+                          child: Text(
+                            account,
+                            style: LedgerType.label(colors.muted),
+                          ),
+                        ),
+                      ],
+                    ),
                   Text(
                     ledgerDate(entry.occurredAt),
                     style: LedgerType.label(colors.muted),
+                    textAlign: TextAlign.center,
                   ),
                 ],
               ),
             ],
           ),
         ),
-        const SizedBox(height: LedgerSpace.sm),
-        LedgerSection(
-          duration: LedgerMotion.quick,
-          child: LedgerMotionSwap(
-            alignment: AlignmentDirectional.topStart,
-            child: _message == null
-                ? const SizedBox.shrink()
-                : Padding(
-                    key: ValueKey(_message),
-                    padding: const EdgeInsets.only(bottom: LedgerSpace.sm),
-                    child: Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        _message!,
-                        style: LedgerType.body(colors.accent),
-                      ),
+        if (!moved && !deleted && (canEdit || canRefund)) ...[
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (canEdit)
+                  Expanded(
+                    child: LedgerButton(
+                      label: strings.editEntry,
+                      glyph: LedgerGlyphs.edit,
+                      primary: true,
+                      onPressed: _busy
+                          ? null
+                          : () => context.push('/edit/${entry.id}'),
                     ),
                   ),
+                if (canEdit && canRefund) const SizedBox(width: LedgerSpace.xs),
+                if (canRefund)
+                  Expanded(
+                    child: LedgerButton(
+                      label: strings.refund,
+                      glyph: LedgerGlyphs.transfer,
+                      onPressed: _busy || refundAvailable.value != true
+                          ? null
+                          : () => context.push('/refund/${entry.id}'),
+                    ),
+                  ),
+              ],
+            ),
           ),
+          if (refundAvailable?.value == false)
+            Padding(
+              padding: const EdgeInsets.only(top: LedgerSpace.xs),
+              child: Text(
+                strings.fullyRefunded,
+                textAlign: TextAlign.end,
+                style: LedgerType.label(colors.muted),
+              ),
+            ),
+          const SizedBox(height: LedgerSpace.md),
+        ],
+        LedgerMotionSwap(
+          alignment: AlignmentDirectional.topStart,
+          child: _message == null
+              ? const SizedBox.shrink()
+              : Padding(
+                  key: ValueKey(_message),
+                  padding: const EdgeInsets.only(bottom: LedgerSpace.xs),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _message!,
+                      style: LedgerType.body(colors.accent),
+                    ),
+                  ),
+                ),
         ),
         if (moved)
           LedgerStatus(strings.movedBill, style: LedgerType.body(colors.muted))
@@ -253,105 +363,66 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
             primary: true,
             onPressed: _busy ? null : () => _change(entry, restore: true),
           ),
-        const SizedBox(height: LedgerSpace.sm),
-        LedgerPanel(
-          inset: const EdgeInsets.symmetric(
-            horizontal: LedgerSpace.md,
-            vertical: LedgerSpace.xs,
-          ),
-          child: Column(
-            children: [
-              for (var index = 0; index < postings.length; index++) ...[
-                DetailValue(
-                  kind == TransactionKind.transfer
-                      ? index == 0
-                            ? strings.fromAccount
-                            : strings.toAccount
-                      : strings.wallet,
-                  accountById[postings[index].accountId]?.name ??
-                      postings[index].currency.code,
-                  animateValue: true,
+        if (kind == TransactionKind.transfer || hasExchange)
+          for (final (index, posting) in postings.indexed) ...[
+            if (kind == TransactionKind.transfer)
+              DetailValue(
+                index == 0 ? strings.fromAccount : strings.toAccount,
+                accountById[posting.accountId]?.name ?? posting.currency.code,
+              ),
+            if (index != 0)
+              DetailValue(
+                strings.receivedAmount,
+                amount(posting),
+                monetary: true,
+              ),
+            if (posting.currency != catalog.book.currency &&
+                posting.rate != null) ...[
+              DetailValue(
+                strings.bookValue,
+                visibleLedgerMoney(
+                  context,
+                  catalog.book.currency,
+                  BigInt.from(entryDisplayMinor(kind, posting.bookMinor)),
+                  strings.localeName,
                 ),
-                if (index != 0)
-                  DetailValue(
-                    strings.receivedAmount,
-                    amount(postings[index]),
-                    monetary: true,
-                    animateValue: true,
-                  ),
-                if (postings[index].currency != catalog.book.currency &&
-                    postings[index].rate != null) ...[
-                  DetailValue(
-                    strings.bookValue,
-                    visibleLedgerMoney(
+                monetary: true,
+              ),
+              DetailValue(
+                strings.exchangeRate,
+                '${posting.rate!.numerator}/${posting.rate!.denominator}',
+              ),
+            ],
+          ],
+        if ((entry.memo ?? '').isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: LedgerSpace.sm),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(strings.note, style: LedgerType.label(colors.muted)),
+                const SizedBox(height: LedgerSpace.xxs),
+                Text(entry.memo!, style: LedgerType.body(colors.ink)),
+              ],
+            ),
+          ),
+        if (entry.plan.allocations.length > 1) ...[
+          SectionHeading(strings.splitBreakdown),
+          for (final allocation in entry.plan.allocations)
+            DetailValue(
+              key: ValueKey(allocation.categoryId),
+              catalog.categories[allocation.categoryId]?.name ??
+                  strings.category,
+              first == null
+                  ? '—'
+                  : visibleLedgerMoney(
                       context,
-                      catalog.book.currency,
-                      BigInt.from(
-                        entryDisplayMinor(kind, postings[index].bookMinor),
-                      ),
+                      first.currency,
+                      BigInt.from(allocation.minor).abs(),
                       strings.localeName,
                     ),
-                    animateValue: true,
-                    monetary: true,
-                  ),
-                  DetailValue(
-                    strings.exchangeRate,
-                    '${postings[index].rate!.numerator}/${postings[index].rate!.denominator}',
-                  ),
-                ],
-              ],
-              if ((entry.memo ?? '').isNotEmpty)
-                DetailValue(strings.note, entry.memo!, animateValue: true),
-              if (entry.plan.allocations.length > 1)
-                SectionHeading(strings.splitBreakdown),
-              if (entry.plan.allocations.length > 1)
-                for (final allocation in entry.plan.allocations)
-                  DetailValue(
-                    key: ValueKey(allocation.categoryId),
-                    catalog.categories[allocation.categoryId]?.name ??
-                        strings.category,
-                    first == null
-                        ? '—'
-                        : visibleLedgerMoney(
-                            context,
-                            first.currency,
-                            BigInt.from(allocation.minor).abs(),
-                            strings.localeName,
-                          ),
-                    animateValue: true,
-                    monetary: true,
-                  ),
-            ],
-          ),
-        ),
-        EntryTagSection(entry),
-        if (!moved && !deleted && (canEdit || refundAvailable != null)) ...[
-          SectionHeading(strings.entryActions),
-          LedgerActionGroup(
-            children: [
-              if (canEdit)
-                LedgerOption(
-                  title: strings.editEntry,
-                  glyph: LedgerGlyphs.edit,
-                  onPressed: _busy
-                      ? null
-                      : () => context.push('/edit/${entry.id}'),
-                ),
-              if (refundAvailable != null)
-                LedgerOption(
-                  title: strings.refund,
-                  subtitle: refundAvailable.value == false
-                      ? strings.fullyRefunded
-                      : null,
-                  glyph: LedgerGlyphs.transfer,
-                  onPressed: _busy || refundAvailable.value != true
-                      ? null
-                      : () => context.push('/refund/${entry.id}'),
-                ),
-              if (kind == TransactionKind.expense)
-                EntryReimbursement(entry, catalog),
-            ],
-          ),
+              monetary: true,
+            ),
         ],
         if (entry.plan.originalId case final String original)
           LedgerOption(
@@ -359,26 +430,77 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
             glyph: LedgerGlyphs.book,
             onPressed: () => context.push('/details/$original'),
           ),
+        if (!moved && !deleted && kind == TransactionKind.expense)
+          EntryReimbursement(entry, catalog),
+        EntryTagSection(entry),
         if (!moved) EntryAttachments(entry),
-        if (!deleted &&
-            (kind == TransactionKind.expense ||
-                kind == TransactionKind.income)) ...[
-          SectionHeading(strings.entryTools),
-          LedgerActionGroup(children: [EntryPresetActions(entry)]),
-        ],
+        if (showTools) _EntryTools(entry, busy: _busy),
         if (!moved && !deleted) ...[
           const SizedBox(height: LedgerSpace.md),
-          LedgerRule(),
-          const SizedBox(height: LedgerSpace.xs),
-          LedgerOption(
-            title: strings.deleteEntry,
-            glyph: LedgerGlyphs.delete,
-            iconColor: colors.warm,
-            compact: true,
-            onPressed: _busy ? null : () => _change(entry, restore: false),
+          const LedgerRule(),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: prism.PressSurface(
+              fill: const Color(0x00000000),
+              shape: RoundedRectangleBorder(borderRadius: LedgerSpace.control),
+              minimum: const BoxConstraints(
+                minHeight: LedgerSpace.controlHeight,
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: LedgerSpace.xs),
+              onPressed: _busy ? null : () => _change(entry, restore: false),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  GlyphIcon(LedgerGlyphs.delete, size: 18, color: colors.warm),
+                  const SizedBox(width: LedgerSpace.xs),
+                  Flexible(
+                    child: Text(
+                      strings.deleteEntry,
+                      style: LedgerType.body(colors.warm),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ],
       ],
     );
   }
+}
+
+class _EntryTools extends StatefulWidget {
+  const _EntryTools(this.entry, {required this.busy});
+
+  final LedgerTransaction entry;
+  final bool busy;
+
+  @override
+  State<_EntryTools> createState() => _EntryToolsState();
+}
+
+class _EntryToolsState extends State<_EntryTools> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: LedgerSpace.sm),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LedgerOption(
+          title: context.strings.entryTools,
+          glyph: LedgerGlyphs.book,
+          compact: true,
+          expanded: _expanded,
+          onPressed: widget.busy
+              ? null
+              : () => setState(() => _expanded = !_expanded),
+        ),
+        LedgerSection(
+          child: _expanded ? EntryPresetActions(widget.entry) : null,
+        ),
+      ],
+    ),
+  );
 }
