@@ -301,18 +301,21 @@ class LedgerIconButton extends StatelessWidget {
       enabled: onPressed != null,
       excludeSemantics: true,
       onTap: onPressed,
-      child: prism.PressSurface(
-        fill: quiet ? const Color(0x00000000) : colors.surface,
-        shape: prism.AppShape.full,
-        side: quiet ? BorderSide.none : BorderSide(color: colors.line),
-        onPressed: onPressed,
-        child: SizedBox.square(
-          dimension: LedgerSpace.controlHeight,
-          child: Center(
-            child: GlyphIcon(
-              glyph,
-              size: 20,
-              color: onPressed == null ? colors.muted : colors.ink,
+      child: LedgerPressFeedback(
+        enabled: onPressed != null,
+        child: prism.PressSurface(
+          fill: quiet ? const Color(0x00000000) : colors.surface,
+          shape: prism.AppShape.full,
+          side: quiet ? BorderSide.none : BorderSide(color: colors.line),
+          onPressed: onPressed,
+          child: SizedBox.square(
+            dimension: LedgerSpace.controlHeight,
+            child: Center(
+              child: GlyphIcon(
+                glyph,
+                size: 20,
+                color: onPressed == null ? colors.muted : colors.ink,
+              ),
             ),
           ),
         ),
@@ -360,35 +363,38 @@ class LedgerButton extends StatelessWidget {
       textAlign: TextAlign.center,
       style: LedgerType.body(ink),
     );
-    return prism.PressSurface(
-      fill: enabled && danger
-          ? colors.warm.withValues(alpha: .08)
-          : enabled && primary
-          ? colors.accent
-          : colors.surface,
-      shape: RoundedRectangleBorder(borderRadius: LedgerSpace.control),
-      side: danger && enabled
-          ? BorderSide(color: colors.warm.withValues(alpha: .45))
-          : primary && enabled
-          ? BorderSide.none
-          : BorderSide(color: colors.line),
-      padding: padding,
-      minimum: const BoxConstraints(minHeight: LedgerSpace.controlHeight),
-      onPressed: onPressed,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          if (glyph != null) ...[
-            GlyphIcon(glyph!, color: ink, size: 19),
-            const SizedBox(width: LedgerSpace.xs),
+    return LedgerPressFeedback(
+      enabled: enabled,
+      child: prism.PressSurface(
+        fill: enabled && danger
+            ? colors.warm.withValues(alpha: .08)
+            : enabled && primary
+            ? colors.accent
+            : colors.surface,
+        shape: RoundedRectangleBorder(borderRadius: LedgerSpace.control),
+        side: danger && enabled
+            ? BorderSide(color: colors.warm.withValues(alpha: .45))
+            : primary && enabled
+            ? BorderSide.none
+            : BorderSide(color: colors.line),
+        padding: padding,
+        minimum: const BoxConstraints(minHeight: LedgerSpace.controlHeight),
+        onPressed: onPressed,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (glyph != null) ...[
+              GlyphIcon(glyph!, color: ink, size: 19),
+              const SizedBox(width: LedgerSpace.xs),
+            ],
+            Flexible(
+              child: animateLabel && !AmountPrivacy.hides(context)
+                  ? LedgerMotionSwap(child: text)
+                  : text,
+            ),
           ],
-          Flexible(
-            child: animateLabel && !AmountPrivacy.hides(context)
-                ? LedgerMotionSwap(child: text)
-                : text,
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -633,8 +639,15 @@ class LedgerOption extends StatelessWidget {
             trailing!,
           ],
           if (pressed != null && (trailing == null || chevronWithTrailing))
-            Transform.rotate(
-              angle: expanded == true ? math.pi : 0,
+            TweenAnimationBuilder<double>(
+              tween: Tween(end: expanded == true ? math.pi : 0),
+              duration: LedgerMotion.duration(
+                context,
+                expanded == null ? Duration.zero : LedgerMotion.standard,
+              ),
+              curve: LedgerMotion.enter,
+              builder: (context, angle, child) =>
+                  Transform.rotate(angle: angle, child: child),
               child: GlyphIcon(
                 expanded == null ? Glyphs.chevronForward : Glyphs.chevronDown,
                 size: 17,
@@ -780,10 +793,12 @@ class LedgerPanel extends StatelessWidget {
     required this.child,
     this.inset = const EdgeInsets.all(LedgerSpace.md),
     this.elasticStrength = 0,
+    this.elasticDrag = true,
   });
   final Widget child;
   final EdgeInsetsGeometry inset;
   final double elasticStrength;
+  final bool elasticDrag;
 
   @override
   Widget build(BuildContext context) {
@@ -796,6 +811,7 @@ class LedgerPanel extends StatelessWidget {
         radius: LedgerSpace.panel,
         border: border,
         strength: elasticStrength,
+        draggable: elasticDrag,
         child: content,
       );
     }
@@ -838,7 +854,7 @@ class LedgerBalancePanel extends StatelessWidget {
     required this.breakdown,
     this.caption,
     this.dense = false,
-    this.elastic = false,
+    this.elastic = true,
   });
   final String label;
   final String value;

@@ -432,20 +432,13 @@ class LedgerResult<T> extends StatelessWidget {
   final bool retainOnRefresh;
   final bool _sliver;
 
-  Widget _status(BuildContext context, Widget widget) {
-    final child = TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: LedgerMotion.duration(context, LedgerMotion.quick),
-      curve: LedgerMotion.enter,
-      builder: (context, progress, child) => Opacity(
-        opacity: progress,
-        child: Transform.translate(
-          offset: Offset(0, 4 * (1 - progress)),
-          transformHitTests: false,
-          child: child,
-        ),
+  Widget _status(Widget widget) {
+    final child = Semantics(
+      liveRegion: true,
+      child: LedgerMotionSwap(
+        alignment: AlignmentDirectional.centerStart,
+        child: widget,
       ),
-      child: Semantics(liveRegion: true, child: widget),
     );
     return _sliver ? SliverToBoxAdapter(child: child) : child;
   }
@@ -454,10 +447,12 @@ class LedgerResult<T> extends StatelessWidget {
   Widget build(BuildContext context) => value.when(
     skipLoadingOnReload: retainOnRefresh,
     data: builder,
-    loading: () => _status(context, Text(context.strings.pleaseWait)),
+    loading: () => _status(
+      Text(context.strings.pleaseWait, key: const ValueKey('loading')),
+    ),
     error: (_, _) => _status(
-      context,
       Column(
+        key: const ValueKey('error'),
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(context.strings.loadFailure),

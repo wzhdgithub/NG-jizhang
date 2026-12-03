@@ -88,6 +88,19 @@ class _CapturePageState extends ConsumerState<CapturePage> {
               ? '${strings.captureReading}${_progress == null ? '' : ' ${_progress!.done}/${_progress!.total}'}'
               : _message,
         ),
+        LedgerSection(
+          child: switch (_progress) {
+            (:final done, :final total) when _scanning && total > 0 =>
+              LedgerProgress(
+                fraction: done / total,
+                label: strings.captureReading,
+                value: '$done/$total',
+                track: context.tones.line,
+                fill: context.tones.accent,
+              ),
+            _ => null,
+          },
+        ),
         if (_scanning && _progress != null)
           LedgerButton(
             label: strings.cancel,

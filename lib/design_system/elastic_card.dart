@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:accounting/design_system/motion.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
@@ -13,21 +14,23 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 class ElasticCard extends StatefulWidget {
   const ElasticCard({
     super.key,
-    required this.color,
-    required this.radius,
+    this.color,
+    this.radius = BorderRadius.zero,
     required this.child,
     this.border,
     this.clipContent = false,
     this.strength = 1,
+    this.draggable = true,
     this.holdToDrag,
     this.spring = LedgerMotion.cardSpring,
   }) : assert(strength >= 0 && strength <= 1);
 
-  final Color color;
+  final Color? color;
   final BorderRadius radius;
   final BoxBorder? border;
   final bool clipContent;
   final double strength;
+  final bool draggable;
   final SpringDescription spring;
 
   /// Allows a stationary hold to acquire a two-axis drag. Omit on cards with
@@ -42,6 +45,7 @@ class ElasticCard extends StatefulWidget {
 class _ElasticCardState extends State<ElasticCard>
     with SingleTickerProviderStateMixin {
   final _paint = ValueNotifier((press: 0.0, offset: Offset.zero));
+  final _shade = ValueNotifier(0.0);
   late final _ticker = createTicker(_tick);
   late final _lifecycle = AppLifecycleListener(
     onStateChange: _lifecycleChanged,
@@ -56,7 +60,9 @@ class _ElasticCardState extends State<ElasticCard>
       final distance = delta.distance;
       _target = distance == 0
           ? Offset.zero
-          : delta * ((1 - math.exp(-distance / 44)) / distance);
+          : delta *
+                ((1 - math.exp(-distance / LedgerMotion.cardResistance)) /
+                    distance);
       _startTicker();
     },
     onEnd: () {
@@ -136,6 +142,7 @@ class _ElasticCardState extends State<ElasticCard>
     _target = _velocity = Offset.zero;
     _pressVelocity = 0;
     _paint.value = (press: 0, offset: Offset.zero);
+    _shade.value = 0;
   }
 
   void _startTicker() {
@@ -175,6 +182,7 @@ class _ElasticCardState extends State<ElasticCard>
       _ticker.stop();
     }
     _paint.value = (press: amount, offset: offset);
+    _shade.value = amount.clamp(0.0, 1.0);
   }
 
   Matrix4 _transform(double width, double height) {
@@ -198,20 +206,23 @@ class _ElasticCardState extends State<ElasticCard>
 
   @override
   Widget build(BuildContext context) {
-    final decoration = _CardDecoration(
-      color: widget.color,
-      radius: widget.radius,
-      border: widget.border,
-      shade: () => _paint.value.press.clamp(0.0, 1.0) * .10,
-      dark: prism.Theme.of(context).brightness == Brightness.dark,
-      repaint: _paint,
-    );
-    final surface = RepaintBoundary(
-      child: CustomPaint(
-        painter: decoration,
-        child: RepaintBoundary(child: widget.child),
-      ),
-    );
+    final color = widget.color;
+    final decoration = color == null
+        ? null
+        : _CardDecoration(
+            color: color,
+            radius: widget.radius,
+            border: widget.border,
+            press: _shade,
+            strength: widget.strength,
+            dark: prism.Theme.of(context).brightness == Brightness.dark,
+          );
+    final content = RepaintBoundary(child: widget.child);
+    final surface = decoration == null
+        ? content
+        : RepaintBoundary(
+            child: CustomPaint(painter: decoration, child: content),
+          );
     return RawGestureDetector(
       behavior: HitTestBehavior.opaque,
       excludeFromSemantics: true,
@@ -220,12 +231,14 @@ class _ElasticCardState extends State<ElasticCard>
           () => _gesture,
           (recognizer) => recognizer
             ..gestureSettings = MediaQuery.maybeGestureSettingsOf(context)
-            ..holdToDrag = widget.holdToDrag,
+            ..holdToDrag = widget.holdToDrag
+            ..draggable = widget.draggable,
         ),
       },
       child: _ElasticTransform(
         motion: _paint,
         matrixForSize: _transform,
+        filter: widget.clipContent,
         child: widget.clipContent
             ? ClipRRect(borderRadius: widget.radius, child: surface)
             : surface,
@@ -241,6 +254,7 @@ class _ElasticCardState extends State<ElasticCard>
     _lifecycle.dispose();
     _ticker.dispose();
     _paint.dispose();
+    _shade.dispose();
     super.dispose();
   }
 }
@@ -250,25 +264,27 @@ class _ElasticTransform extends SingleChildRenderObjectWidget {
   const _ElasticTransform({
     required this.motion,
     required this.matrixForSize,
+    required this.filter,
     super.child,
   });
 
   final Listenable motion;
+  final bool filter;
   final Matrix4 Function(double width, double height) matrixForSize;
 
   @override
   RenderTransform createRenderObject(BuildContext context) =>
-      _RenderElasticTransform(motion, matrixForSize);
+      _RenderElasticTransform(motion, matrixForSize, filter);
 
   @override
   void updateRenderObject(
     BuildContext context,
     covariant _RenderElasticTransform renderObject,
-  ) => renderObject.update(matrixForSize);
+  ) => renderObject.update(matrixForSize, filter);
 }
 
 class _RenderElasticTransform extends RenderTransform {
-  _RenderElasticTransform(this._motion, this._matrixForSize)
+  _RenderElasticTransform(this._motion, this._matrixForSize, this._filter)
     : super(
         transform: Matrix4.identity(),
         alignment: Alignment.center,
@@ -278,8 +294,14 @@ class _RenderElasticTransform extends RenderTransform {
   final Listenable _motion;
   Matrix4 Function(double width, double height) _matrixForSize;
 
-  void update(Matrix4 Function(double width, double height) callback) {
+  bool _filter;
+
+  void update(
+    Matrix4 Function(double width, double height) callback,
+    bool filter,
+  ) {
     _matrixForSize = callback;
+    _filter = filter;
     _updateTransform();
   }
 
@@ -288,7 +310,9 @@ class _RenderElasticTransform extends RenderTransform {
       final matrix = _matrixForSize(size.width, size.height);
       transform = matrix;
       // Bilinear sampling keeps the original 1 dp rules continuous on tilt.
-      filterQuality = matrix.isIdentity() ? null : FilterQuality.low;
+      filterQuality = _filter && !matrix.isIdentity()
+          ? FilterQuality.low
+          : null;
     }
   }
 
@@ -316,22 +340,27 @@ class _CardDecoration extends CustomPainter {
     required this.color,
     required this.radius,
     required this.border,
-    required this.shade,
+    required this.press,
+    required this.strength,
     required this.dark,
-    required super.repaint,
-  });
+  }) : super(repaint: press);
 
   final Color color;
   final BorderRadius radius;
   final BoxBorder? border;
-  final double Function() shade;
+  final ValueListenable<double> press;
+  final double strength;
   final bool dark;
 
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
     final tint = dark ? const Color(0xFFFFFFFF) : const Color(0xFF000000);
-    final fill = Color.lerp(color, tint, shade() * (dark ? .45 : 1))!;
+    final fill = Color.lerp(
+      color,
+      tint,
+      press.value * .10 * strength * (dark ? .45 : 1),
+    )!;
     canvas.drawRRect(radius.toRRect(rect), Paint()..color = fill);
     border?.paint(canvas, rect, borderRadius: radius);
   }
@@ -341,6 +370,7 @@ class _CardDecoration extends CustomPainter {
       color != old.color ||
       radius != old.radius ||
       border != old.border ||
+      strength != old.strength ||
       dark != old.dark;
 }
 
@@ -378,6 +408,7 @@ class _CardGesture extends OneSequenceGestureRecognizer {
   final ValueChanged<Offset> onMove;
   final VoidCallback onEnd;
   Duration? holdToDrag;
+  var draggable = true;
   Timer? _deadline;
   int? _pointer;
   late Offset _origin;
@@ -399,7 +430,7 @@ class _CardGesture extends OneSequenceGestureRecognizer {
     _slop = computeHitSlop(event.kind, gestureSettings);
     _accepted = false;
     final hold = holdToDrag;
-    if (hold != null) {
+    if (draggable && hold != null) {
       _deadline = Timer(hold, () => resolve(GestureDisposition.accepted));
     }
     onDown();
@@ -413,14 +444,20 @@ class _CardGesture extends OneSequenceGestureRecognizer {
     }
     if (event is! PointerMoveEvent) return;
     final delta = event.localPosition - _origin;
-    if (!_accepted && delta.distance > _slop) {
-      if (delta.dx.abs() <= delta.dy.abs()) {
+    if (delta.distance > _slop) {
+      if (!draggable || (!_accepted && delta.dx.abs() <= delta.dy.abs())) {
         end();
         return;
       }
-      resolve(GestureDisposition.accepted);
+      if (!_accepted) resolve(GestureDisposition.accepted);
     }
-    if (_pointer != null) onMove(delta);
+    if (_pointer != null &&
+        draggable &&
+        delta.distance >= LedgerMotion.cardTravelSlop) {
+      onMove(delta);
+    } else if (_pointer != null && draggable) {
+      onMove(Offset.zero);
+    }
   }
 
   void end() {

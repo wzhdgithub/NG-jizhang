@@ -70,6 +70,18 @@ class _DataExchangeState extends ConsumerState<DataExchangePage> {
               ? (_busy ? strings.pleaseWait : _message)
               : '${_progress!.$1}/${_progress!.$2}',
         ),
+        LedgerSection(
+          child: switch (_progress) {
+            (final done, final total) when total > 0 => LedgerProgress(
+              fraction: done / total,
+              label: strings.confirmImport,
+              value: '$done/$total',
+              track: context.tones.line,
+              fill: context.tones.accent,
+            ),
+            _ => null,
+          },
+        ),
         LedgerResult(
           value: ref.watch(catalog),
           retry: () => ref.invalidate(catalog),

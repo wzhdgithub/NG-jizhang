@@ -163,7 +163,7 @@ String _grainLabel(AppLocalizations strings, ReportGrain grain) =>
       ReportGrain.year => strings.reportYearly,
     };
 
-class _ReportBody extends ConsumerWidget {
+class _ReportBody extends ConsumerStatefulWidget {
   const _ReportBody({
     required this.scope,
     required this.range,
@@ -180,15 +180,31 @@ class _ReportBody extends ConsumerWidget {
   final VoidCallback onGrain;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_ReportBody> createState() => _ReportBodyState();
+}
+
+class _ReportBodyState extends ConsumerState<_ReportBody> {
+  ({ReportRequest request, LedgerReport data})? _displayed;
+
+  @override
+  Widget build(BuildContext context) {
     final strings = context.strings;
-    final request = ledgerReportProvider((
-      scope: scope,
-      range: range,
-      grain: grain,
-    ));
+    final scope = widget.scope;
+    final grain = widget.grain;
+    final parameters = (scope: scope, range: widget.range, grain: grain);
+    final request = ledgerReportProvider(parameters);
+    final result = ref.watch(request);
+    if (_displayed?.request.scope != scope || result.hasError) {
+      _displayed = null;
+    }
+    if (result case AsyncData(:final value)) {
+      _displayed = (request: parameters, data: value);
+    }
+    final previous = _displayed;
+    final pending = result.isLoading && previous != null;
     return LedgerResult(
-      value: ref.watch(request),
+      key: ValueKey(scope),
+      value: pending ? AsyncData(previous.data) : result,
       retainOnRefresh: true,
       retry: () => ref.invalidate(request),
       builder: (report) {
@@ -198,18 +214,22 @@ class _ReportBody extends ConsumerWidget {
           String? category,
           String? account,
           CategoryKind? flow,
-        }) => context.push(
-          '/activity',
-          extra: ActivityFilter(
-            bookId: bookId ?? scope.bookId,
-            valuationCurrency: scope.currency.code,
-            categoryId: category,
-            accountId: account,
-            range: dates,
-            flow: flow,
-            includeCategoryChildren: false,
-          ),
-        );
+        }) {
+          if (pending) return;
+          context.push(
+            '/activity',
+            extra: ActivityFilter(
+              bookId: bookId ?? scope.bookId,
+              valuationCurrency: scope.currency.code,
+              categoryId: category,
+              accountId: account,
+              range: dates,
+              flow: flow,
+              includeCategoryChildren: false,
+            ),
+          );
+        }
+
         final spending = report.expenses;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -221,8 +241,9 @@ class _ReportBody extends ConsumerWidget {
                 currency: scope.currency,
                 points: report.points,
                 control: LedgerButton(
-                  label: _grainLabel(strings, grain),
-                  onPressed: onGrain,
+                  label: _grainLabel(strings, previous?.request.grain ?? grain),
+                  onPressed: widget.onGrain,
+                  animateLabel: true,
                 ),
                 onDrill: (point, flow) => open(point.range, flow: flow),
               ),
@@ -253,11 +274,13 @@ class _ReportBody extends ConsumerWidget {
               title: strings.reportComparison,
               glyph: LedgerGlyphs.calendar,
               compact: true,
-              expanded: showComparison,
-              onPressed: onCompare,
+              expanded: widget.showComparison,
+              onPressed: widget.onCompare,
             ),
             LedgerSection(
-              child: showComparison ? _Comparisons(report: report) : null,
+              child: widget.showComparison
+                  ? _Comparisons(report: report)
+                  : null,
             ),
             const SizedBox(height: LedgerSpace.sm),
             SectionHeading(strings.reportRank),
@@ -295,8 +318,13 @@ class _ReportBody extends ConsumerWidget {
                     ),
                   ),
                 ),
-                onOpen: (origin) =>
-                    openLedgerDetails(context, hit.entry.cursor.id, origin),
+                onOpen: pending
+                    ? null
+                    : (origin) => openLedgerDetails(
+                        context,
+                        hit.entry.cursor.id,
+                        origin,
+                      ),
               ),
             const SizedBox(height: LedgerSpace.lg),
             ReportTrend(
@@ -326,7 +354,11 @@ class _ReportBody extends ConsumerWidget {
             ),
             if (scope.bookId case final id?) ...[
               const SizedBox(height: LedgerSpace.lg),
-              _BudgetReport(bookId: id, currency: scope.currency, range: range),
+              _BudgetReport(
+                bookId: id,
+                currency: scope.currency,
+                range: previous?.request.range ?? widget.range,
+              ),
             ],
           ],
         );

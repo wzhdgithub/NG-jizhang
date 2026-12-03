@@ -171,3 +171,10 @@ go_router 间接解析到 `material_ui`、`cupertino_ui`，当前界面由 Flutt
 - Excel 97–2003 读取限 OLE/BIFF8。设置文件大小、解压规模、工作表、行和单元格上限。XLSX 文本字段以内联字符串保存，CSV 对风险前缀做转义。便携账单与完整备份有独立入口。[Microsoft BIFF 规范](https://download.microsoft.com/download/5/0/1/501ED102-E53F-4CE0-AA6B-B0F93629DDC6/Office/Excel97-2007BinaryFileFormat%28xls%29Specification.pdf)
 - SQLite v9 增加识图字段和本机候选图片表。图片清理按最后一个关联候选处理，并限制缓存总量为 24 MiB。快照从便携库清除识图内容和草稿，保留可供 v8 读取的归档结构。账务、删除标记及同步版本继续沿用现有表。
 - Tesseract、ML Kit 和 PaddleOCR 的非同平台性能数据不互相替代。生产继续使用已有 Tesseract 本地依赖。替换引擎须有更广泛的样本与设备证据。[ML Kit Android 文档](https://developers.google.cn/ml-kit/vision/text-recognition/v2/android?hl=en) · [PaddleOCR 模型文档](https://rapidai.github.io/RapidOCRDocs/main/en/model_list/)
+
+## 全局动效统一
+
+- 大型概览由 `LedgerBalancePanel` 统一提供双轴弹性。短横拖直接跟手，长按后可以沿纵向拖动，先发生的竖向滑动保留页面滚动权。小型卡片按尺寸降低形变。无底色的管理组使用原有表面的绘制变换，绘制范围与命中范围各自保持原有约束。
+- 跟手和压感复用 `LedgerMotion` 的幅度、时长与减弱动效。移动只改变变换，底色由单独的按压进度触发重绘。双线性采样限带裁切的主概览，平面目录使用普通变换。图表绘制区、输入焦点、原生键盘和玻璃底栏沿用自身控制链。
+- 统计区间及粒度切换时，在同一账本和币种内保持图表实例，采用上一个完整结果直到新查询返回。等待期间旧范围不会发起下钻。账本或币种改变及查询失败清除旧结果。金额遮蔽直接移除金额及进度的绘制。
+- 确定型进度按真实分子和总量绘制，共用于预算、账单导入和识图。备份、WebDAV 继续显示已知阶段和已有结果。动画不参与财务写入和任务提交。

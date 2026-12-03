@@ -301,7 +301,7 @@ void main() {
     }
   });
 
-  testWidgets('Android home elastic cards preserve budget taps and scrolling', (
+  testWidgets('Android elastic cards across tabs preserve taps and scrolling', (
     tester,
   ) async {
     final parent = await androidLedgerDirectory();
@@ -405,6 +405,42 @@ void main() {
         await reducedDrag.up();
         expect(find.byType(LedgerBudgetPage), findsNothing);
         await shot('dark-reduced');
+        await appearance.configure(
+          appearance: Appearance.light,
+          reduceMotion: false,
+        );
+        final dock = find.byType(LedgerDock);
+        for (final (tab, name) in [('统计', 'statistics'), ('资产', 'assets')]) {
+          await screen.tap(
+            find.descendant(of: dock, matching: find.text(tab)).first,
+          );
+          final overview = find.byType(LedgerBalancePanel);
+          await screen.see(overview);
+          final detail = find
+              .descendant(
+                of: overview,
+                matching: find.byType(LedgerMotionAmount),
+              )
+              .first;
+          final origin = tester.getCenter(detail);
+          final hold = await tester.startGesture(origin);
+          await tester.pump(
+            LedgerMotion.cardHold + const Duration(milliseconds: 50),
+          );
+          await hold.moveBy(const Offset(85, 65));
+          await tester.pumpAndSettle();
+          final pulled = tester.getCenter(detail);
+          expect(pulled.dx, greaterThan(origin.dx + 3));
+          expect(pulled.dy, greaterThan(origin.dy + 2));
+          await shot('$name-drag');
+          await hold.moveTo(origin - const Offset(85, 65));
+          await tester.pumpAndSettle();
+          expect(tester.getCenter(detail).dx, lessThan(origin.dx - 3));
+          await hold.cancel();
+          await tester.pumpAndSettle();
+          expect(tester.getCenter(detail), origin);
+          await shot('$name-restored');
+        }
         expect(tester.takeException(), isNull);
       } finally {
         await appearance.configure(

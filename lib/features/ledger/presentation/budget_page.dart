@@ -1,5 +1,6 @@
 import 'package:accounting/core/money/money.dart';
 import 'package:accounting/design_system/components.dart';
+import 'package:accounting/design_system/elastic_card.dart';
 import 'package:accounting/design_system/settings_controls.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
@@ -164,7 +165,7 @@ class BudgetShortcut extends ConsumerWidget {
       children: [
         if (featured)
           LedgerPanel(
-            elasticStrength: .85,
+            elasticStrength: LedgerMotion.compactCardStrength,
             inset: const EdgeInsets.symmetric(
               horizontal: LedgerSpace.sm,
               vertical: LedgerSpace.xs,
@@ -277,63 +278,66 @@ class _BudgetDetails extends StatelessWidget {
       minor,
       strings.localeName,
     );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SectionHeading(item.category ?? strings.totalBudget),
-        Text(
-          "${plan.monthly ? strings.monthlyBudget : strings.customBudget} · ${insightRangeLabel(range)}",
-          style: LedgerType.label(context.tones.muted),
-        ),
-        const SizedBox(height: LedgerSpace.sm),
-        BudgetProgress(
-          spent: item.spent,
-          total: available,
-          overspent: item.remaining.isNegative,
-        ),
-        if (item.remaining.isNegative && !AmountPrivacy.hides(context))
-          LedgerFormError(strings.budgetOverspent),
-        const SizedBox(height: LedgerSpace.sm),
-        LedgerMetrics(
-          metrics: [
-            LedgerMetric(strings.budgetSpent, amount(item.spent)),
-            LedgerMetric(strings.budgetAvailable, amount(available)),
-            LedgerMetric(strings.budgetRemaining, amount(item.remaining)),
-            if (plan.rollover)
-              LedgerMetric(strings.budgetCarry, amount(item.carried)),
-            if (item.daysLeft > 0)
-              LedgerMetric(strings.budgetDaily, amount(item.daily)),
-          ],
-        ),
-        const SizedBox(height: LedgerSpace.sm),
-        Wrap(
-          spacing: LedgerSpace.xs,
-          runSpacing: LedgerSpace.xs,
-          children: [
-            LedgerButton(label: strings.editBudget, onPressed: onEdit),
-            LedgerButton(
-              label: strings.reportSegment,
-              onPressed: () => context.push(
-                '/activity',
-                extra: ActivityFilter(
-                  bookId: plan.bookId,
-                  range: range,
-                  flow: CategoryKind.expense,
-                  categoryId: plan.categoryId,
-                  rawCategory:
-                      catalog.categoryProfiles[plan.categoryId]?.mergedId !=
-                      null,
+    return ElasticCard(
+      strength: LedgerMotion.compactCardStrength,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SectionHeading(item.category ?? strings.totalBudget),
+          Text(
+            "${plan.monthly ? strings.monthlyBudget : strings.customBudget} · ${insightRangeLabel(range)}",
+            style: LedgerType.label(context.tones.muted),
+          ),
+          const SizedBox(height: LedgerSpace.sm),
+          BudgetProgress(
+            spent: item.spent,
+            total: available,
+            overspent: item.remaining.isNegative,
+          ),
+          if (item.remaining.isNegative && !AmountPrivacy.hides(context))
+            LedgerFormError(strings.budgetOverspent),
+          const SizedBox(height: LedgerSpace.sm),
+          LedgerMetrics(
+            metrics: [
+              LedgerMetric(strings.budgetSpent, amount(item.spent)),
+              LedgerMetric(strings.budgetAvailable, amount(available)),
+              LedgerMetric(strings.budgetRemaining, amount(item.remaining)),
+              if (plan.rollover)
+                LedgerMetric(strings.budgetCarry, amount(item.carried)),
+              if (item.daysLeft > 0)
+                LedgerMetric(strings.budgetDaily, amount(item.daily)),
+            ],
+          ),
+          const SizedBox(height: LedgerSpace.sm),
+          Wrap(
+            spacing: LedgerSpace.xs,
+            runSpacing: LedgerSpace.xs,
+            children: [
+              LedgerButton(label: strings.editBudget, onPressed: onEdit),
+              LedgerButton(
+                label: strings.reportSegment,
+                onPressed: () => context.push(
+                  '/activity',
+                  extra: ActivityFilter(
+                    bookId: plan.bookId,
+                    range: range,
+                    flow: CategoryKind.expense,
+                    categoryId: plan.categoryId,
+                    rawCategory:
+                        catalog.categoryProfiles[plan.categoryId]?.mergedId !=
+                        null,
+                  ),
                 ),
               ),
-            ),
-            LedgerButton(
-              label: strings.deleteBudget,
-              onPressed: onRemove,
-              danger: true,
-            ),
-          ],
-        ),
-      ],
+              LedgerButton(
+                label: strings.deleteBudget,
+                onPressed: onRemove,
+                danger: true,
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
@@ -360,37 +364,12 @@ class BudgetProgress extends StatelessWidget {
     final parts = total <= BigInt.zero
         ? (spent > BigInt.zero ? BigInt.from(10000) : BigInt.zero)
         : limit * BigInt.from(10000) ~/ total;
-    final duration = LedgerMotion.duration(context, LedgerMotion.standard);
-    return Semantics(
+    return LedgerProgress(
       label: context.strings.budgetExecution,
       value: "${parts ~/ BigInt.from(100)}%",
-      child: ClipRRect(
-        borderRadius: LedgerSpace.pill,
-        child: ColoredBox(
-          color: context.tones.line,
-          child: SizedBox(
-            height: 7,
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TweenAnimationBuilder<double>(
-                tween: Tween(begin: 0, end: parts.toInt() / 10000),
-                duration: duration,
-                curve: LedgerMotion.enter,
-                builder: (context, width, child) => FractionallySizedBox(
-                  widthFactor: width,
-                  heightFactor: 1,
-                  child: child,
-                ),
-                child: AnimatedContainer(
-                  duration: duration,
-                  curve: LedgerMotion.enter,
-                  color: overspent ? context.tones.warm : context.tones.accent,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+      fraction: parts.toInt() / 10000,
+      track: context.tones.line,
+      fill: overspent ? context.tones.warm : context.tones.accent,
     );
   }
 }

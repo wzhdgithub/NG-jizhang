@@ -552,3 +552,34 @@ Android 15 模拟器使用 Impeller OpenGLES，60 Hz。静止六秒录得 0 帧�
 | `flutter build apk --debug --no-pub` | 普通开发包 `build/core-repair/app-debug.apk`，应用 ID 为 `dev.localfinance.accounting`，211,170,605 字节。通过 `zipalign -c -P 16 4`。SHA-256 为 `DFE1479EC76393D9CD65F1B0FF51DE538CFEA50296F0B9D0DD792C8226BC61E6`。 |
 
 WebDAV 以回环 TLS 验证读写、探针清理、全量备份和恢复、认证失败及重试，通过主机测试验证移动网络和 VPN 分类下的手动请求、自动仅 Wi-Fi 和默认网络切换。真实坚果云账户、运营商网络及实际 VPN 转发仍待验收。OCR 对照实验覆盖两张指定截图。低质量和长截图、其他支付平台及银行凭证的原始样本矩阵待补。账单文件可迁移可辨识的分录和目录信息，附件、周期规则及报销状态通过完整备份迁移。
+
+## 全局动效统一
+
+2026-12-03，基线 `e06f23d`，Flutter 3.50.1。覆盖审查和各项取舍见 [动效矩阵](MOTION_AUDIT.md#全局动效复审--2026-12-03)。所有采集产物均在本地 `build/global-motion/`。
+
+| 检查 | 结果 |
+| --- | --- |
+| `dart format --output=none --set-exit-if-changed lib test integration_test`、`flutter analyze --no-pub`、`git diff --check` | 格式、静态分析和差异检查通过。相对基线的 `ledger_dock.dart`、`ledger_glass.dart`、`ledger_shell.dart` 差异为空。 |
+| `flutter test --no-pub --reporter expanded` | 123 项通过，2 个本机私有样本用例跳过。预算比例限制与隐私遮蔽、弹性卡竞争、图表拖动取消及账单撤销继续通过。 |
+| `flutter test --no-pub --no-uninstall --no-enable-impeller --dds-port 48177 --dart-define=ACCOUNTING_SETTINGS_SANDBOX=true --dart-define=MOTION_SCREENSHOTS=true integration_test/release_suite.dart -d emulator-5574 --reporter expanded` | Android 15，390×844 mdpi，12/12。使用独立 `dev.localfinance.accounting.settingsqa` 包和临时库。早期模拟器断连与重新启动时包服务尚未就绪，待系统启动完成后全套通过。 |
+| `flutter build apk --debug --no-pub --target-platform android-arm,android-arm64,android-x64` | 普通开发包 `app-debug.apk`，211,175,105 字节，安装、冷启动与 `zipalign -c -P 16 4` 通过。SHA-256 为 `0EE8827E3220C75A00CCF28DF9E6182360F553AEAB13BC33DDBEC24D22950CDC`。 |
+| `flutter build apk --profile --no-pub --target-platform android-x64 -t tool/performance_main.dart` | 独立 `dev.localfinance.accounting.benchmark` 包 `app-profile.apk`，SHA-256 为 `DA1957982AA1F7DB6BF5867AE7F33D519A47B7E3C73B1B489B400C9B51A1098F`。 |
+
+### 影像和交互
+
+- `emulator/global-motion.mp4` 为原生录屏。检查首页、统计、资产的按压、换向和松手回弹。统计与资产的回弹前后概览区域分别逐像素相同。`coverage-keyframes.jpg` 与 `android-shots/` 的额外帧来自隔离测试，含真实合成支出、长按拖动、取消后恢复、预测性返回中段及深色减弱动效。
+- 真机录屏为 1080×2340。统计和资产回弹后的概览裁切区与按压前逐像素一致。另核对 `redmi/report-motion.mp4` 的日、周粒度往返，查询切换后图表衔接。`redmi/report-keyframes.jpg` 包含选择浮层、图表转换和落位。
+- 模拟器操作回归覆盖预算卡片横拖无误跳、竖滑列表、预算点按、统计和资产连续换向及取消。整套回归同时覆盖快记、编辑、退款、模板、报销、日历与筛选、账本切换、统计下钻、备份与原生 OCR。
+
+### Profile 帧时序
+
+使用现有 `ext.accounting.profile` 收集 Flutter FrameTiming。在五秒静止窗口后，用原生触摸事件执行首页概览、预算、统计和资产的按住、双轴换向、松手、重新接管与取消，并切换 Tab 和划动趋势区。录屏和帧时序分开采集。超预算表示该帧至少一个阶段耗时超过设备帧预算。
+
+| 设备 / 渲染器 | 交互帧 | 构建 P95 | 光栅 P95 | 超预算 | 静止帧 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Android 15 模拟器，60 Hz，SwiftShader ANGLE / Impeller OpenGLES | 330 | 5.57 ms | 31.31 ms | 164 | 0 |
+| Redmi K20 Pro，Android 14，90 Hz，Impeller OpenGLES，十万笔合成账本 | 815 | 2.99 ms | 10.30 ms | 13 | 0 |
+
+- 逐设备的 `profile-active.json`、`profile-idle.json`、`global-motion.mp4` 和 `keyframes.jpg` 位于 `emulator/` 与 `redmi/`。模拟器使用已有的合成转账，真机使用独立性能账本。60 Hz 软件渲染仍有较多超预算帧，90 Hz 真机也有 13 个超预算帧。两组负载与渲染器各异。
+- 实机 ARM64 Profile 使用 Gradle `:app:assembleProfile --offline`，指定 `tool/performance_main.dart` 和 `android-arm64`。镜像依赖解析超时后，临时 Maven 仓仅提供本机已有、版本匹配的 Flutter ARM64 引擎。仓库及全局构建配置沿用。产物 `app-profile-arm64.apk` 的 SHA-256 为 `EEF7EB2F453BE381922C1466A348E14B9F5579CA7EA38FE6D2EB8A0E6F31B0A3`。
+- Profile 与整套 Android 回归后修正了账单导入进度的屏幕阅读器标签，最终 Debug APK 和主机检查包含此调整。逐页录屏、实体机 60/120 Hz、低端 GPU、厂商预测性返回差异与实际功耗仍待测。真实 WebDAV、外部授权和系统文件窗口的动画由已有平台流程负责。

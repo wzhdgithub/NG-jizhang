@@ -1,4 +1,5 @@
 import 'package:accounting/design_system/components.dart';
+import 'package:accounting/design_system/elastic_card.dart';
 import 'package:accounting/design_system/glass/ledger_dock.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
@@ -51,7 +52,9 @@ class LedgerPortfolioPage extends ConsumerWidget {
           retry: () => ref.invalidate(request),
           builder: (catalog) {
             return LedgerResult(
+              key: ValueKey(catalog.book.id),
               value: values!,
+              retainOnRefresh: true,
               retry: () => ref.invalidate(portfolioRequest!),
               builder: (portfolio) => Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -83,39 +86,47 @@ class LedgerPortfolioPage extends ConsumerWidget {
                             for (final balance in portfolio.balances.where(
                               (item) => item.wallet.account.kind == side,
                             )) ...[
-                              LedgerOption(
+                              ElasticCard(
                                 key: ValueKey(balance.wallet.account.id),
-                                title: balance.wallet.account.name,
-                                subtitle: _walletSubtitle(context, balance),
-                                glyph: _walletGlyph(balance.wallet.type),
-                                iconColor: _walletTone(
-                                  context,
-                                  balance.wallet.type,
-                                ),
-                                chevronWithTrailing: true,
-                                trailing: Flexible(
-                                  child: Align(
-                                    alignment: AlignmentDirectional.centerEnd,
-                                    child: LedgerMotionAmount(
-                                      visibleLedgerMoney(
-                                        context,
-                                        balance.wallet.account.currency,
-                                        balance.economicMinor,
-                                        strings.localeName,
+                                strength: LedgerMotion.rowCardStrength,
+                                child: LedgerOption(
+                                  showPressEffect: !LedgerMotion.enabled(
+                                    context,
+                                  ),
+                                  title: balance.wallet.account.name,
+                                  subtitle: _walletSubtitle(context, balance),
+                                  glyph: _walletGlyph(balance.wallet.type),
+                                  iconColor: _walletTone(
+                                    context,
+                                    balance.wallet.type,
+                                  ),
+                                  chevronWithTrailing: true,
+                                  trailing: Flexible(
+                                    child: Align(
+                                      alignment: AlignmentDirectional.centerEnd,
+                                      child: LedgerMotionAmount(
+                                        visibleLedgerMoney(
+                                          context,
+                                          balance.wallet.account.currency,
+                                          balance.economicMinor,
+                                          strings.localeName,
+                                        ),
+                                        style: LedgerType.amount(
+                                          !hidden &&
+                                                  balance
+                                                      .economicMinor
+                                                      .isNegative
+                                              ? context.tones.warm
+                                              : context.tones.ink,
+                                        ),
+                                        animate: !AmountPrivacy.hides(context),
+                                        textAlign: TextAlign.end,
                                       ),
-                                      style: LedgerType.amount(
-                                        !hidden &&
-                                                balance.economicMinor.isNegative
-                                            ? context.tones.warm
-                                            : context.tones.ink,
-                                      ),
-                                      animate: !AmountPrivacy.hides(context),
-                                      textAlign: TextAlign.end,
                                     ),
                                   ),
-                                ),
-                                onPressed: () => context.push(
-                                  '/wallet/${balance.wallet.account.id}',
+                                  onPressed: () => context.push(
+                                    '/wallet/${balance.wallet.account.id}',
+                                  ),
                                 ),
                               ),
                               const LedgerRule(),
@@ -220,7 +231,9 @@ class WalletDetailsPage extends ConsumerWidget {
           retry: () => ref.invalidate(request),
           builder: (catalog) {
             return LedgerResult(
+              key: ValueKey(catalog.book.id),
               value: values!,
+              retainOnRefresh: true,
               retry: () => ref.invalidate(portfolioRequest!),
               builder: (portfolio) {
                 final balance = portfolio.balances
@@ -294,56 +307,64 @@ class _WalletBody extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionHeading(
-          account.name,
-          trailing: wallet.archived
-              ? strings.archivedItem
-              : walletLabel(strings, wallet.type),
+        ElasticCard(
+          strength: LedgerMotion.compactCardStrength,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SectionHeading(
+                account.name,
+                trailing: wallet.archived
+                    ? strings.archivedItem
+                    : walletLabel(strings, wallet.type),
+              ),
+              DetailValue(
+                strings.balance,
+                visibleLedgerMoney(
+                  context,
+                  account.currency,
+                  balance.minor,
+                  strings.localeName,
+                ),
+                animateValue: true,
+                monetary: true,
+              ),
+              if (wallet.limitMinor case final limit?) ...[
+                DetailValue(
+                  strings.creditLimit,
+                  visibleLedgerMoney(
+                    context,
+                    account.currency,
+                    BigInt.from(limit),
+                    strings.localeName,
+                  ),
+                  animateValue: true,
+                  monetary: true,
+                ),
+                DetailValue(
+                  strings.availableCredit,
+                  visibleLedgerMoney(
+                    context,
+                    account.currency,
+                    BigInt.from(limit) - balance.minor,
+                    strings.localeName,
+                  ),
+                  animateValue: true,
+                  monetary: true,
+                ),
+              ],
+              if (wallet.statementDay case final day?)
+                DetailValue(strings.statementDay, day.toString()),
+              if (wallet.paymentDay case final day?) ...[
+                DetailValue(strings.paymentDay, day.toString()),
+                DetailValue(
+                  strings.nextPayment,
+                  ledgerDay(nextMonthlyPayment(DateTime.now(), day)),
+                ),
+              ],
+            ],
+          ),
         ),
-        DetailValue(
-          strings.balance,
-          visibleLedgerMoney(
-            context,
-            account.currency,
-            balance.minor,
-            strings.localeName,
-          ),
-          animateValue: true,
-          monetary: true,
-        ),
-        if (wallet.limitMinor case final limit?) ...[
-          DetailValue(
-            strings.creditLimit,
-            visibleLedgerMoney(
-              context,
-              account.currency,
-              BigInt.from(limit),
-              strings.localeName,
-            ),
-            animateValue: true,
-            monetary: true,
-          ),
-          DetailValue(
-            strings.availableCredit,
-            visibleLedgerMoney(
-              context,
-              account.currency,
-              BigInt.from(limit) - balance.minor,
-              strings.localeName,
-            ),
-            animateValue: true,
-            monetary: true,
-          ),
-        ],
-        if (wallet.statementDay case final day?)
-          DetailValue(strings.statementDay, day.toString()),
-        if (wallet.paymentDay case final day?) ...[
-          DetailValue(strings.paymentDay, day.toString()),
-          DetailValue(
-            strings.nextPayment,
-            ledgerDay(nextMonthlyPayment(DateTime.now(), day)),
-          ),
-        ],
         const SizedBox(height: LedgerSpace.md),
         Wrap(
           spacing: LedgerSpace.xs,

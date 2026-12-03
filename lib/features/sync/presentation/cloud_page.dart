@@ -116,17 +116,23 @@ class _CloudPageState extends ConsumerState<CloudPage> {
       children: [
         SectionHeading(strings.cloudConnection),
         LedgerPanel(
+          elasticStrength: LedgerMotion.compactCardStrength,
+          elasticDrag: false,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Semantics(
                 liveRegion: true,
-                child: Text(
-                  title,
-                  style: LedgerType.section(
-                    problem != null && active == null
-                        ? colors.warm
-                        : colors.ink,
+                child: LedgerMotionSwap(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    title,
+                    key: ValueKey(title),
+                    style: LedgerType.section(
+                      problem != null && active == null
+                          ? colors.warm
+                          : colors.ink,
+                    ),
                   ),
                 ),
               ),
@@ -145,11 +151,13 @@ class _CloudPageState extends ConsumerState<CloudPage> {
                 DetailValue(
                   strings.cloudLastBackup,
                   lastBackup ?? strings.cloudNoSuccess,
+                  animateValue: true,
                 ),
                 const LedgerRule(),
                 DetailValue(
                   strings.cloudLastSync,
                   lastSync ?? strings.cloudNoSuccess,
+                  animateValue: true,
                 ),
               ],
               const SizedBox(height: LedgerSpace.xs),

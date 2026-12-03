@@ -61,6 +61,77 @@ class _LedgerSectionState extends State<LedgerSection> {
   }
 }
 
+/// A determinate track whose value only changes paint, so related controls
+/// and task results keep the same layout during progress updates.
+class LedgerProgress extends StatelessWidget {
+  const LedgerProgress({
+    super.key,
+    required this.fraction,
+    required this.label,
+    required this.value,
+    required this.track,
+    required this.fill,
+    this.height = 7,
+  });
+
+  final double fraction;
+  final String label;
+  final String value;
+  final Color track;
+  final Color fill;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: label,
+    value: value,
+    child: RepaintBoundary(
+      child: SizedBox(
+        height: height,
+        width: double.infinity,
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(end: fraction.clamp(0.0, 1.0)),
+          duration: LedgerMotion.duration(context, LedgerMotion.standard),
+          curve: LedgerMotion.enter,
+          builder: (_, fraction, _) =>
+              CustomPaint(painter: _ProgressTrack(fraction, track, fill)),
+        ),
+      ),
+    ),
+  );
+}
+
+class _ProgressTrack extends CustomPainter {
+  const _ProgressTrack(this.fraction, this.track, this.fill);
+
+  final double fraction;
+  final Color track;
+  final Color fill;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final shape = RRect.fromRectAndRadius(
+      rect,
+      Radius.circular(size.height / 2),
+    );
+    final paint = Paint()..color = track;
+    canvas.drawRRect(shape, paint);
+    if (fraction == 0) return;
+    canvas.save();
+    canvas.clipRRect(shape);
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, size.width * fraction, size.height),
+      paint..color = fill,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_ProgressTrack old) =>
+      old.fraction != fraction || old.track != track || old.fill != fill;
+}
+
 class LedgerStatus extends StatelessWidget {
   const LedgerStatus(this.message, {super.key, this.style});
 
