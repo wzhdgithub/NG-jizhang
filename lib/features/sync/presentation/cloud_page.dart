@@ -47,7 +47,6 @@ class _CloudPageState extends ConsumerState<CloudPage> {
       child: LedgerScroll(
         heading: PageHeading(
           title: strings.cloudHeading,
-          compact: true,
           onBack: () {
             if (!_busy) ledgerBack(context);
           },

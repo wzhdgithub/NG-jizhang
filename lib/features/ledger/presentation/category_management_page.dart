@@ -32,19 +32,19 @@ class _CategoryManagementState extends ConsumerState<CategoryManagementPage> {
     final provider = ledgerCatalogProvider(strings.localeName);
     final value = ref.watch(provider);
     return LedgerScroll(
+      heading: PageHeading(
+        title: strings.manageCategories,
+        eyebrow: value.value?.book.name,
+        onBack: () => ledgerBack(context),
+        action: value.value == null
+            ? null
+            : LedgerIconButton(
+                glyph: LedgerGlyphs.add,
+                label: strings.newCategory,
+                onPressed: () => _form(value.value!),
+              ),
+      ),
       children: [
-        PageHeading(
-          title: strings.manageCategories,
-          eyebrow: value.value?.book.name,
-          onBack: () => ledgerBack(context),
-          action: value.value == null
-              ? null
-              : LedgerIconButton(
-                  glyph: LedgerGlyphs.add,
-                  label: strings.newCategory,
-                  onPressed: () => _form(value.value!),
-                ),
-        ),
         LedgerSegments(
           values: [
             (CategoryKind.expense, strings.expense),

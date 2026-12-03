@@ -1,5 +1,6 @@
 import 'package:accounting/app/bootstrap/app.dart';
 import 'package:accounting/app/theme/visual_settings.dart';
+import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/ledger/application/insight_view_models.dart';
 import 'package:accounting/features/ledger/application/ledger_view_models.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
@@ -17,6 +18,10 @@ void main() {
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(360, 740);
+      tester.view.viewPadding = const FakeViewPadding(top: 37, left: 13);
+      tester.view.padding = tester.view.viewPadding;
+      addTearDown(tester.view.resetViewPadding);
+      addTearDown(tester.view.resetPadding);
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
       const id = 'synthetic-ledger';
@@ -73,6 +78,50 @@ void main() {
       expect(find.text('Synthetic entry $last'), findsNothing);
 
       final scroll = find.byType(Scrollable).first;
+      final header = find
+          .descendant(
+            of: find.byType(SliverPersistentHeader),
+            matching: find.byType(ColoredBox),
+          )
+          .first;
+      final title = find.text('Synthetic ledger');
+      final search = find.byWidgetPredicate(
+        (widget) => widget is Semantics && widget.properties.label == '搜索账单',
+      );
+      expect(tester.getTopLeft(search).dx, greaterThan(13));
+      expect(
+        tester.getSize(search),
+        const Size.square(LedgerSpace.controlHeight),
+      );
+      final expanded = tester.getRect(header);
+      expect(expanded.top, 37);
+      expect(tester.getTopLeft(title).dy, greaterThan(37));
+      final point = tester.getCenter(scroll) + const Offset(0, 120);
+      final drag = await tester.startGesture(point);
+      await drag.moveBy(const Offset(0, -22));
+      await tester.pump();
+      await drag.moveBy(const Offset(0, -8));
+      await tester.pump();
+      final between = tester.getSize(header).height;
+      expect(between, lessThan(expanded.height));
+      expect(between, greaterThan(56));
+      await drag.moveBy(const Offset(0, -240));
+      await tester.pump();
+      expect(tester.getRect(header).top, 37);
+      expect(tester.getSize(header).height, 56);
+      await drag.moveBy(const Offset(0, 95));
+      await tester.pump();
+      expect(tester.getSize(header).height, expanded.height);
+      await drag.cancel();
+      await tester.pumpAndSettle();
+      await tester.flingFrom(point, const Offset(0, -205), 2200);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(header).height, 56);
+      expect(search.hitTestable(), findsOneWidget);
+      tester.state<ScrollableState>(scroll).position.jumpTo(0);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(header), expanded);
+
       final next = find.text('下一页');
       await tester.scrollUntilVisible(next, 356, scrollable: scroll);
       await tester.pumpAndSettle();

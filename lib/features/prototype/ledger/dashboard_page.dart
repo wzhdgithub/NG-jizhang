@@ -27,16 +27,17 @@ class _DashboardPageState extends State<DashboardPage> {
     final strings = context.strings;
     return LedgerScroll(
       bottomSpace: LedgerDock.contentInset(context),
-      children: [
-        PageHeading(
-          title: strings.bookName,
-          eyebrow: strings.previewData,
-          action: LedgerIconButton(
-            glyph: Glyphs.search,
-            label: strings.search,
-            onPressed: () => context.push('/search'),
-          ),
+      collapsible: true,
+      heading: PageHeading(
+        title: strings.bookName,
+        eyebrow: strings.previewData,
+        action: LedgerIconButton(
+          glyph: Glyphs.search,
+          label: strings.search,
+          onPressed: () => context.push('/search'),
         ),
+      ),
+      children: [
         const _MonthlyBalance(),
         const SizedBox(height: LedgerSpace.sm),
         const _BudgetShortcut(),

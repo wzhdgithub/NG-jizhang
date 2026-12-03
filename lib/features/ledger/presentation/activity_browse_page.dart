@@ -81,16 +81,14 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
     final catalog = ref.watch(request);
     return LedgerScroll.slivers(
       controller: _scroll,
+      heading: PageHeading(
+        title: strings.browseActivity,
+        onBack: () => ledgerBack(context),
+        eyebrow: (_filter == null ? widget.global : _filter!.bookId == null)
+            ? strings.allBooks
+            : catalog.value?.book.name,
+      ),
       slivers: [
-        SliverToBoxAdapter(
-          child: PageHeading(
-            title: strings.browseActivity,
-            onBack: () => ledgerBack(context),
-            eyebrow: (_filter == null ? widget.global : _filter!.bookId == null)
-                ? strings.allBooks
-                : catalog.value?.book.name,
-          ),
-        ),
         LedgerResult.sliver(
           value: catalog,
           retry: () => ref.invalidate(request),

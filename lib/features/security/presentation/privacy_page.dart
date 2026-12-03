@@ -21,7 +21,6 @@ class PrivacyPage extends ConsumerWidget {
     return LedgerScroll(
       heading: PageHeading(
         title: strings.privacyCenter,
-        compact: true,
         onBack: () => ledgerBack(context),
       ),
       children: [

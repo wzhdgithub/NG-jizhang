@@ -25,19 +25,19 @@ class TagManagementPage extends ConsumerWidget {
     final tagsRequest = book == null ? null : bookTagsProvider(book.id);
     final values = tagsRequest == null ? null : ref.watch(tagsRequest);
     return LedgerScroll(
+      heading: PageHeading(
+        title: strings.manageTags,
+        eyebrow: book?.name,
+        onBack: () => ledgerBack(context),
+        action: book == null
+            ? null
+            : LedgerIconButton(
+                label: strings.newTag,
+                glyph: LedgerGlyphs.add,
+                onPressed: () => _edit(context, ref, book.id),
+              ),
+      ),
       children: [
-        PageHeading(
-          title: strings.manageTags,
-          eyebrow: book?.name,
-          onBack: () => ledgerBack(context),
-          action: book == null
-              ? null
-              : LedgerIconButton(
-                  label: strings.newTag,
-                  glyph: LedgerGlyphs.add,
-                  onPressed: () => _edit(context, ref, book.id),
-                ),
-        ),
         LedgerResult(
           value: catalog,
           retry: () => ref.invalidate(provider),

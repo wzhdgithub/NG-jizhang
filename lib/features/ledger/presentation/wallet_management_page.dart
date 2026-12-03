@@ -35,18 +35,19 @@ class LedgerPortfolioPage extends ConsumerWidget {
         : ref.watch(portfolioRequest);
     return LedgerScroll(
       bottomSpace: LedgerDock.contentInset(context),
+      collapsible: true,
+      heading: PageHeading(
+        title: strings.assets,
+        eyebrow: book?.name,
+        action: book == null
+            ? null
+            : LedgerIconButton(
+                glyph: LedgerGlyphs.add,
+                label: strings.newWallet,
+                onPressed: () => showWalletForm(context, ref, book),
+              ),
+      ),
       children: [
-        PageHeading(
-          title: strings.assets,
-          eyebrow: book?.name,
-          action: book == null
-              ? null
-              : LedgerIconButton(
-                  glyph: LedgerGlyphs.add,
-                  label: strings.newWallet,
-                  onPressed: () => showWalletForm(context, ref, book),
-                ),
-        ),
         LedgerResult(
           value: catalog,
           retry: () => ref.invalidate(request),
@@ -222,7 +223,6 @@ class WalletDetailsPage extends ConsumerWidget {
     return LedgerScroll(
       heading: PageHeading(
         title: strings.accountDetails,
-        compact: true,
         onBack: () => ledgerBack(context),
       ),
       children: [

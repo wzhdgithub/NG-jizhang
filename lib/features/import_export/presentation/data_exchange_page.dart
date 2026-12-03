@@ -58,7 +58,6 @@ class _DataExchangeState extends ConsumerState<DataExchangePage> {
     return LedgerScroll(
       heading: PageHeading(
         title: strings.transferCsv,
-        compact: true,
         onBack: () => ledgerBack(context),
       ),
       footer: _preview == null ? null : _footer(_preview!),

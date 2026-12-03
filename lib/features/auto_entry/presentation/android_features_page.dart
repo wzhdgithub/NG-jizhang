@@ -29,7 +29,6 @@ class _AndroidFeaturesPageState extends ConsumerState<AndroidFeaturesPage> {
     return LedgerScroll(
       heading: PageHeading(
         title: strings.androidServices,
-        compact: true,
         onBack: () => ledgerBack(context),
       ),
       children: [

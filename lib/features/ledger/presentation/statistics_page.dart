@@ -54,8 +54,9 @@ class _StatisticsState extends ConsumerState<StatisticsPage> {
         .firstOrNull;
     return LedgerScroll(
       bottomSpace: LedgerDock.contentInset(context),
+      collapsible: true,
+      heading: PageHeading(title: strings.statistics),
       children: [
-        PageHeading(title: strings.statistics),
         if (scope != null) ...[
           Row(
             children: [

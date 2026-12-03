@@ -30,19 +30,19 @@ class LedgerBudgetPage extends ConsumerWidget {
     final request = ledgerCatalogProvider(strings.localeName);
     final catalog = ref.watch(request);
     return LedgerScroll(
+      heading: PageHeading(
+        title: strings.ledgerBudget,
+        eyebrow: catalog.value?.book.name,
+        onBack: () => ledgerBack(context),
+        action: catalog.value == null
+            ? null
+            : LedgerIconButton(
+                label: strings.newBudget,
+                glyph: LedgerGlyphs.add,
+                onPressed: () => _edit(context, ref, catalog.value!),
+              ),
+      ),
       children: [
-        PageHeading(
-          title: strings.ledgerBudget,
-          eyebrow: catalog.value?.book.name,
-          onBack: () => ledgerBack(context),
-          action: catalog.value == null
-              ? null
-              : LedgerIconButton(
-                  label: strings.newBudget,
-                  glyph: LedgerGlyphs.add,
-                  onPressed: () => _edit(context, ref, catalog.value!),
-                ),
-        ),
         LedgerResult(
           value: catalog,
           retry: () => ref.invalidate(request),

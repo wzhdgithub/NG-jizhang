@@ -42,102 +42,65 @@ class LiveDashboardPage extends ConsumerWidget {
     final books = ref.watch(bookProfilesProvider);
     return LedgerScroll.slivers(
       bottomSpace: LedgerDock.contentInset(context),
-      slivers: [
-        SliverToBoxAdapter(
-          child: Row(
-            children: [
-              Expanded(
-                child: prism.PressSurface(
-                  fill: const Color(0x00000000),
-                  shape: RoundedRectangleBorder(borderRadius: LedgerSpace.tile),
-                  minimum: const BoxConstraints(
-                    minHeight: LedgerSpace.controlHeight,
-                  ),
-                  onPressed: () async {
-                    final profiles = books.value;
-                    if (profiles == null || profiles.length <= 1) {
-                      await context.push('/books');
-                      return;
-                    }
-                    final selected = await selectLedgerOption<String>(
-                      context,
-                      strings.manageBooks,
-                      [
-                        for (final item in profiles)
-                          (
-                            item.book.id,
-                            '${item.book.name} · ${item.book.currency.code}',
-                          ),
-                      ],
-                      isSelected: (id) => id == catalog.value?.book.id,
-                    );
-                    if (selected == null ||
-                        !context.mounted ||
-                        selected == catalog.value?.book.id) {
-                      return;
-                    }
-                    try {
-                      await ref
-                          .read(managementActionsProvider)
-                          .selectBook(selected);
-                    } catch (error) {
-                      if (!context.mounted) return;
-                      await showLedgerDialog<void>(
-                        context,
-                        title: strings.manageBooks,
-                        body: (context) => LedgerFormError(
-                          ledgerProblem(context.strings, error),
-                        ),
-                      );
-                    }
-                  },
-                  child: Row(
-                    children: [
-                      GlyphIcon(
-                        LedgerGlyphs.book,
-                        color: colors.accent,
-                        size: 23,
-                      ),
-                      const SizedBox(width: LedgerSpace.xs),
-                      Expanded(
-                        child: LedgerMotionSwap(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: Text(
-                            catalog.value?.book.name ?? strings.ledger,
-                            key: ValueKey(catalog.value?.book.id),
-                            style: LedgerType.section(colors.ink),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ),
-                      GlyphIcon(
-                        Glyphs.chevronDown,
-                        color: colors.muted,
-                        size: 16,
-                      ),
-                      const SizedBox(width: LedgerSpace.xs),
-                    ],
-                  ),
+      collapsible: true,
+      heading: PageHeading(
+        title: catalog.value?.book.name ?? strings.ledger,
+        leading: GlyphIcon(LedgerGlyphs.book, color: colors.accent, size: 23),
+        onTitlePressed: () async {
+          final profiles = books.value;
+          if (profiles == null || profiles.length <= 1) {
+            await context.push('/books');
+            return;
+          }
+          final selected = await selectLedgerOption<String>(
+            context,
+            strings.manageBooks,
+            [
+              for (final item in profiles)
+                (
+                  item.book.id,
+                  '${item.book.name} · ${item.book.currency.code}',
                 ),
-              ),
-              LedgerIconButton(
-                glyph: Glyphs.search,
-                label: strings.search,
-                onPressed: () => context.push('/activity?global=true'),
-              ),
-              const SizedBox(width: LedgerSpace.xxs),
-              LedgerIconButton(
-                glyph: LedgerGlyphs.calendar,
-                label: strings.calendar,
-                quiet: true,
-                onPressed: () => context.push('/activity?calendar=true'),
-              ),
-              const QuickAmountPrivacy(),
             ],
-          ),
+            isSelected: (id) => id == catalog.value?.book.id,
+          );
+          if (selected == null ||
+              !context.mounted ||
+              selected == catalog.value?.book.id) {
+            return;
+          }
+          try {
+            await ref.read(managementActionsProvider).selectBook(selected);
+          } catch (error) {
+            if (!context.mounted) return;
+            await showLedgerDialog<void>(
+              context,
+              title: strings.manageBooks,
+              body: (context) =>
+                  LedgerFormError(ledgerProblem(context.strings, error)),
+            );
+          }
+        },
+        action: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            LedgerIconButton(
+              glyph: Glyphs.search,
+              label: strings.search,
+              onPressed: () => context.push('/activity?global=true'),
+            ),
+            const SizedBox(width: LedgerSpace.xxs),
+            LedgerIconButton(
+              glyph: LedgerGlyphs.calendar,
+              label: strings.calendar,
+              quiet: true,
+              onPressed: () => context.push('/activity?calendar=true'),
+            ),
+            const QuickAmountPrivacy(),
+          ],
         ),
-        const SliverToBoxAdapter(child: SizedBox(height: LedgerSpace.sm)),
+      ),
+      slivers: [
         LedgerResult.sliver(
           value: catalog,
           retry: () => ref.invalidate(provider),
@@ -361,7 +324,6 @@ class AppearanceSettingsPage extends ConsumerWidget {
     return LedgerScroll(
       heading: PageHeading(
         title: context.strings.appearance,
-        compact: true,
         onBack: () => ledgerBack(context),
       ),
       children: [
@@ -386,7 +348,8 @@ class _CatalogPage extends ConsumerWidget {
     final catalog = ref.watch(provider);
     return LedgerScroll(
       bottomSpace: LedgerDock.contentInset(context),
-      collapsingTitle: title,
+      heading: PageHeading(title: title),
+      collapsible: true,
       children: [
         LedgerResult(
           value: catalog,

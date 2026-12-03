@@ -40,7 +40,6 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     return LedgerScroll(
       heading: PageHeading(
         title: strings.dataCenter,
-        compact: true,
         onBack: () => ledgerBack(context),
       ),
       children: [

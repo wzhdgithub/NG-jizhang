@@ -78,7 +78,6 @@ class EntrySheet extends ConsumerWidget {
   }) => Column(
     children: [
       PageHeading(
-        compact: true,
         title: title,
         action: LedgerIconButton(
           glyph: Glyphs.close,

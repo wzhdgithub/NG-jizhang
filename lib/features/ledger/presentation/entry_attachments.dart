@@ -177,7 +177,6 @@ class _EntryAttachmentsState extends ConsumerState<EntryAttachments> {
                     PageHeading(
                       title: strings.viewAttachment,
                       onBack: () => navigator.pop(),
-                      compact: true,
                     ),
                     Expanded(
                       child: LedgerSharedElement(

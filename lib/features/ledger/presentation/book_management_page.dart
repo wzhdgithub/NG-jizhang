@@ -24,16 +24,16 @@ class BookManagementPage extends ConsumerWidget {
     final now = DateTime.now();
     final totalsRequest = crossBookTotalsProvider(calendarMonth(now));
     return LedgerScroll(
-      children: [
-        PageHeading(
-          title: strings.manageBooks,
-          onBack: () => ledgerBack(context),
-          action: LedgerIconButton(
-            label: strings.newBook,
-            glyph: LedgerGlyphs.add,
-            onPressed: () => _edit(context, ref),
-          ),
+      heading: PageHeading(
+        title: strings.manageBooks,
+        onBack: () => ledgerBack(context),
+        action: LedgerIconButton(
+          label: strings.newBook,
+          glyph: LedgerGlyphs.add,
+          onPressed: () => _edit(context, ref),
         ),
+      ),
+      children: [
         LedgerResult(
           value: books,
           retry: () => ref.invalidate(bookProfilesProvider),

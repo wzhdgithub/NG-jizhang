@@ -41,11 +41,11 @@ class _CapturePageState extends ConsumerState<CapturePage> {
         ? ref.watch(pendingCaptureProvider(_limit - _pageSize + 1)).value
         : null;
     return LedgerScroll(
+      heading: PageHeading(
+        title: strings.captureTitle,
+        onBack: () => ledgerBack(context),
+      ),
       children: [
-        PageHeading(
-          title: strings.captureTitle,
-          onBack: () => ledgerBack(context),
-        ),
         Text(strings.captureHelp),
         const SizedBox(height: LedgerSpace.sm),
         LedgerStatus(

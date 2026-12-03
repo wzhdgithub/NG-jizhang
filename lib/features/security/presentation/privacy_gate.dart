@@ -157,7 +157,7 @@ class _UnlockState extends ConsumerState<_UnlockScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  PageHeading(title: strings.lockTitle),
+                  PageHeading(title: strings.lockTitle, prominent: true),
                   LedgerTextField(
                     label: strings.appPassword,
                     initial: '',

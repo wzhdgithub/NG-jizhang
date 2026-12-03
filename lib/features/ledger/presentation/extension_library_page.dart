@@ -37,11 +37,7 @@ class ExtensionLibraryPage extends ConsumerWidget {
       ExtensionLibrary.reimbursements => strings.reimbursements,
     };
     return LedgerScroll(
-      heading: PageHeading(
-        title: title,
-        compact: true,
-        onBack: () => ledgerBack(context),
-      ),
+      heading: PageHeading(title: title, onBack: () => ledgerBack(context)),
       children: [
         LedgerResult(
           value: ref.watch(catalog),

@@ -26,7 +26,6 @@ class CloudConfigurationPage extends ConsumerWidget {
     return LedgerScroll(
       heading: PageHeading(
         title: context.strings.cloudSetup,
-        compact: true,
         onBack: () => ledgerBack(context),
       ),
       children: [
@@ -140,11 +139,7 @@ class _CloudFormState extends ConsumerState<_CloudForm> {
         if (!popped) _back();
       },
       child: LedgerScroll(
-        heading: PageHeading(
-          title: strings.cloudSetup,
-          compact: true,
-          onBack: _back,
-        ),
+        heading: PageHeading(title: strings.cloudSetup, onBack: _back),
         footer: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

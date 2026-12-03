@@ -106,7 +106,6 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
       heading: PageHeading(
         title: strings.details,
         onBack: () => ledgerBack(context),
-        compact: true,
       ),
       children: [
         AnimatedBuilder(

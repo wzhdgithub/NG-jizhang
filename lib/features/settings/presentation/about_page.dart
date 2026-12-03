@@ -50,7 +50,6 @@ class AboutPage extends ConsumerWidget {
     return LedgerScroll(
       heading: PageHeading(
         title: strings.aboutApp,
-        compact: true,
         onBack: () => ledgerBack(context),
       ),
       children: [
@@ -113,7 +112,6 @@ class AppLicensesPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => LedgerScroll.slivers(
     heading: PageHeading(
       title: context.strings.openSourceLicenses,
-      compact: true,
       onBack: () => ledgerBack(context),
     ),
     slivers: [

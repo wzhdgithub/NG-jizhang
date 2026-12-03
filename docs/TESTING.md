@@ -583,3 +583,20 @@ WebDAV 以回环 TLS 验证读写、探针清理、全量备份和恢复、认�
 - 逐设备的 `profile-active.json`、`profile-idle.json`、`global-motion.mp4` 和 `keyframes.jpg` 位于 `emulator/` 与 `redmi/`。模拟器使用已有的合成转账，真机使用独立性能账本。60 Hz 软件渲染仍有较多超预算帧，90 Hz 真机也有 13 个超预算帧。两组负载与渲染器各异。
 - 实机 ARM64 Profile 使用 Gradle `:app:assembleProfile --offline`，指定 `tool/performance_main.dart` 和 `android-arm64`。镜像依赖解析超时后，临时 Maven 仓仅提供本机已有、版本匹配的 Flutter ARM64 引擎。仓库及全局构建配置沿用。产物 `app-profile-arm64.apk` 的 SHA-256 为 `EEF7EB2F453BE381922C1466A348E14B9F5579CA7EA38FE6D2EB8A0E6F31B0A3`。
 - Profile 与整套 Android 回归后修正了账单导入进度的屏幕阅读器标签，最终 Debug APK 和主机检查包含此调整。逐页录屏、实体机 60/120 Hz、低端 GPU、厂商预测性返回差异与实际功耗仍待测。真实 WebDAV、外部授权和系统文件窗口的动画由已有平台流程负责。
+
+
+## 顶部导航统一
+
+2026-12-04，基线 `d36f58a`，Flutter 3.50.1。以用户录屏为问题证据，在约 2 秒处看到首页标题与搜索、日历入口滚出视口，金额卡片停在安全区顶边被裁切。源码核对包括 Android Edge-to-Edge、窗口键盘调整、`WidgetsApp`、路由和分支宿主、共享滚动容器，以及独立面板和查看器。共有 28 个生产路由模式，另含附件查看器和开发预览。控件布局与覆盖约定见 [顶部导航规范](UI_SPEC.md#顶部导航)。
+
+| 验证 | 结果 |
+| --- | --- |
+| `dart format --output=none --set-exit-if-changed lib test integration_test`、`flutter analyze --no-pub`、`git diff --check` | 通过。`ledger_dock.dart`、`ledger_glass.dart` 和 `ledger_shell.dart` 相对基线差异为空。 |
+| `flutter test --no-pub --reporter expanded` | 123 项通过，2 个本机私有样本用例跳过。首页回归增加非零顶部和侧边安全区、慢拖中间态、反向展开、取消、快速甩动、折叠后仍可点搜索及翻页返回顶部。 |
+| `integration_test/release_suite.dart` | Android 15 模拟器，390×844 mdpi，12/12。含四个主页面、设置分组、流水分页、预算和统计下钻、账户、真实 SQLite 录入与编辑退款、识图、账单详情、附件和预测性返回。设置目录回归检查滚动后返回键的坐标和命中。 |
+| `integration_test/product_audit_android_test.dart` | Android 15 模拟器，320×640 mdpi、系统字号 1.65 倍及模拟高刘海，专项通过。覆盖分支标题位置、可滚动分支收缩、设置与管理页、连接配置、许可证、深色流水和快记。无可用滚动距离的短页保持展开。完成后恢复模拟器尺寸、字号和刘海设置。 |
+| `flutter build apk --debug --no-pub --target-platform android-arm,android-arm64,android-x64` | 普通开发包 `build/top-navigation/app-debug.apk`，应用 ID `dev.localfinance.accounting`，211,176,801 字节，`zipalign -c -P 16 4` 通过。SHA-256 `F263D1DFB6771A8EB2D3D371E74A94DB0FA1217A86FBE261C5414D93675EDC33`。 |
+
+Android 测试使用 `flutter test --no-pub --no-uninstall --no-enable-impeller --dds-port 48177 --dart-define=ACCOUNTING_SETTINGS_SANDBOX=true --dart-define=PRODUCT_AUDIT_SCREENSHOTS=true -d emulator-5574 --reporter expanded`，普通尺寸同时启用 `MOTION_SCREENSHOTS`。测试包 `dev.localfinance.accounting.settingsqa` 使用独立临时 SQLite，截图账务为合成数据。`build/top-navigation/expanded.jpg` 展示普通尺寸四个主页面，`navigation-qa.jpg` 对照首页展开和折叠、深色首页及账单详情。 小屏专项复跑再次通过，ADB 采集 83 张原生画面。`small-status.jpg` 展示浅色首页、统计折叠态及深色首页，系统图标可读，状态栏与页头底色连续。
+
+实体 Redmi K20 Pro（Android 14）有锁屏凭据，本轮画面和交互证据来自 Android 15 模拟器。未对实体机、其他厂商状态栏或帧时序作结论。
