@@ -4,7 +4,6 @@ import 'package:accounting/app/bootstrap/app.dart';
 import 'package:accounting/app/bootstrap/ledger_storage.dart';
 import 'package:accounting/app/theme/visual_settings.dart';
 import 'package:accounting/core/database/ledger_database.dart';
-import 'package:accounting/design_system/glass/ledger_dock.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/features/ledger/presentation/entry_sheet.dart';
@@ -20,7 +19,7 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
-    'the real Android editor uses private SQLite from draft to refund and recycle',
+    'the real Android editor uses private SQLite from draft to refund, confirmed deletion and undo',
     (tester) async {
       final directory = await (await androidLedgerDirectory()).createTemp(
         'stage03-test-',
@@ -161,25 +160,15 @@ void main() {
 
         await screen.tap(find.text('删除账单'));
         await screen.tap(find.text('删除账单').last);
-        await screen.see(find.text('账单已移入回收站'));
+        await screen.see(find.text('账单已删除'));
         expect(
           (await repo.list(bookId, deleted: true)).single.cursor.id,
           refund.cursor.id,
         );
         await screen.tap(labeled('返回'));
-        await screen.tap(
-          find.descendant(
-            of: find.byType(LedgerDock),
-            matching: find.text('我的'),
-          ),
-        );
-        await screen.tap(find.text('回收站'));
-        await screen.tap(find.byKey(ValueKey(refund.cursor.id)));
-        await screen.tap(find.text('恢复账单'));
-        await screen.see(find.text('账单已恢复'));
-        expect(await repo.list(bookId, deleted: true), isEmpty);
+        expect(find.byKey(ValueKey(refund.cursor.id)), findsNothing);
         final totals = await repo.totals(bookId);
-        expect(totals, (income: BigInt.from(2100), expense: BigInt.from(1055)));
+        expect(totals, (income: BigInt.from(2100), expense: BigInt.from(1255)));
         expect(await repo.checkIntegrity(), isEmpty);
       } finally {
         semantics.dispose();

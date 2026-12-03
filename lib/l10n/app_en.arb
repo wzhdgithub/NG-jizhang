@@ -150,13 +150,10 @@
   "entrySaved": "Entry saved",
   "editEntry": "Edit entry",
   "deleteEntry": "Delete entry",
-  "deleteConfirm": "Move this entry to the recycle bin?",
-  "entryDeleted": "Entry moved to the recycle bin",
+  "deleteConfirm": "Delete this entry?",
+  "entryDeleted": "Entry deleted",
   "undoDeletion": "Undo deletion",
-  "restoreEntry": "Restore entry",
   "entryRestored": "Entry restored",
-  "recycleBin": "Recycle bin",
-  "recycleEmpty": "The recycle bin is empty",
   "entriesEmpty": "No entries yet",
   "refund": "Refund",
   "refundOriginal": "Original expense",
@@ -283,7 +280,6 @@
   "newestFirst": "Newest first",
   "highestFirst": "Highest amount first",
   "lowestFirst": "Lowest amount first",
-  "sortLabel": "Sort",
   "filtersLabel": "Filters",
   "resetFilters": "Reset filters",
   "bookAmountScope": "Book currency",
@@ -294,7 +290,7 @@
   "viewMonth": "View month",
   "bulkMode": "Bulk actions",
   "bulkDone": "Finish selecting",
-  "bulkDeletePrompt": "Move selected bills to the recycle bin?",
+  "bulkDeletePrompt": "Delete selected bills?",
   "bulkMemo": "Change notes",
   "bulkDate": "Change transaction time",
   "bulkCategory": "Change category",
@@ -569,7 +565,7 @@
   "clearedLedger": "Local ledgers cleared. You can restore the recovery snapshot.",
   "autoBackupHint": "Automatic backups run when Android allows background work. The latest seven are kept.",
   "pickImport": "Choose statement file",
-  "importFormats": "Supports generic CSV and personal WeChat and Alipay CSV or XLSX. Extract downloaded archives first.",
+  "importFormats": "Select a CSV, XLS or XLSX statement. Extract downloaded archives first.",
   "amountColumn": "Amount column",
   "dateColumn": "Date column",
   "kindColumn": "Type column",
@@ -620,6 +616,7 @@
   "cloudEncrypt": "Encrypt uploaded data",
   "cloudPlain": "With content encryption off, the server and anyone with read access can inspect your files. The connection still uses HTTPS.",
   "cloudWifi": "Wi-Fi only",
+  "cloudWifiScope": "Applies to automatic sync and automatic backup.",
   "cloudAutoBackup": "Daily cloud backup",
   "cloudAutoSync": "Automatic two-way sync",
   "cloudAttach": "Sync image attachments",
@@ -655,10 +652,14 @@
   "cloudAuthorization": "Authorization failed. Check the account and app password.",
   "cloudPermission": "The server denied file access.",
   "cloudLimit": "The server is limiting requests, out of space, or rejecting the file size.",
+  "cloudDns": "The WebDAV server address could not be resolved. Check the address and DNS.",
+  "cloudProbeCleanup": "Read and write checks passed, but the test folder could not be removed. Check delete permission and retry.",
+  "cloudTimeout": "The WebDAV request timed out. Try again.",
+  "cloudTls": "A secure connection could not be established. Check the server certificate and device time.",
   "cloudOffline": "The connection was interrupted or the server did not respond.",
   "cloudProtocol": "The server did not return a compatible WebDAV response.",
   "cloudDamaged": "Verification failed. Check the recovery password, format version or cloud file.",
-  "cloudWifiOnly": "Wi-Fi is currently unavailable.",
+  "cloudWifiOnly": "Automatic tasks require a confirmed Wi-Fi connection.",
   "cloudBusy": "Another sync is running. Try again shortly.",
   "cloudInvalid": "Check the HTTPS address, account, app password, space name and recovery password.",
   "cloudRestorePrompt": "Restore replaces all local ledger data and keeps a safety snapshot.",
@@ -714,7 +715,7 @@
   "captureSharePreparing": "Preparing the shared image…",
   "captureShareFailed": "The shared image could not be read. Share it again or choose a file.",
   "captureReading": "Scanning on this device…",
-  "captureFailed": "The image could not be scanned. Check that it opens or choose a clearer image.",
+  "captureFailed": "Some images or amounts could not be read. Choose another image or enter it manually.",
   "capturePending": "Pending entries",
   "captureNone": "No entries to review.",
   "captureSimilar": "May duplicate an existing entry or pending item",
@@ -787,5 +788,68 @@
     }
   },
   "dashboardActivity": "Transactions",
-  "entryActions": "Entry actions"
+  "entryActions": "Entry actions",
+  "importWorksheet": "Worksheet",
+  "importMapping": "Column mapping and defaults",
+  "importCreateMissing": "Create missing accounts, categories and tags",
+  "importAll": "All entries",
+  "importNormal": "Ready entries",
+  "importConflictPolicy": "Duplicate handling",
+  "importExisting": "Existing entry",
+  "importCorrectHint": "Correct the fields against the original entry. Set the correct transaction type and enter the destination account for transfers.",
+  "importCanceled": "Import canceled. This batch was rolled back.",
+  "importExportFormat": "Export entries as CSV / XLSX",
+  "importTooLarge": "The file exceeds the size, row, column or worksheet limits.",
+  "importEncoding": "The file encoding could not be read. Save as UTF-8 or GB18030.",
+  "importEncrypted": "Unlock the workbook in your spreadsheet app and select it again.",
+  "importUnsupported": "Choose a CSV, Excel 97–2003 XLS or XLSX file.",
+  "importSubcategory": "Subcategory",
+  "importTags": "Tags",
+  "importBook": "Book",
+  "importDestination": "Destination account",
+  "importOriginal": "Original entry for refund",
+  "importUnmapped": "The file contains unmapped columns. Review them under Column mapping. Unmapped columns are excluded from entries.",
+  "issueDeleted": "Deleted entry. Restore or keep a separate entry.",
+  "importReview": "Review individually",
+  "importOverwrite": "Overwrite existing",
+  "importSkip": "Skip duplicates",
+  "importKeepBoth": "Keep both",
+  "importReportRow": "Row",
+  "importReportReason": "Reason",
+  "captureManual": "Enter manually",
+  "captureDateUnknown": "Confirm the transaction date",
+  "captureNeedsReview": "Review recognition",
+  "importFileStats": "{rows} entries · {bytes} bytes",
+  "@importFileStats": {
+    "placeholders": {
+      "rows": {
+        "type": "int"
+      },
+      "bytes": {
+        "type": "int"
+      }
+    }
+  },
+  "importPlan": "{add} new · {overwrite} overwritten · {skip} skipped · {review} to review",
+  "@importPlan": {
+    "placeholders": {
+      "add": {
+        "type": "int"
+      },
+      "overwrite": {
+        "type": "int"
+      },
+      "skip": {
+        "type": "int"
+      },
+      "review": {
+        "type": "int"
+      }
+    }
+  },
+  "captureImage": "View receipt image",
+  "captureBatch": "Confirm recognized entries together",
+  "importStart": "Start date",
+  "importEnd": "End date",
+  "importAny": "Any"
 }

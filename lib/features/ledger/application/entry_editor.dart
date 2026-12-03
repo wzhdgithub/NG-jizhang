@@ -48,6 +48,9 @@ final editorProvider = FutureProvider.autoDispose
           ? await ref.watch(captureInboxProvider).pending(request.id!)
           : null;
       if (capture && suggestion == null) return null;
+      final captureHints = suggestion == null
+          ? null
+          : await ref.read(captureInboxProvider).hints(suggestion.fingerprint);
       final anchor = request.id == null || capture
           ? null
           : await actions.repository.find(request.id!);
@@ -102,6 +105,7 @@ final editorProvider = FutureProvider.autoDispose
         transferFrom: request.from,
         transferTo: request.to,
         suggestion: suggestion,
+        captureHints: captureHints,
         defaultAccountId: preferred,
       );
       ref.onDispose(editor.dispose);
@@ -268,6 +272,7 @@ final class EntryEditor extends ChangeNotifier {
     this.transferFrom,
     this.transferTo,
     this.suggestion,
+    this.captureHints,
     this.defaultAccountId,
   }) {
     input = saved ?? _fresh();
@@ -285,6 +290,7 @@ final class EntryEditor extends ChangeNotifier {
   final String? transferFrom;
   final String? transferTo;
   final CaptureCandidate? suggestion;
+  final ({String? merchant, String? account})? captureHints;
   final String? defaultAccountId;
 
   late EntryInput input;
@@ -692,13 +698,20 @@ final class EntryEditor extends ChangeNotifier {
             (account) => catalog.walletProfiles[account.id]?.type == walletType,
           )
           .firstOrNull;
-      final selected = (preferred ?? selectableAccounts.firstOrNull)?.id ?? '';
+      final matchingAccount = selectableAccounts
+          .where((account) => account.name == captureHints?.account)
+          .singleOrNull;
+      final selected =
+          (matchingAccount ?? preferred ?? selectableAccounts.firstOrNull)
+              ?.id ??
+          '';
       final kind = item.kind ?? TransactionKind.expense;
       return EntryInput(
         attempt: attempt,
         kind: kind,
         date: item.occurredAt ?? item.capturedAt,
         accountId: selected,
+        note: captureHints?.merchant ?? '',
         categoryId: _defaultCategory(kind),
         amount: item.minor == null
             ? ''

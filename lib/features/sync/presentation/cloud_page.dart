@@ -249,6 +249,7 @@ class _CloudPageState extends ConsumerState<CloudPage> {
               (current, next) => current.withPreferences(wifiOnly: next),
             ),
           ),
+          _description(strings.cloudWifiScope),
           LedgerSwitch(
             strings.cloudAttach,
             value: profile?.attachments ?? false,

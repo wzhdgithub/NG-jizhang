@@ -187,22 +187,43 @@ void main() {
       final loaded = ref.listen(detailsData, (_, _) {});
       addTearDown(loaded.close);
       await ref.read(detailsData.future);
-      await tester.tap(row.hitTestable());
-      await tester.pump();
-      await screen.see(find.byType(LiveEntryDetailsPage));
-      await tester.pump(const Duration(milliseconds: 70));
       final shared = find.byWidgetPredicate(
         (widget) =>
             widget is LedgerSharedSurface &&
             widget.origin != null &&
             widget.progress < 1,
       );
+      final openingFrame = find.byWidgetPredicate(
+        (widget) =>
+            widget is LedgerSharedSurface &&
+            widget.origin?.available == true &&
+            widget.progress > 0 &&
+            widget.progress < 1,
+      );
+      final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+      final framePolicy = binding.framePolicy;
+      binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.onlyPumps;
+      try {
+        await tester.tap(row.hitTestable());
+        final deadline = Stopwatch()..start();
+        while (openingFrame.evaluate().isEmpty &&
+            deadline.elapsed < const Duration(seconds: 2)) {
+          await tester.pump(const Duration(milliseconds: 8));
+          if (scale == 0 &&
+              find.byType(LiveEntryDetailsPage).evaluate().isNotEmpty) {
+            break;
+          }
+        }
+      } finally {
+        binding.framePolicy = framePolicy;
+      }
+      await screen.see(find.byType(LiveEntryDetailsPage));
       if (scale > 0) {
         final route = tester.widget<LedgerSharedSurface>(
           find.byType(LedgerSharedSurface),
         );
         expect(
-          shared,
+          openingFrame,
           findsOneWidget,
           reason:
               'origin available: ${route.origin?.available}, progress: ${route.progress}',

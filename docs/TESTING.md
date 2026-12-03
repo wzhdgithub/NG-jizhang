@@ -532,3 +532,23 @@ Android 15 模拟器使用 Impeller OpenGLES，60 Hz。静止六秒录得 0 帧�
 原始录屏取帧核对到「我的」滚动内容进入状态栏、未配置的云页只有单一入口、连接弹窗标题随表单滚走及按钮充当开关。Android 15 模拟器以 390×844 mdpi 录制了修改后的云页和连接页。对 `build/settings-review/settings-transition.mp4` 检查进入、键盘弹出和退出、左侧预测性返回中段与取消、右侧返回中段与提交。取帧拼图为 `build/settings-review/settings-keyframes.png`。另外在 320×640 mdpi、字号 1.65 倍、系统深色且动画比例为 0 时检查连接页及系统键盘，见 `small-dark.png`、`small-dark-ime.png`。标题和保存操作在键盘打开后可见。录屏使用空的连接字段。另在 `settings-switch.mp4` 检查加密开关形变、相关字段展开收起、退出确认与取消。在模拟器打开系统取色后，外观控制切换为实际系统强调色，见 `system-accent.png`。
 
 仍待实测真实 WebDAV 服务商、厂商系统配色、实体低性能设备帧时间和多刷新率。后台完整备份工作线程当前没有可供 UI 读取的分段进度，只显示已有的完成记录。
+
+## 核心功能专项修复
+
+2026-12-03，基线 `a201927`。Flutter 3.50.1。Android 集成测试使用独立应用 ID `dev.localfinance.accounting.settingsqa`、临时 SQLite 和 `--no-uninstall`。账单原件、异常报告、图片及期望字段存放在本地，测试输出只记录条数、耗时及各字段是否相符。
+
+| 验证 | 结果 |
+| --- | --- |
+| `flutter test --no-pub --reporter expanded` | 123 项通过，0 项失败，2 个依赖本机私有文件的用例在普通主机套件中跳过。覆盖按来源编号去重、原 ID 覆盖、二次覆盖无写入、保留两笔、撤销删除、取消回滚、XLSX 拆分/转账/退款往返、同步策略及备份校验。 |
+| `android/gradlew.bat :app:testDebugUnitTest` | Kotlin 5 项通过，0 项失败。 |
+| 两份私有账单，`test/private_bill_samples_test.dart` | UTF-8 CSV 和 OLE/BIFF8 XLS 各入账 287 条。两份文件分别核对独立工具计算的支出总额、各账户余额、二级分类、重复导入无新增及 SQLite 完整性。 |
+| 私有异常报告 | 原报告有 6 条重复及 1 条特殊记录。按报告行号用合成账务重放后，原 ID 保留的覆盖为 6 条，修正后的转账新增 1 条。原始七行账单已不可用，报告没有业务字段。 |
+| Windows 合成压力场景 | 10,000 笔入账、同文件复预览和再提交、余额及完整性检查通过。测试体 39 秒，命令总耗时约 45 秒。 |
+| 真材 OCR，Android 15 模拟器与 Redmi K20 Pro（Android 14） | 交易详情 1 笔，通知图 2 笔。金额、支出方向、三笔商户、详情时间和账户、跨图疑似重复均核对通过。候选关联了本地图片，确认前账务库为空。两张图在模拟器耗时约 9.80 和 5.24 秒，在真机耗时约 38.15 和 22.61 秒。真机时延仍偏高。 |
+| `flutter test --no-pub --no-uninstall --no-enable-impeller --dart-define=ACCOUNTING_SETTINGS_SANDBOX=true --dart-define=ACCOUNTING_PRIVATE_RECEIPTS=true --dart-define-from-file=<本机 TLS 定义> -d emulator-5574 integration_test/core_repair_suite.dart` | 整套 14 项通过、1 项失败。通过项包括原生中文小票、真实截图 OCR、导入界面覆盖与修正、WebDAV 回环、删除撤销和 v1 升级。预测性返回时长测试在该轮未命中转场中间帧断言。 |
+| 使用同一模拟器单独复跑 `integration_test/motion_android_test.dart` | 默认动效比例和 0.5× 固定延时采样都曾错过打开账单的过渡帧。改用显式驱动测试帧并观察真实过渡进度后，2 项通过、0 项失败。打开帧仍需处于进场中段，后续预测性返回取消和提交断言保留。 |
+| 原生 OCR 对照实验 | 同一 Android 15 模拟器使用无 INTERNET 权限的独立 APK，在飞行模式且关闭 Wi-Fi 和移动数据后运行 ML Kit Chinese 16.0.1。完整独立 APK 47,127,332 字节。两张图处理耗时 8.75 和 2.10 秒，3 个金额均读取，第二笔通知商户未匹配。Windows CPU 使用 RapidOCR 1.2.3 的 PP-OCRv3，耗时 7.86 和 5.77 秒，读出了三笔金额、商户及所核对的详情字段。PaddleOCR 这些结果来自桌面运行。 |
+| `dart format --output=none --set-exit-if-changed`、`flutter analyze --no-pub`、`git diff --check` | 改动 Dart 文件的格式检查、静态分析和差异检查通过。 |
+| `flutter build apk --debug --no-pub` | 普通开发包 `build/core-repair/app-debug.apk`，应用 ID 为 `dev.localfinance.accounting`，211,170,605 字节。通过 `zipalign -c -P 16 4`。SHA-256 为 `DFE1479EC76393D9CD65F1B0FF51DE538CFEA50296F0B9D0DD792C8226BC61E6`。 |
+
+WebDAV 以回环 TLS 验证读写、探针清理、全量备份和恢复、认证失败及重试，通过主机测试验证移动网络和 VPN 分类下的手动请求、自动仅 Wi-Fi 和默认网络切换。真实坚果云账户、运营商网络及实际 VPN 转发仍待验收。OCR 对照实验覆盖两张指定截图。低质量和长截图、其他支付平台及银行凭证的原始样本矩阵待补。账单文件可迁移可辨识的分录和目录信息，附件、周期规则及报销状态通过完整备份迁移。

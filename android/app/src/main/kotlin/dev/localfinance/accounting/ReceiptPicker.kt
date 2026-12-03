@@ -3,6 +3,7 @@ package dev.localfinance.accounting
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.ClipData
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -21,18 +22,23 @@ import kotlin.math.roundToInt
 internal class ReceiptPicker(private val activity: Activity) {
     companion object { const val request = 6206 }
     private var pending: MethodChannel.Result? = null
+    private var multiple = false
+    private val queue = ArrayDeque<Uri>()
     private val executor = Executors.newSingleThreadExecutor()
 
-    fun pick(result: MethodChannel.Result) {
+    fun pick(result: MethodChannel.Result, batch: Boolean = false) {
         if (pending != null) {
             result.error("busy", null, null)
             return
         }
         pending = result
+        multiple = batch
+        queue.clear()
         try {
             activity.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "image/*"
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, batch)
             }, request)
         } catch (_: ActivityNotFoundException) {
             pending = null
@@ -40,8 +46,24 @@ internal class ReceiptPicker(private val activity: Activity) {
         }
     }
 
-    fun handle(resultCode: Int, uri: Uri?) {
+    fun handle(resultCode: Int, uri: Uri?, clip: ClipData?) {
         val result = pending ?: return
+        if (multiple) {
+            pending = null
+            if (resultCode != Activity.RESULT_OK) {
+                result.success(null)
+                return
+            }
+            if (clip != null && clip.itemCount > 30) {
+                result.error("image_batch_limit", null, null)
+                return
+            }
+            val selected = if (clip == null) listOfNotNull(uri) else
+                (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+            queue.addAll(selected.distinct().filter { it.scheme == "content" })
+            result.success(queue.size)
+            return
+        }
         if (resultCode != Activity.RESULT_OK || uri == null || uri.scheme != "content") {
             pending = null
             result.success(null)
@@ -58,6 +80,28 @@ internal class ReceiptPicker(private val activity: Activity) {
         }
     }
 
+    fun next(result: MethodChannel.Result) {
+        val uri = queue.removeFirstOrNull()
+        if (uri == null) {
+            result.success(null)
+            return
+        }
+        executor.execute {
+            val image = runCatching { images(uri).getValue("image") }
+            val originalTime = runCatching {
+                activity.contentResolver.openInputStream(uri)?.use {
+                    ExifInterface(it).getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
+                }
+            }.getOrNull()
+            activity.runOnUiThread {
+                image.fold({ result.success(mapOf("image" to it, "screenshotAt" to originalTime)) },
+                    { result.error("image_decode", null, null) })
+            }
+        }
+    }
+
+    fun cancelBatch() = queue.clear()
+
     fun close() {
         pending?.success(null)
         pending = null
@@ -69,7 +113,10 @@ internal class ReceiptPicker(private val activity: Activity) {
             ImageDecoder.decodeBitmap(ImageDecoder.createSource(activity.contentResolver, uri)) { decoder, info, _ ->
                 val longest = max(info.size.width, info.size.height)
                 require(longest in 1..96000)
-                val scale = (2048.0 / longest).coerceAtMost(1.0)
+                val shortest = minOf(info.size.width, info.size.height)
+                val pixels = info.size.width.toDouble() * info.size.height
+                val scale = minOf(1.0, 1440.0 / shortest, 12000.0 / longest,
+                    kotlin.math.sqrt(10_000_000.0 / pixels))
                 decoder.setTargetSize((info.size.width * scale).roundToInt().coerceAtLeast(1),
                     (info.size.height * scale).roundToInt().coerceAtLeast(1))
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
@@ -83,7 +130,8 @@ internal class ReceiptPicker(private val activity: Activity) {
                 drawColor(Color.WHITE)
                 drawBitmap(decoded, 0f, 0f, null)
             }
-            val compression = jpeg(white, 86)
+            val preferred = jpeg(white, 95)
+            val compression = if (preferred.size <= 4194304) preferred else jpeg(white, 82)
             require(compression.size <= 4194304)
             val scale = (320.0 / max(white.width, white.height)).coerceAtMost(1.0)
             val thumb = Bitmap.createScaledBitmap(white, (white.width * scale).roundToInt().coerceAtLeast(1),

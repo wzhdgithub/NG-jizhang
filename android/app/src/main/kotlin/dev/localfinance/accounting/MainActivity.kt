@@ -42,8 +42,16 @@ class MainActivity : FlutterActivity() {
         features = FeatureBridge(this, messenger, picker::images).also { it.accept(intent) }
         receiptChannel = MethodChannel(messenger, "dev.localfinance.accounting/receipt").also { channel ->
             channel.setMethodCallHandler { call, result ->
-                if (call.method == "pick") receiptPicker?.pick(result)
-                else result.notImplemented()
+                when (call.method) {
+                    "pick" -> receiptPicker?.pick(result)
+                    "pickBatch" -> receiptPicker?.pick(result, batch = true)
+                    "nextBatchImage" -> receiptPicker?.next(result)
+                    "cancelBatch" -> {
+                        receiptPicker?.cancelBatch()
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
             }
         }
         recurringChannel = MethodChannel(messenger, RecurringJobs.channel).also { channel ->
@@ -87,7 +95,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == ReceiptPicker.request) receiptPicker?.handle(resultCode, data?.data)
+        if (requestCode == ReceiptPicker.request) receiptPicker?.handle(resultCode, data?.data, data?.clipData)
         if (requestCode == LedgerDocuments.request) documents?.handle(resultCode, data?.data)
     }
 

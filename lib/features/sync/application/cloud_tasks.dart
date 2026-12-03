@@ -47,10 +47,24 @@ final class CloudTasks {
       ) !=
       null;
 
-  Future<T> connect<T>(Future<T> Function(DavClient dav) task) async {
+  Future<T> connect<T>(
+    Future<T> Function(DavClient dav) task, {
+    bool automatic = false,
+  }) async {
     final dav = DavClient(
       profile,
-      onWifi: () async => await channel.invokeMethod<bool>('wifi') ?? false,
+      network: () async {
+        try {
+          return CloudNetwork.values.asNameMap()[await channel
+                  .invokeMethod<String>('cloudNetwork')] ??
+              CloudNetwork.unknown;
+        } on PlatformException {
+          return CloudNetwork.unknown;
+        } on MissingPluginException {
+          return CloudNetwork.unknown;
+        }
+      },
+      restrictToWifi: automatic && profile.wifiOnly,
     );
     try {
       return await task(dav);
@@ -59,16 +73,20 @@ final class CloudTasks {
     }
   }
 
-  Future<void> backup() => _record(
+  Future<void> backup({bool automatic = false}) => _record(
     CloudTask.backup,
     () => connect(
       (dav) => CloudBackups(dav, LedgerBackups(directory, db)).upload(),
+      automatic: automatic,
     ),
   );
 
-  Future<SyncProgress> sync() => _record(
+  Future<SyncProgress> sync({bool automatic = false}) => _record(
     CloudTask.sync,
-    () => connect((dav) => CloudSync(dav, ledger, directory).run()),
+    () => connect(
+      (dav) => CloudSync(dav, ledger, directory).run(),
+      automatic: automatic,
+    ),
   );
 
   Iterable<CloudTask> get _enabled => [
@@ -94,10 +112,11 @@ final class CloudTasks {
       try {
         switch (task) {
           case CloudTask.backup:
-            await backup();
+            await backup(automatic: true);
           case CloudTask.sync:
+            // Earlier batches can commit before a later request fails.
             synced = true;
-            await sync();
+            await sync(automatic: true);
         }
       } catch (_) {
         // The categorized status and retry time have already been persisted.
@@ -203,9 +222,10 @@ final class CloudTasks {
 
 DavProblem problemFor(Object error) => switch (error) {
   DavFailure(:final problem) => problem,
-  SocketException() ||
-  TimeoutException() ||
-  HttpException() => DavProblem.offline,
+  SocketException() => socketProblem(error),
+  TimeoutException() => DavProblem.timeout,
+  HandshakeException() || TlsException() => DavProblem.tls,
+  HttpException() => DavProblem.protocol,
   FormatException() ||
   StateError() ||
   TypeError() ||

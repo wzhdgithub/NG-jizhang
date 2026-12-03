@@ -153,6 +153,7 @@ final class LedgerBackups {
     await create(kind: 'safety');
     await _replaceContents(null);
     await database.customStatement('DELETE FROM capture_candidates');
+    await database.customStatement('DELETE FROM receipt_images');
   });
 
   Future<void> _replaceContents(String? source) async {
@@ -239,11 +240,21 @@ Future<void> _snapshot(File source, File output) => Isolate.run(() {
   // Unconfirmed capture data and review drafts live only on their source device.
   final archive = sqlite3.open(output.path);
   try {
-    if (archive.select('PRAGMA user_version').single['user_version'] as int >=
-        8) {
+    final version =
+        archive.select('PRAGMA user_version').single['user_version'] as int;
+    if (version >= 8) {
       archive.execute('PRAGMA secure_delete = ON');
       archive.execute('DELETE FROM capture_candidates');
       archive.execute("DELETE FROM entry_drafts WHERE scope LIKE 'capture:%'");
+      if (version == 9) {
+        // OCR data is device-local. Keep the portable schema readable by v8.
+        archive.execute('DROP TABLE capture_candidates');
+        archive.execute('DROP TABLE receipt_images');
+        for (final statement in ledgerSchemaV8) {
+          archive.execute(statement);
+        }
+        archive.execute('PRAGMA user_version = 8');
+      }
     }
   } finally {
     archive.close();
@@ -266,6 +277,7 @@ Future<void> _verifyStructure(File file) => Isolate.run(() {
       ledgerSchemaV6,
       ledgerSchemaV7,
       ledgerSchemaV8,
+      ledgerSchemaV9,
     ];
     if (version < 1 || version > versions.length) {
       throw const FormatException('Unsupported database version');

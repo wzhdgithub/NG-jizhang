@@ -96,7 +96,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         _route('/about', const AboutPage()),
         _route('/preferences', const AppearanceSettingsPage()),
         _route('/licenses', const AppLicensesPage()),
-        _route('/recycle', const RecyclePage()),
         _route('/privacy', const PrivacyPage()),
         _route('/android', const AndroidFeaturesPage()),
         _route('/capture', const CapturePage()),

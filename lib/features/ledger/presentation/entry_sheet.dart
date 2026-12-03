@@ -538,6 +538,18 @@ class _EditorBodyState extends State<_EditorBody> {
   }
 
   Future<void> _save({required bool continuous}) async {
+    if (editor.suggestion case final suggestion?
+        when suggestion.occurredAt == null) {
+      final strings = context.strings;
+      if (!await confirmLedgerAction(
+            context,
+            '${strings.captureDateUnknown}\n${ledgerDate(editor.input.date)}',
+            strings.saveEntry,
+          ) ||
+          !mounted) {
+        return;
+      }
+    }
     final saved = await editor.submit(continuous: continuous);
     if (!saved || !mounted) return;
     LedgerMotion.haptic(context, confirm: true);

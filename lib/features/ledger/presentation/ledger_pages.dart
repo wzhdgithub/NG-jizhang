@@ -207,7 +207,6 @@ class LiveProfilePage extends ConsumerWidget {
             '/categories',
           ),
           _option(context, strings.manageTags, LedgerGlyphs.tag, '/tags'),
-          _option(context, strings.recycleBin, LedgerGlyphs.delete, '/recycle'),
         ]),
         LedgerSettingsGroup(strings.entryTools, [
           _option(
@@ -376,38 +375,6 @@ class AppearanceSettingsPage extends ConsumerWidget {
   }
 }
 
-class RecyclePage extends ConsumerWidget {
-  const RecyclePage({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final strings = context.strings;
-    final provider = ledgerCatalogProvider(strings.localeName);
-    final catalog = ref.watch(provider);
-    return LedgerScroll.slivers(
-      bottomSpace: LedgerSpace.lg,
-      slivers: [
-        SliverToBoxAdapter(
-          child: PageHeading(
-            title: strings.recycleBin,
-            eyebrow: catalog.value?.book.name,
-            onBack: () => ledgerBack(context),
-          ),
-        ),
-        LedgerResult.sliver(
-          value: catalog,
-          retry: () => ref.invalidate(provider),
-          builder: (value) => _Activity(
-            key: ValueKey(value.book.id),
-            catalog: value,
-            deleted: true,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _CatalogPage extends ConsumerWidget {
   const _CatalogPage({required this.title, required this.content});
   final String title;
@@ -503,9 +470,8 @@ class LedgerResult<T> extends StatelessWidget {
 }
 
 class _Activity extends ConsumerStatefulWidget {
-  const _Activity({super.key, required this.catalog, this.deleted = false});
+  const _Activity({super.key, required this.catalog});
   final LedgerCatalog catalog;
-  final bool deleted;
 
   @override
   ConsumerState<_Activity> createState() => _ActivityState();
@@ -521,7 +487,6 @@ class _ActivityState extends ConsumerState<_Activity> {
     final provider = ledgerActivityProvider((
       bookId: widget.catalog.book.id,
       before: _boundaries.last,
-      deleted: widget.deleted,
     ));
     return LedgerResult.sliver(
       value: ref.watch(provider),
@@ -557,11 +522,7 @@ class _ActivityState extends ConsumerState<_Activity> {
                         padding: const EdgeInsets.symmetric(
                           vertical: LedgerSpace.sm,
                         ),
-                        child: Text(
-                          widget.deleted
-                              ? strings.recycleEmpty
-                              : strings.entriesEmpty,
-                        ),
+                        child: Text(strings.entriesEmpty),
                       ),
               ),
             ),
@@ -600,7 +561,7 @@ class _ActivityState extends ConsumerState<_Activity> {
                         _ActivityRow(
                           entry: entry,
                           catalog: widget.catalog,
-                          shared: !widget.deleted,
+                          shared: true,
                         ),
                       ],
                     ),

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
@@ -15,7 +16,7 @@ import java.util.concurrent.Executors
 
 internal class LedgerDocuments(private val activity: Activity, messenger: BinaryMessenger) {
     companion object { const val request = 7208 }
-    private data class Pending(val result: MethodChannel.Result, val source: File?, val max: Long)
+    private data class Pending(val result: MethodChannel.Result, val source: File?, val max: Long, val named: Boolean)
     private val channel = MethodChannel(messenger, "dev.localfinance.accounting/documents")
     private val tasks = Executors.newSingleThreadExecutor()
     private var pending: Pending? = null
@@ -23,7 +24,7 @@ internal class LedgerDocuments(private val activity: Activity, messenger: Binary
     init {
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
-                "open", "save" -> {
+                "open", "openNamed", "save" -> {
                     if (pending != null) {
                         result.error("busy", null, null)
                     } else try {
@@ -35,7 +36,7 @@ internal class LedgerDocuments(private val activity: Activity, messenger: Binary
                             .addCategory(Intent.CATEGORY_OPENABLE)
                             .setType(if (saving) call.argument<String>("mime")!! else "*/*")
                         if (saving) intent.putExtra(Intent.EXTRA_TITLE, call.argument<String>("name"))
-                        pending = Pending(result, source, max)
+                        pending = Pending(result, source, max, call.method == "openNamed")
                         activity.startActivityForResult(intent, request)
                     } catch (_: Exception) {
                         pending = null
@@ -80,7 +81,13 @@ internal class LedgerDocuments(private val activity: Activity, messenger: Binary
                     staging = file
                     val input = resolver.openInputStream(uri) ?: error("Document could not be opened")
                     input.use { stream -> file.outputStream().use { copyBounded(stream, it, item.max) } }
-                    file.absolutePath
+                    if (!item.named) file.absolutePath else {
+                        val name = runCatching {
+                            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                                ?.use { if (it.moveToFirst()) it.getString(0) else null }
+                        }.getOrNull()
+                        mapOf("path" to file.absolutePath, "name" to name?.take(256), "bytes" to file.length())
+                    }
                 }
             }
             if (value.isFailure) {
@@ -91,7 +98,7 @@ internal class LedgerDocuments(private val activity: Activity, messenger: Binary
                 if (pending === item) {
                     pending = null
                     value.fold({ item.result.success(it) },
-                        { item.result.error("document_io", null, null) })
+                        { item.result.error(if (it is DocumentLimit) "document_limit" else "document_io", null, null) })
                 } else staging?.delete()
             }
         }
@@ -111,10 +118,12 @@ internal class LedgerDocuments(private val activity: Activity, messenger: Binary
             val read = input.read(buffer)
             if (read < 0) break
             total += read
-            require(total <= limit)
+            if (total > limit) throw DocumentLimit()
             output.write(buffer, 0, read)
         }
     }
+
+    private class DocumentLimit : Exception()
 
     fun close() {
         channel.setMethodCallHandler(null)

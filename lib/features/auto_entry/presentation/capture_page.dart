@@ -5,6 +5,8 @@ import 'package:accounting/design_system/motion_section.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/auto_entry/application/android_features.dart';
 import 'package:accounting/features/auto_entry/domain/capture_candidate.dart';
+import 'package:accounting/features/ledger/application/ledger_view_models.dart';
+import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/features/ledger/presentation/ledger_format.dart';
 import 'package:accounting/features/ledger/presentation/ledger_pages.dart';
 import 'package:flutter/widgets.dart';
@@ -22,6 +24,9 @@ class _CapturePageState extends ConsumerState<CapturePage> {
   static const _pageSize = 30;
   bool _busy = false;
   bool _scanning = false;
+  bool _cancelScan = false;
+  bool _showManual = false;
+  ({int done, int total})? _progress;
   int _limit = _pageSize;
   String? _message;
 
@@ -78,56 +83,105 @@ class _CapturePageState extends ConsumerState<CapturePage> {
           primary: native?.shared != true,
           onPressed: _busy ? null : () => _scan(shared: false),
         ),
-        LedgerStatus(_scanning ? strings.captureReading : _message),
+        LedgerStatus(
+          _scanning
+              ? '${strings.captureReading}${_progress == null ? '' : ' ${_progress!.done}/${_progress!.total}'}'
+              : _message,
+        ),
+        if (_scanning && _progress != null)
+          LedgerButton(
+            label: strings.cancel,
+            onPressed: _cancelScan
+                ? null
+                : () {
+                    setState(() => _cancelScan = true);
+                  },
+          ),
+        if (_showManual && !_scanning)
+          LedgerButton(
+            label: strings.captureManual,
+            onPressed: () => context.push('/entry'),
+          ),
         SectionHeading(strings.capturePending),
         LedgerResult(
           value: previous == null ? pending : AsyncData(previous),
           retry: () => ref.invalidate(provider),
-          builder: (pending) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              LedgerStatus(pending.isEmpty ? strings.captureNone : null),
-              for (final row in pending.take(_limit)) ...[
-                Row(
-                  key: ValueKey(row.candidate.fingerprint),
-                  children: [
-                    Expanded(
-                      child: LedgerOption(
-                        title: _description(context, row.candidate),
-                        glyph: LedgerGlyphs.book,
-                        subtitle: [
-                          ledgerDate(
-                            row.candidate.occurredAt ??
-                                row.candidate.capturedAt,
-                          ),
-                          if (row.similar) strings.captureSimilar,
-                        ].join('\n'),
-                        onPressed: _busy ? null : () => _review(row.candidate),
+          builder: (pending) {
+            final ready = [
+              for (final row in pending.take(_limit))
+                if (row.candidate.source == CaptureSource.ocr &&
+                    !row.similar &&
+                    !row.uncertain &&
+                    row.candidate.occurredAt != null &&
+                    row.candidate.kind != null &&
+                    row.candidate.minor != null)
+                  row.candidate,
+            ];
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                LedgerStatus(pending.isEmpty ? strings.captureNone : null),
+                if (ready.length > 1)
+                  LedgerButton(
+                    label: strings.captureBatch,
+                    onPressed: _busy ? null : () => _confirmBatch(ready),
+                  ),
+                for (final row in pending.take(_limit)) ...[
+                  Row(
+                    key: ValueKey(row.candidate.fingerprint),
+                    children: [
+                      Expanded(
+                        child: LedgerOption(
+                          title: [
+                            row.merchant,
+                            _description(context, row.candidate),
+                          ].whereType<String>().join(' · '),
+                          glyph: LedgerGlyphs.book,
+                          subtitle: [
+                            if (row.candidate.occurredAt case final date?)
+                              ledgerDate(date)
+                            else
+                              strings.captureDateUnknown,
+                            ?row.account,
+                            if (row.uncertain) strings.captureNeedsReview,
+                            if (row.similar) strings.captureSimilar,
+                          ].join('\n'),
+                          onPressed: _busy
+                              ? null
+                              : () => _review(row.candidate),
+                        ),
                       ),
-                    ),
-                    if (_busy)
-                      const SizedBox.square(
-                        dimension: LedgerSpace.controlHeight,
-                      )
-                    else
-                      LedgerIconButton(
-                        glyph: LedgerGlyphs.delete,
-                        label: strings.captureDiscard,
-                        onPressed: () => _discard(row.candidate),
-                      ),
-                  ],
-                ),
-                const LedgerRule(),
+                      if (row.hasImage && !_busy)
+                        LedgerIconButton(
+                          glyph: LedgerGlyphs.book,
+                          label: strings.captureImage,
+                          onPressed: () =>
+                              _viewImage(row.candidate.fingerprint),
+                        ),
+                      if (_busy)
+                        const SizedBox.square(
+                          dimension: LedgerSpace.controlHeight,
+                        )
+                      else
+                        LedgerIconButton(
+                          glyph: LedgerGlyphs.delete,
+                          label: strings.captureDiscard,
+                          onPressed: () => _discard(row.candidate),
+                        ),
+                    ],
+                  ),
+                  const LedgerRule(),
+                ],
+                if (previous != null || pending.length > _limit)
+                  LedgerButton(
+                    label: strings.nextPage,
+                    onPressed: _busy || previous != null
+                        ? null
+                        : () => setState(() => _limit += _pageSize),
+                  ),
               ],
-              if (previous != null || pending.length > _limit)
-                LedgerButton(
-                  label: strings.nextPage,
-                  onPressed: _busy || previous != null
-                      ? null
-                      : () => setState(() => _limit += _pageSize),
-                ),
-            ],
-          ),
+            );
+          },
         ),
       ],
     );
@@ -175,6 +229,104 @@ class _CapturePageState extends ConsumerState<CapturePage> {
     }
   }
 
+  Future<void> _confirmBatch(List<CaptureCandidate> rows) async {
+    if (_busy) return;
+    final strings = context.strings;
+    setState(() => _busy = true);
+    try {
+      final catalog = await ref.read(
+        ledgerCatalogProvider(strings.localeName).future,
+      );
+      if (!mounted) return;
+      final accounts = catalog.walletProfiles.values
+          .where(
+            (item) =>
+                !item.archived && item.account.currency == captureCurrency,
+          )
+          .toList();
+      if (accounts.isEmpty) {
+        setState(() => _message = strings.issueMissing);
+        return;
+      }
+      final account = await selectLedgerOption(context, strings.accountColumn, [
+        for (final item in accounts) (item.account.id, item.account.name),
+      ]);
+      if (!mounted || account == null) return;
+      final categories = <TransactionKind, String>{};
+      final labels = <String>[];
+      for (final kind in rows.map((row) => row.kind!).toSet()) {
+        final flow = kind == TransactionKind.income
+            ? CategoryKind.income
+            : CategoryKind.expense;
+        final choices = [
+          for (final item in catalog.categoryProfiles.values)
+            if (!item.archived &&
+                !item.hidden &&
+                item.category.kind == flow &&
+                catalog.categoryProfiles[item.parentId]?.archived != true)
+              (
+                item.category.id,
+                [
+                  catalog.categories[item.parentId]?.name,
+                  item.category.name,
+                ].whereType<String>().join(' / '),
+              ),
+        ];
+        if (choices.isEmpty) {
+          setState(() => _message = strings.issueMissing);
+          return;
+        }
+        final selected = await selectLedgerOption(
+          context,
+          ledgerKind(strings, kind),
+          choices,
+        );
+        if (!mounted || selected == null) return;
+        categories[kind] = selected;
+        labels.add(choices.firstWhere((item) => item.$1 == selected).$2);
+      }
+      final wallet = accounts
+          .firstWhere((item) => item.account.id == account)
+          .account
+          .name;
+      if (!await confirmLedgerAction(
+            context,
+            '${strings.importValidCount(rows.length)}\n$wallet · ${labels.join(' / ')}',
+            strings.captureBatch,
+          ) ||
+          !mounted) {
+        return;
+      }
+      await ref
+          .read(androidFeaturesProvider)
+          .confirmBatch(
+            book: catalog.book.id,
+            account: account,
+            categories: categories,
+            rows: rows,
+          );
+      if (mounted) ref.read(ledgerRevisionProvider.notifier).changed();
+    } on LedgerException {
+      if (mounted) setState(() => _message = strings.androidActionFailed);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _viewImage(String key) async {
+    final image = await ref.read(captureInboxProvider).receiptImage(key);
+    if (!mounted || image == null) return;
+    await showLedgerDialog<void>(
+      context,
+      title: context.strings.captureImage,
+      scrollBody: false,
+      body: (dialog) => SizedBox(
+        height: MediaQuery.sizeOf(dialog).height * 0.65,
+        child: InteractiveViewer(maxScale: 5, child: Image.memory(image)),
+      ),
+    );
+  }
+
   Future<void> _review(CaptureCandidate item) async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -194,19 +346,44 @@ class _CapturePageState extends ConsumerState<CapturePage> {
     setState(() {
       _busy = true;
       _scanning = true;
+      _cancelScan = false;
+      _progress = null;
+      _showManual = false;
       _message = null;
     });
     CaptureCandidate? item;
     try {
       final result = await ref
           .read(androidFeaturesProvider)
-          .scan(shared: shared);
-      item = result?.item;
-      if (mounted && result != null && item == null) {
-        setState(() => _message = strings.captureAlready);
+          .scan(
+            shared: shared,
+            canceled: () => _cancelScan || !mounted,
+            progress: (done, total) {
+              if (mounted) {
+                setState(() => _progress = (done: done, total: total));
+              }
+            },
+          );
+      if (result?.items.length == 1 && !_cancelScan) {
+        item = result!.items.single;
+      }
+      if (mounted && result != null) {
+        setState(() {
+          _showManual = result.failed > 0;
+          _message = result.failed > 0
+              ? strings.captureFailed
+              : result.duplicates > 0 && result.items.isEmpty
+              ? strings.captureAlready
+              : null;
+        });
       }
     } catch (_) {
-      if (mounted) setState(() => _message = strings.captureFailed);
+      if (mounted) {
+        setState(() {
+          _message = strings.captureFailed;
+          _showManual = true;
+        });
+      }
     } finally {
       if (mounted) {
         setState(() {

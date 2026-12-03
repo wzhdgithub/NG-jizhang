@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:accounting/app/router/ledger_shared_surface.dart';
 import 'package:accounting/features/ledger/presentation/ledger_details_route.dart';
 import 'package:accounting/design_system/components.dart';
@@ -33,7 +35,15 @@ class LiveEntryDetailsPage extends ConsumerStatefulWidget {
 
 class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
   bool _busy = false;
-  bool _canUndo = false;
+  String? _undoVersion;
+  Timer? _undoTimer;
+
+  @override
+  void dispose() {
+    _undoTimer?.cancel();
+    super.dispose();
+  }
+
   String? _message;
 
   Future<void> _change(LedgerTransaction entry, {required bool restore}) async {
@@ -54,17 +64,21 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
       }
       if (!mounted) return;
       final actions = ref.read(entryActionsProvider);
-      if (restore) {
-        await actions.restore(entry);
-      } else {
-        await actions.remove(entry);
-      }
+      final updated = restore
+          ? await actions.restore(entry)
+          : await actions.remove(entry);
+      _undoTimer?.cancel();
       if (!mounted) return;
       LedgerMotion.haptic(context, confirm: true);
       setState(() {
-        _canUndo = !restore;
+        _undoVersion = restore ? null : updated.version;
         _message = restore ? strings.entryRestored : strings.entryDeleted;
       });
+      if (!restore) {
+        _undoTimer = Timer(const Duration(seconds: 10), () {
+          if (mounted) setState(() => _undoVersion = null);
+        });
+      }
     } catch (error) {
       if (mounted) setState(() => _message = managementProblem(strings, error));
     } finally {
@@ -356,9 +370,9 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
         ),
         if (moved)
           LedgerStatus(strings.movedBill, style: LedgerType.body(colors.muted))
-        else if (deleted)
+        else if (deleted && _undoVersion == entry.version)
           LedgerButton(
-            label: _canUndo ? strings.undoDeletion : strings.restoreEntry,
+            label: strings.undoDeletion,
             animateLabel: true,
             primary: true,
             onPressed: _busy ? null : () => _change(entry, restore: true),

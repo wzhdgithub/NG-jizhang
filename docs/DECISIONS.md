@@ -163,3 +163,11 @@ go_router 间接解析到 `material_ui`、`cupertino_ui`，当前界面由 Flutt
 - 共享滚动视口先扣除系统状态栏。固定标题和表单操作区在视口外布局，连接设置额外扣除键盘占用区域。「我的」通过滚动尺寸驱动固定标题收缩，底部避让沿用现有底栏尺寸。常规路由与共享转场降级路径使用实底横移，继续由现有 Navigator 控制器驱动出入和预测性返回。
 - 复用 Prism Switch 和 Checkbox，以及原有行式单选。设置页和账务管理表单使用相同的触摸与语义规则。长管理弹窗固定标题与提交操作，屏幕剩余空间用于滚动字段。
 - 云偏好与连接页共用原生安全存储来源，写入确认后更新可观察配置。连接检测继续使用 WebDAV 随机探针目录。恢复沿用归档原始密钥和本地安全快照。成功时间取本机已有任务日志。前台操作显示实际阶段，后台增量状态读取既有租约。SQLite、远端路径约定和加密封装沿用现有实现。
+
+## 核心功能专项修复
+
+- 自动 WebDAV 任务依据应用默认网络的能力执行流量策略。状态不明或 VPN 无法确认 Wi-Fi 承载时，自动仅 Wi-Fi 任务等待。手动请求在网络状态获取失败时仍尝试发起 HTTPS，并显示请求诊断。远端布局、同步包及加密格式保持兼容。
+- CSV 以文件内容及记录位置生成来源键，微信和支付宝导入继续按平台作用域哈希交易号。旧通用指纹用于提示历史冲突。覆盖通过版本校验、账务用例和 Outbox 更新同一账单。完全一致的分录和标签保留现有版本。单行财务校验失败时回滚该行，显式取消或事务失败回滚整个批次。
+- Excel 97–2003 读取限 OLE/BIFF8。设置文件大小、解压规模、工作表、行和单元格上限。XLSX 文本字段以内联字符串保存，CSV 对风险前缀做转义。便携账单与完整备份有独立入口。[Microsoft BIFF 规范](https://download.microsoft.com/download/5/0/1/501ED102-E53F-4CE0-AA6B-B0F93629DDC6/Office/Excel97-2007BinaryFileFormat%28xls%29Specification.pdf)
+- SQLite v9 增加识图字段和本机候选图片表。图片清理按最后一个关联候选处理，并限制缓存总量为 24 MiB。快照从便携库清除识图内容和草稿，保留可供 v8 读取的归档结构。账务、删除标记及同步版本继续沿用现有表。
+- Tesseract、ML Kit 和 PaddleOCR 的非同平台性能数据不互相替代。生产继续使用已有 Tesseract 本地依赖。替换引擎须有更广泛的样本与设备证据。[ML Kit Android 文档](https://developers.google.cn/ml-kit/vision/text-recognition/v2/android?hl=en) · [PaddleOCR 模型文档](https://rapidai.github.io/RapidOCRDocs/main/en/model_list/)

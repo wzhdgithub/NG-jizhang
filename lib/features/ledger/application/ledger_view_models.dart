@@ -60,11 +60,7 @@ class LedgerRevision extends Notifier<int> {
   void changed() => state++;
 }
 
-typedef ActivityQuery = ({
-  String bookId,
-  TransactionCursor? before,
-  bool deleted,
-});
+typedef ActivityQuery = ({String bookId, TransactionCursor? before});
 
 const ledgerPageSize = 30;
 
@@ -77,7 +73,6 @@ final ledgerActivityProvider = FutureProvider.autoDispose
             query.bookId,
             before: query.before,
             pageSize: ledgerPageSize,
-            deleted: query.deleted,
           );
     });
 

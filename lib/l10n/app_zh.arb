@@ -150,13 +150,10 @@
   "entrySaved": "账单已保存",
   "editEntry": "编辑账单",
   "deleteEntry": "删除账单",
-  "deleteConfirm": "这笔账单将移入回收站。",
-  "entryDeleted": "账单已移入回收站",
+  "deleteConfirm": "确认删除这笔账单？",
+  "entryDeleted": "账单已删除",
   "undoDeletion": "撤销删除",
-  "restoreEntry": "恢复账单",
   "entryRestored": "账单已恢复",
-  "recycleBin": "回收站",
-  "recycleEmpty": "回收站为空",
   "entriesEmpty": "还没有账单",
   "refund": "退款",
   "refundOriginal": "原支出",
@@ -283,7 +280,6 @@
   "newestFirst": "日期从晚到早",
   "highestFirst": "金额从高到低",
   "lowestFirst": "金额从低到高",
-  "sortLabel": "排序",
   "filtersLabel": "筛选",
   "resetFilters": "清除筛选",
   "bookAmountScope": "账本币种",
@@ -294,7 +290,7 @@
   "viewMonth": "查看当月流水",
   "bulkMode": "批量操作",
   "bulkDone": "结束选择",
-  "bulkDeletePrompt": "将选中的账单移入回收站？",
+  "bulkDeletePrompt": "确认删除选中的账单？",
   "bulkMemo": "批量修改备注",
   "bulkDate": "批量修改时间",
   "bulkCategory": "批量修改分类",
@@ -563,7 +559,7 @@
   "clearedLedger": "本地账本已清空，安全快照可用于恢复。",
   "autoBackupHint": "自动备份在 Android 允许后台任务时执行，保留最近 7 份。",
   "pickImport": "选择账单文件",
-  "importFormats": "支持通用 CSV，以及个人版微信和支付宝 CSV 或 XLSX。请先解压下载文件。",
+  "importFormats": "选择 CSV、XLS 或 XLSX 账单。压缩包请先解压。",
   "amountColumn": "金额列",
   "dateColumn": "日期列",
   "kindColumn": "类型列",
@@ -614,6 +610,7 @@
   "cloudEncrypt": "加密上传内容",
   "cloudPlain": "关闭内容加密后，WebDAV 服务端和有读取权限的人可以查看账务文件。传输仍使用 HTTPS。",
   "cloudWifi": "仅在 Wi-Fi 下运行",
+  "cloudWifiScope": "此设置用于自动同步和自动备份。",
   "cloudAutoBackup": "每日云备份",
   "cloudAutoSync": "自动双向同步",
   "cloudAttach": "同步图片附件",
@@ -642,17 +639,21 @@
   "cloudUseIncoming": "采用远端版本",
   "cloudConflictHelp": "选择后将发布合并版本，并保留冲突记录供核对。",
   "cloudMissingCurrent": "当前库缺少可合并的账单。请先核对关联记录或同源账单。",
-  "cloudDeleted": "回收站版本",
+  "cloudDeleted": "删除版本",
   "cloudActive": "有效版本",
   "cloudNoRecords": "暂无记录。",
   "cloudOk": "已完成",
   "cloudAuthorization": "授权失败，请检查账号及应用密码。",
   "cloudPermission": "服务拒绝文件读写。",
   "cloudLimit": "服务暂时限流、容量不足或文件超过限制。",
+  "cloudDns": "无法解析 WebDAV 服务器地址。请检查地址和 DNS。",
+  "cloudProbeCleanup": "读写已验证，但未能删除测试目录。请检查删除权限后重试。",
+  "cloudTimeout": "WebDAV 请求超时。请稍后重试。",
+  "cloudTls": "无法建立安全连接。请检查服务器证书和设备时间。",
   "cloudOffline": "网络中断或服务未响应。",
   "cloudProtocol": "服务器未返回兼容的 WebDAV 响应。",
   "cloudDamaged": "内容校验失败，请检查恢复口令、数据版本或云端文件。",
-  "cloudWifiOnly": "当前没有可用的 Wi-Fi 连接。",
+  "cloudWifiOnly": "自动任务需要确认当前网络经由 Wi‑Fi。",
   "cloudBusy": "正在处理其他同步任务，请稍后重试。",
   "cloudInvalid": "请检查 HTTPS 地址、账号、应用密码、空间名和恢复口令。",
   "cloudRestorePrompt": "恢复将替换本机全部账务，并保留恢复前快照。",
@@ -708,7 +709,7 @@
   "captureSharePreparing": "正在准备分享图片…",
   "captureShareFailed": "无法读取分享图片，请重新分享或手动选择。",
   "captureReading": "正在本机识别…",
-  "captureFailed": "无法识别图片。请确认图片可打开，或选择更清晰的图片。",
+  "captureFailed": "部分图片或交易金额无法识别。可重新选图或手动记账。",
   "capturePending": "待确认账单",
   "captureNone": "暂无待确认账单。",
   "captureSimilar": "可能与已有记账或待确认记录重复",
@@ -781,5 +782,68 @@
     }
   },
   "dashboardActivity": "账单明细",
-  "entryActions": "账单操作"
+  "entryActions": "账单操作",
+  "importWorksheet": "工作表",
+  "importMapping": "字段映射与默认分类",
+  "importCreateMissing": "确认创建缺失的账户、分类和标签",
+  "importAll": "全部账单",
+  "importNormal": "正常账单",
+  "importConflictPolicy": "重复账单处理",
+  "importExisting": "已有账单",
+  "importCorrectHint": "按原始账单修正字段。特殊交易请选择正确类型，转账需填写转入账户。",
+  "importCanceled": "导入已取消，本次更改已回滚。",
+  "importExportFormat": "导出账单 CSV / XLSX",
+  "importTooLarge": "文件超过大小、行列或工作表限制。",
+  "importEncoding": "无法读取文件编码，请另存为 UTF-8 或 GB18030。",
+  "importEncrypted": "请先在表格软件中解除文件加密，再重新选择。",
+  "importUnsupported": "无法读取此文件格式。请选择 CSV、Excel 97–2003 XLS 或 XLSX。",
+  "importSubcategory": "二级分类",
+  "importTags": "标签",
+  "importBook": "账本",
+  "importDestination": "转入账户",
+  "importOriginal": "退款关联的原账单",
+  "importUnmapped": "文件包含未映射列。可在字段映射中检查，未映射的列不会写入账单。",
+  "issueDeleted": "已删除的账单，可选择恢复或另存",
+  "importReview": "逐条核对",
+  "importOverwrite": "覆盖已有账单",
+  "importSkip": "跳过重复账单",
+  "importKeepBoth": "保留两笔",
+  "importReportRow": "行号",
+  "importReportReason": "原因",
+  "captureManual": "手动记账",
+  "captureDateUnknown": "交易日期待确认",
+  "captureNeedsReview": "请核对识别结果",
+  "importFileStats": "{rows} 条 · {bytes} 字节",
+  "@importFileStats": {
+    "placeholders": {
+      "rows": {
+        "type": "int"
+      },
+      "bytes": {
+        "type": "int"
+      }
+    }
+  },
+  "importPlan": "新增 {add} · 覆盖 {overwrite} · 跳过 {skip} · 待处理 {review}",
+  "@importPlan": {
+    "placeholders": {
+      "add": {
+        "type": "int"
+      },
+      "overwrite": {
+        "type": "int"
+      },
+      "skip": {
+        "type": "int"
+      },
+      "review": {
+        "type": "int"
+      }
+    }
+  },
+  "captureImage": "查看账单图片",
+  "captureBatch": "批量确认识别账单",
+  "importStart": "开始日期",
+  "importEnd": "结束日期",
+  "importAny": "不限"
 }

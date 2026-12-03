@@ -336,3 +336,21 @@ const ledgerSchemaV8 = [
   ''',
   "CREATE INDEX capture_recent_pending ON capture_candidates(captured_at DESC, fingerprint) WHERE state = 'pending'",
 ];
+
+const ledgerSchemaV9 = [
+  '''
+  CREATE TABLE receipt_images (
+    fingerprint TEXT PRIMARY KEY,
+    data BLOB NOT NULL CHECK(length(data) BETWEEN 1 AND 4194304),
+    added_at INTEGER NOT NULL
+  ) STRICT
+  ''',
+  'ALTER TABLE capture_candidates ADD COLUMN merchant TEXT',
+  'ALTER TABLE capture_candidates ADD COLUMN account_hint TEXT',
+  'ALTER TABLE capture_candidates ADD COLUMN payment_channel TEXT',
+  'ALTER TABLE capture_candidates ADD COLUMN external_order TEXT',
+  'ALTER TABLE capture_candidates ADD COLUMN payment_status TEXT',
+  'ALTER TABLE capture_candidates ADD COLUMN uncertain INTEGER NOT NULL DEFAULT 0 CHECK(uncertain IN (0, 1))',
+  'ALTER TABLE capture_candidates ADD COLUMN image_key TEXT REFERENCES receipt_images(fingerprint) ON DELETE SET NULL',
+  'CREATE INDEX capture_image ON capture_candidates(image_key)',
+];
