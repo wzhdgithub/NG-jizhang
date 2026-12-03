@@ -22,6 +22,8 @@ class LedgerScroll extends StatelessWidget {
     super.key,
     required this.children,
     this.heading,
+    this.collapsingTitle,
+    this.footer,
     this.bottomSpace = 24,
     this.sharedSurface = false,
   }) : slivers = null,
@@ -31,15 +33,19 @@ class LedgerScroll extends StatelessWidget {
     super.key,
     required this.slivers,
     this.controller,
+    this.heading,
     this.bottomSpace = 24,
   }) : children = const [],
        sharedSurface = false,
-       heading = null;
+       collapsingTitle = null,
+       footer = null;
 
   final List<Widget> children;
   final List<Widget>? slivers;
   final ScrollController? controller;
   final Widget? heading;
+  final String? collapsingTitle;
+  final Widget? footer;
   final double bottomSpace;
   final bool sharedSurface;
 
@@ -49,6 +55,7 @@ class LedgerScroll extends StatelessWidget {
     final layout = LayoutBuilder(
       builder: (context, bounds) {
         final safeArea = MediaQuery.paddingOf(context);
+        final keyboard = MediaQuery.viewInsetsOf(context).bottom;
         final width = bounds.maxWidth - safeArea.horizontal;
         final edge = width < 600 ? LedgerSpace.md : LedgerSpace.lg;
         final margin = ((width - LedgerSpace.maxWidth) / 2).clamp(
@@ -57,40 +64,58 @@ class LedgerScroll extends StatelessWidget {
         );
         final insets = EdgeInsets.fromLTRB(
           edge + margin + safeArea.left,
-          heading == null ? safeArea.top + LedgerSpace.sm : 0,
+          heading == null && collapsingTitle == null ? LedgerSpace.sm : 0,
           edge + margin + safeArea.right,
           bottomSpace,
         );
         final sections = slivers;
-        final scroll = Padding(
-          padding: EdgeInsets.only(bottom: safeArea.bottom),
-          child: sections == null
-              ? ListView(padding: insets, children: children)
-              : CustomScrollView(
-                  controller: controller,
-                  slivers: [
-                    SliverPadding(
-                      padding: insets,
-                      sliver: SliverMainAxisGroup(slivers: sections),
-                    ),
-                  ],
-                ),
-        );
+        final title = collapsingTitle;
+        final scroll = title != null
+            ? CustomScrollView(
+                slivers: [
+                  _CollapsingTitle(title, insets, bounds.maxWidth),
+                  SliverPadding(
+                    padding: insets,
+                    sliver: SliverList.list(children: children),
+                  ),
+                ],
+              )
+            : sections == null
+            ? ListView(padding: insets, children: children)
+            : CustomScrollView(
+                controller: controller,
+                slivers: [
+                  SliverPadding(
+                    padding: insets,
+                    sliver: SliverMainAxisGroup(slivers: sections),
+                  ),
+                ],
+              );
         final pageHeading = heading;
-        if (pageHeading == null) return scroll;
-        return Column(
-          children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                insets.left,
-                safeArea.top + LedgerSpace.sm,
-                insets.right,
-                0,
-              ),
-              child: pageHeading,
-            ),
-            Expanded(child: scroll),
-          ],
+        return Padding(
+          padding: EdgeInsets.only(
+            top: safeArea.top,
+            bottom: safeArea.bottom + (footer == null ? 0 : keyboard),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (pageHeading != null)
+                Padding(
+                  padding: insets.copyWith(top: LedgerSpace.sm, bottom: 0),
+                  child: pageHeading,
+                ),
+              Expanded(child: scroll),
+              if (footer case final action?)
+                Padding(
+                  padding: insets.copyWith(
+                    top: LedgerSpace.xs,
+                    bottom: LedgerSpace.sm,
+                  ),
+                  child: action,
+                ),
+            ],
+          ),
         );
       },
     );
@@ -104,6 +129,62 @@ class LedgerScroll extends StatelessWidget {
             textStyle: LedgerType.body(colors.ink),
             child: layout,
           );
+  }
+}
+
+class _CollapsingTitle extends StatelessWidget {
+  const _CollapsingTitle(this.title, this.insets, this.width);
+
+  final String title;
+  final EdgeInsets insets;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    final small = LedgerType.section(context.tones.ink);
+    final large = LedgerType.title(context.tones.ink);
+    double height(TextStyle style) {
+      final painter = TextPainter(
+        text: TextSpan(text: title, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout(maxWidth: math.max(0, width - insets.horizontal));
+      final result = painter.height;
+      painter.dispose();
+      return result;
+    }
+
+    final minimum = height(small) + LedgerSpace.xs;
+    final maximum = height(large) + LedgerSpace.md + LedgerSpace.sm;
+    return SliverResizingHeader(
+      minExtentPrototype: SizedBox(height: minimum),
+      maxExtentPrototype: SizedBox(height: maximum),
+      child: ColoredBox(
+        color: context.tones.background,
+        child: LayoutBuilder(
+          builder: (context, bounds) {
+            final progress =
+                ((bounds.maxHeight - minimum) / (maximum - minimum)).clamp(
+                  0.0,
+                  1.0,
+                );
+            return Padding(
+              padding: insets.copyWith(bottom: LedgerSpace.xs),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    title,
+                    style: TextStyle.lerp(small, large, progress),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
   }
 }
 
@@ -246,6 +327,7 @@ class LedgerButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.primary = false,
+    this.danger = false,
     this.glyph,
     this.animateLabel = false,
     this.padding = const EdgeInsets.symmetric(
@@ -256,6 +338,7 @@ class LedgerButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
   final bool primary;
+  final bool danger;
   final Glyph? glyph;
   final bool animateLabel;
   final EdgeInsets padding;
@@ -264,7 +347,9 @@ class LedgerButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.tones;
     final enabled = onPressed != null;
-    final ink = enabled && primary
+    final ink = enabled && danger
+        ? colors.warm
+        : enabled && primary
         ? colors.accentInk
         : enabled
         ? colors.ink
@@ -276,9 +361,15 @@ class LedgerButton extends StatelessWidget {
       style: LedgerType.body(ink),
     );
     return prism.PressSurface(
-      fill: enabled && primary ? colors.accent : colors.surface,
+      fill: enabled && danger
+          ? colors.warm.withValues(alpha: .08)
+          : enabled && primary
+          ? colors.accent
+          : colors.surface,
       shape: RoundedRectangleBorder(borderRadius: LedgerSpace.control),
-      side: primary && enabled
+      side: danger && enabled
+          ? BorderSide(color: colors.warm.withValues(alpha: .45))
+          : primary && enabled
           ? BorderSide.none
           : BorderSide(color: colors.line),
       padding: padding,
@@ -421,6 +512,7 @@ class LedgerOption extends StatelessWidget {
     this.fitTitle = false,
     this.dense = false,
     this.showPressEffect = true,
+    this.disabled = false,
   });
 
   final String title;
@@ -440,6 +532,7 @@ class LedgerOption extends StatelessWidget {
   final bool fitTitle;
   final bool dense;
   final bool showPressEffect;
+  final bool disabled;
 
   @override
   Widget build(BuildContext context) {
@@ -476,7 +569,10 @@ class LedgerOption extends StatelessWidget {
               bottomInset: coveredBottom,
             ),
           );
-    final titleText = Text(title, style: LedgerType.item(colors.ink));
+    final titleText = Text(
+      title,
+      style: LedgerType.item(disabled ? colors.muted : colors.ink),
+    );
     final row = Padding(
       padding: EdgeInsets.symmetric(
         vertical: dense ? 6 : LedgerSpace.xs,
@@ -548,6 +644,9 @@ class LedgerOption extends StatelessWidget {
         ],
       ),
     );
+    if (disabled) {
+      return Semantics(button: true, enabled: false, child: row);
+    }
     if (pressed == null) return row;
     return Semantics(
       expanded: expanded,

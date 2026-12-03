@@ -286,8 +286,9 @@ class _Surface extends RenderProxyBox {
         background == null) {
       _suppress(const {});
       _clipLayer.layer = null;
-      final shift = Offset(_frame.direction * 26 * (1 - progress), 0);
-      _paintPage(context, offset + shift, progress, background);
+      final shift = Offset(_frame.direction * size.width * (1 - progress), 0);
+      _pageLayer.layer = null;
+      _paintPage(context, offset + shift, 1, background);
       return;
     }
     final localOrigin = globalToLocal(origin._initialBounds.topLeft);

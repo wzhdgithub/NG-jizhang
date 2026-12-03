@@ -1,4 +1,5 @@
 import 'package:accounting/design_system/components.dart';
+import 'package:accounting/design_system/settings_controls.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
 import 'package:accounting/design_system/motion_section.dart';
@@ -87,19 +88,21 @@ class TagManagementPage extends ConsumerWidget {
           onChanged: (text) => name = text,
         ),
         if (tag != null) ...[
-          CheckAction(
+          LedgerSwitch(
             strings.archiveItem,
-            selected: archived,
+            value: archived,
             onChanged: (value) => redraw(() => archived = value),
           ),
           LedgerButton(
             label: strings.deleteTag,
+            danger: true,
             onPressed: () async {
               final done = await showManagementForm(
                 dialog,
                 strings.deleteTag,
                 (context, _) => [Text(strings.deleteCatalogPrompt)],
                 () => actions.removeTag(bookId, tag.id),
+                danger: true,
               );
               if (done && dialog.mounted) Navigator.of(dialog).pop();
             },
@@ -185,9 +188,9 @@ class EntryTagSection extends ConsumerWidget {
       (dialog, redraw) => [
         if (allowed.isEmpty) Text(strings.noTags),
         for (final tag in allowed)
-          CheckAction(
+          LedgerCheckbox(
             tag.archived ? '${tag.name} · ${strings.archivedItem}' : tag.name,
-            selected: ids.contains(tag.id),
+            value: ids.contains(tag.id),
             onChanged: (value) => redraw(() {
               if (value) {
                 ids.add(tag.id);

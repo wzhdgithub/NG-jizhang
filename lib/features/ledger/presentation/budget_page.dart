@@ -1,5 +1,6 @@
 import 'package:accounting/core/money/money.dart';
 import 'package:accounting/design_system/components.dart';
+import 'package:accounting/design_system/settings_controls.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
 import 'package:accounting/design_system/motion_section.dart';
@@ -95,6 +96,7 @@ class _BudgetList extends ConsumerWidget {
                       (_, _) => [Text(strings.deleteBudgetPrompt)],
                       () => ref.read(budgetActionsProvider).remove(item.plan),
                       submitLabel: strings.deleteBudget,
+                      danger: true,
                     ),
                   ),
                   const SizedBox(height: LedgerSpace.lg),
@@ -324,7 +326,11 @@ class _BudgetDetails extends StatelessWidget {
                 ),
               ),
             ),
-            LedgerButton(label: strings.deleteBudget, onPressed: onRemove),
+            LedgerButton(
+              label: strings.deleteBudget,
+              onPressed: onRemove,
+              danger: true,
+            ),
           ],
         ),
       ],
@@ -454,9 +460,9 @@ Future<void> _edit(
             }
           },
         ),
-        CheckAction(
+        LedgerSwitch(
           strings.budgetRollover,
-          selected: rollover,
+          value: rollover,
           onChanged: (value) => redraw(() => rollover = value),
         ),
       ] else ...[

@@ -40,6 +40,13 @@ final class CloudTasks {
 
   SyncLedger get ledger => SyncLedger(db, profile.scope);
 
+  Future<bool> hasActiveSync() async =>
+      await db.one(
+        'SELECT 1 FROM sync_leases WHERE scope = ? AND expires_at > ?',
+        [profile.scope, DateTime.now().millisecondsSinceEpoch],
+      ) !=
+      null;
+
   Future<T> connect<T>(Future<T> Function(DavClient dav) task) async {
     final dav = DavClient(
       profile,

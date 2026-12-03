@@ -65,6 +65,7 @@ class _CapturePageState extends ConsumerState<CapturePage> {
                     const SizedBox(height: LedgerSpace.xs),
                     LedgerButton(
                       label: strings.captureRemoveShared,
+                      danger: true,
                       onPressed: _busy ? null : _removeShared,
                     ),
                     const SizedBox(height: LedgerSpace.xs),

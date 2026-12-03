@@ -7,7 +7,7 @@ import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:prism_ui/prism_ui.dart' as prism;
+import 'package:accounting/design_system/settings_controls.dart';
 
 class AppearanceControls extends ConsumerStatefulWidget {
   const AppearanceControls({super.key, this.catalog});
@@ -69,19 +69,19 @@ class _AppearanceControlsState extends ConsumerState<AppearanceControls> {
           onChanged: (value) => _apply(controller.configure(glass: value)),
         ),
         const SizedBox(height: LedgerSpace.xs),
-        _AppearanceSwitch(
-          title: strings.dynamicColor,
+        LedgerSwitch(
+          strings.dynamicColor,
           subtitle: device?.accent == null
               ? strings.systemAccentUnavailable
               : null,
-          enabled: device?.accent != null,
           value: settings.dynamicColor,
-          onChanged: (value) =>
-              _apply(controller.configure(dynamicColor: value)),
+          onChanged: device?.accent == null
+              ? null
+              : (value) => _apply(controller.configure(dynamicColor: value)),
         ),
         const LedgerRule(),
-        _AppearanceSwitch(
-          title: strings.reduceMotion,
+        LedgerSwitch(
+          strings.reduceMotion,
           value: settings.reduceMotion,
           onChanged: (value) =>
               _apply(controller.configure(reduceMotion: value)),
@@ -114,8 +114,8 @@ class _AppearanceControlsState extends ConsumerState<AppearanceControls> {
             },
           ),
           const LedgerRule(),
-          _AppearanceSwitch(
-            title: strings.hapticFeedback,
+          LedgerSwitch(
+            strings.hapticFeedback,
             value: settings.haptics,
             onChanged: (value) => _apply(controller.configure(haptics: value)),
           ),
@@ -179,54 +179,5 @@ class _AppearanceControlsState extends ConsumerState<AppearanceControls> {
     return wallet == null || wallet.archived
         ? context.strings.automatic
         : wallet.account.name;
-  }
-}
-
-class _AppearanceSwitch extends StatelessWidget {
-  const _AppearanceSwitch({
-    required this.title,
-    required this.value,
-    required this.onChanged,
-    this.enabled = true,
-    this.subtitle,
-  });
-
-  final String title;
-  final String? subtitle;
-  final bool value;
-  final bool enabled;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.tones;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: LedgerSpace.xs),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: LedgerType.body(colors.ink)),
-                if (subtitle != null)
-                  Text(subtitle!, style: LedgerType.label(colors.muted)),
-              ],
-            ),
-          ),
-          const SizedBox(width: LedgerSpace.sm),
-          prism.Switch(
-            value: value,
-            onChanged: enabled
-                ? (next) {
-                    LedgerMotion.haptic(context);
-                    onChanged(next);
-                  }
-                : null,
-            semanticLabel: title,
-          ),
-        ],
-      ),
-    );
   }
 }

@@ -48,8 +48,12 @@ class AboutPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final strings = context.strings;
     return LedgerScroll(
+      heading: PageHeading(
+        title: strings.aboutApp,
+        compact: true,
+        onBack: () => ledgerBack(context),
+      ),
       children: [
-        PageHeading(title: strings.aboutApp, onBack: () => ledgerBack(context)),
         LedgerResult(
           value: ref.watch(_identityProvider),
           retry: () => ref.invalidate(_identityProvider),
@@ -107,13 +111,12 @@ class AppLicensesPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => LedgerScroll.slivers(
+    heading: PageHeading(
+      title: context.strings.openSourceLicenses,
+      compact: true,
+      onBack: () => ledgerBack(context),
+    ),
     slivers: [
-      SliverToBoxAdapter(
-        child: PageHeading(
-          title: context.strings.openSourceLicenses,
-          onBack: () => ledgerBack(context),
-        ),
-      ),
       LedgerResult.sliver(
         value: ref.watch(_licensesProvider),
         retry: () => ref.invalidate(_licensesProvider),

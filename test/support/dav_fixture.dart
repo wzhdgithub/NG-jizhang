@@ -23,6 +23,30 @@ final class DavFixture {
   bool rejectsConditional = false;
   int puts = 0;
   int calls = 0;
+  Future<void>? pauseRequests;
+
+  static Future<DavFixture> bindWithCertificate(
+    List<int> certificate,
+    List<int> key,
+  ) async {
+    final folder = await Directory.systemTemp.createTemp('synthetic-webdav-');
+    try {
+      final context = SecurityContext()
+        ..useCertificateChainBytes(certificate)
+        ..usePrivateKeyBytes(key);
+      final server = await HttpServer.bindSecure(
+        InternetAddress.loopbackIPv4,
+        0,
+        context,
+      );
+      final trust = SecurityContext(withTrustedRoots: false)
+        ..setTrustedCertificatesBytes(certificate);
+      return DavFixture._(server, trust, folder);
+    } catch (_) {
+      await folder.delete(recursive: true);
+      rethrow;
+    }
+  }
 
   static Future<DavFixture> start() async {
     final folder = await Directory.systemTemp.createTemp('synthetic-webdav-');
@@ -106,6 +130,7 @@ final class DavFixture {
 
   Future<void> _serve(HttpRequest request) async {
     calls++;
+    await pauseRequests;
     final response = request.response;
     final key = _path(request.uri);
     final current = await request.fold(

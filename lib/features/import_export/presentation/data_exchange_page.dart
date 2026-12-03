@@ -1,5 +1,6 @@
 import 'package:accounting/app/bootstrap/ledger_storage.dart';
 import 'package:accounting/design_system/components.dart';
+import 'package:accounting/design_system/settings_controls.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/design_system/motion_section.dart';
 import 'package:accounting/design_system/tokens.dart';
@@ -12,7 +13,6 @@ import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/features/ledger/domain/ledger_management.dart';
 import 'package:accounting/features/ledger/presentation/ledger_format.dart';
 import 'package:accounting/features/ledger/presentation/ledger_pages.dart';
-import 'package:accounting/features/ledger/presentation/management_components.dart';
 import 'package:accounting/l10n/generated/app_localizations.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,11 +39,12 @@ class _DataExchangeState extends ConsumerState<DataExchangePage> {
     final strings = context.strings;
     final catalog = ledgerCatalogProvider(strings.localeName);
     return LedgerScroll(
+      heading: PageHeading(
+        title: strings.transferCsv,
+        compact: true,
+        onBack: () => ledgerBack(context),
+      ),
       children: [
-        PageHeading(
-          title: strings.transferCsv,
-          onBack: () => ledgerBack(context),
-        ),
         Text(strings.importFormats),
         const SizedBox(height: LedgerSpace.sm),
         LedgerStatus(
@@ -228,9 +229,9 @@ class _DataExchangeState extends ConsumerState<DataExchangePage> {
         '${strings.importValidCount(valid)} · ${strings.importIssueCount(preview.issues.length)}',
       ),
       if (preview.candidates.any((item) => item.suspected))
-        CheckAction(
+        LedgerCheckbox(
           strings.includeSuspect,
-          selected: _includeSuspected,
+          value: _includeSuspected,
           onChanged: (include) {
             if (!_busy) setState(() => _includeSuspected = include);
           },

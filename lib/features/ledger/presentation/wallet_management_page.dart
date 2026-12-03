@@ -209,11 +209,12 @@ class WalletDetailsPage extends ConsumerWidget {
         ? null
         : ref.watch(portfolioRequest);
     return LedgerScroll(
+      heading: PageHeading(
+        title: strings.accountDetails,
+        compact: true,
+        onBack: () => ledgerBack(context),
+      ),
       children: [
-        PageHeading(
-          title: strings.accountDetails,
-          onBack: () => ledgerBack(context),
-        ),
         LedgerResult(
           value: ref.watch(request),
           retry: () => ref.invalidate(request),

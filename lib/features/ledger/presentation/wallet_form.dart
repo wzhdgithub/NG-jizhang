@@ -1,5 +1,6 @@
 import 'package:accounting/core/money/money.dart';
 import 'package:accounting/design_system/components.dart';
+import 'package:accounting/design_system/settings_controls.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/design_system/motion_section.dart';
 import 'package:accounting/design_system/tokens.dart';
@@ -135,9 +136,9 @@ Future<void> showWalletForm(
                       }
                     },
                   ),
-                  CheckAction(
+                  LedgerSwitch(
                     strings.paymentReminder,
-                    selected: reminder,
+                    value: reminder,
                     onChanged: (value) async {
                       if (!value || payment != null) {
                         redraw(() => reminder = value);
@@ -161,9 +162,9 @@ Future<void> showWalletForm(
             : null,
       ),
       if (existing != null)
-        CheckAction(
+        LedgerSwitch(
           strings.archiveItem,
-          selected: archived,
+          value: archived,
           onChanged: (value) => redraw(() => archived = value),
         ),
     ],

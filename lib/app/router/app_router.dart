@@ -6,6 +6,7 @@ import 'package:accounting/features/import_export/presentation/data_exchange_pag
 import 'package:accounting/features/security/presentation/privacy_page.dart';
 import 'package:accounting/features/settings/presentation/about_page.dart';
 import 'package:accounting/features/sync/presentation/cloud_page.dart';
+import 'package:accounting/features/sync/presentation/cloud_configuration.dart';
 import 'package:accounting/app/router/ledger_shell.dart';
 import 'package:accounting/app/router/ledger_transition.dart';
 import 'package:accounting/design_system/components.dart';
@@ -100,7 +101,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         _route('/android', const AndroidFeaturesPage()),
         _route('/capture', const CapturePage()),
         _route('/backups', const BackupPage()),
-        _route('/webdav', const CloudPage()),
+        GoRoute(
+          path: '/webdav',
+          pageBuilder: (context, state) =>
+              _page(context, state, const CloudPage()),
+          routes: [_route('connection', const CloudConfigurationPage())],
+        ),
         _route('/data-exchange', const DataExchangePage()),
         _route(
           '/recurring',

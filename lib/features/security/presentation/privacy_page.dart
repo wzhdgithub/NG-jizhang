@@ -1,4 +1,5 @@
 import 'package:accounting/design_system/components.dart';
+import 'package:accounting/design_system/settings_controls.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
 import 'package:accounting/design_system/motion_section.dart';
@@ -18,24 +19,25 @@ class PrivacyPage extends ConsumerWidget {
     final current = ref.watch(privacyControllerProvider).value;
     final policy = ref.read(privacyControllerProvider.notifier);
     return LedgerScroll(
+      heading: PageHeading(
+        title: strings.privacyCenter,
+        compact: true,
+        onBack: () => ledgerBack(context),
+      ),
       children: [
-        PageHeading(
-          title: strings.privacyCenter,
-          onBack: () => ledgerBack(context),
-        ),
         Text(strings.privacyStorage),
         if (current != null) ...[
           const SizedBox(height: LedgerSpace.md),
-          CheckAction(
+          LedgerSwitch(
             strings.hideAmounts,
-            selected: current.hidden,
+            value: current.hidden,
             onChanged: (hidden) =>
                 _changePrivacy(context, policy, hidden: hidden),
           ),
           const SizedBox(height: LedgerSpace.xs),
-          CheckAction(
+          LedgerSwitch(
             strings.secureScreens,
-            selected: current.secure,
+            value: current.secure,
             onChanged: (secure) =>
                 _changePrivacy(context, policy, secure: secure),
           ),
@@ -54,15 +56,19 @@ class PrivacyPage extends ConsumerWidget {
                       const SizedBox(height: LedgerSpace.xs),
                       LedgerButton(
                         label: strings.removePassword,
+                        danger: true,
                         onPressed: () =>
                             _password(context, policy, current, remove: true),
                       ),
                       const SizedBox(height: LedgerSpace.md),
-                      CheckAction(
+                      LedgerSwitch(
                         strings.fingerprint,
-                        selected: current.biometric,
-                        onChanged: (enabled) =>
-                            _biometric(context, policy, current, enabled),
+                        value: current.biometric,
+                        onChanged:
+                            current.biometricAvailable || current.biometric
+                            ? (enabled) =>
+                                  _biometric(context, policy, current, enabled)
+                            : null,
                       ),
                       if (!current.biometricAvailable)
                         Text(strings.biometricUnavailable),

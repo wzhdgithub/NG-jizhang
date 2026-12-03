@@ -1,4 +1,5 @@
 import 'package:accounting/design_system/components.dart';
+import 'package:accounting/design_system/settings_controls.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/design_system/motion_section.dart';
 import 'package:accounting/design_system/tokens.dart';
@@ -6,7 +7,6 @@ import 'package:accounting/features/auto_entry/application/android_features.dart
 import 'package:accounting/features/ledger/application/extension_actions.dart';
 import 'package:accounting/features/ledger/presentation/ledger_date_picker.dart';
 import 'package:accounting/features/ledger/presentation/ledger_pages.dart';
-import 'package:accounting/features/ledger/presentation/management_components.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -27,11 +27,12 @@ class _AndroidFeaturesPageState extends ConsumerState<AndroidFeaturesPage> {
   Widget build(BuildContext context) {
     final strings = context.strings;
     return LedgerScroll(
+      heading: PageHeading(
+        title: strings.androidServices,
+        compact: true,
+        onBack: () => ledgerBack(context),
+      ),
       children: [
-        PageHeading(
-          title: strings.androidServices,
-          onBack: () => ledgerBack(context),
-        ),
         LedgerStatus(_busy ? strings.pleaseWait : _message),
         LedgerResult(
           value: ref.watch(androidFeatureStateProvider),
@@ -40,12 +41,12 @@ class _AndroidFeaturesPageState extends ConsumerState<AndroidFeaturesPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SectionHeading(strings.capturePending),
-              CheckAction(
+              LedgerSwitch(
                 strings.paymentCapture,
-                selected: state.paymentEnabled,
-                onChanged: (value) {
-                  if (!_busy) _act(() => _payment(value));
-                },
+                value: state.paymentEnabled,
+                onChanged: _busy
+                    ? null
+                    : (value) => _act(() => _payment(value)),
               ),
               const SizedBox(height: LedgerSpace.xs),
               Text(
@@ -66,14 +67,13 @@ class _AndroidFeaturesPageState extends ConsumerState<AndroidFeaturesPage> {
                 onPressed: () => context.push('/capture'),
               ),
               SectionHeading(strings.remindersTitle),
-              CheckAction(
+              LedgerSwitch(
                 strings.dailyReminder,
-                selected: state.daily >= 0,
-                onChanged: (enabled) {
-                  if (!_busy) {
-                    _act(() => enabled ? _daily(20 * 60) : _setDaily(-1));
-                  }
-                },
+                value: state.daily >= 0,
+                onChanged: _busy
+                    ? null
+                    : (enabled) =>
+                          _act(() => enabled ? _daily(20 * 60) : _setDaily(-1)),
               ),
               LedgerSection(
                 child: state.daily < 0

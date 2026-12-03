@@ -516,3 +516,19 @@ Android 15 模拟器使用 Impeller OpenGLES，60 Hz。静止六秒录得 0 帧�
 - Android 使用 `--no-uninstall --no-enable-impeller --dds-port 48177 --dart-define=ACCOUNTING_SETTINGS_SANDBOX=true --dart-define=MOTION_SCREENSHOTS=true -d emulator-5574 --reporter expanded`。`integration_test/release_suite.dart` 首轮通过前 10 项，最后一项的新增滚动断言受测试夹具影响。将卡片用例移到独立的临时账本，并从列表顶部开始纵滑。`integration_test/motion_android_test.dart` 最终 2/2 通过，包含原有动效回归与新增卡片测试。后者核对首页纵向滚动、预算拖动松手不跳转、正常点按进入预算及减弱动效。每项使用独立的临时 SQLite。
 - `flutter build apk --debug --no-pub --target-platform android-arm,android-arm64,android-x64` 生成 `build/elastic-card/app-debug.apk`，应用 ID 为 `dev.localfinance.accounting`，通过 `zipalign -c -P 16 4`。模拟器覆盖安装并冷启动成功。SHA-256 为 `d1e41e24570c790e0c0c43dadc2e882dada9064de0a0ea6b3c60ca404d4f0bf5`。
 - `flutter build apk --profile --no-pub --target-platform android-x64 -t tool/performance_main.dart` 生成 `build/elastic-card/home-card-profile.apk`，SHA-256 为 `a26ae1da83324e4f65ac4be6d23edeead30991e7d86a1be4edfb37be91955d72`。
+
+## 设置页面专项整改
+
+2026-12-03，基线 `cbe4c2a`。Flutter 3.50.1。Android 测试使用 `dev.localfinance.accounting.settingsqa`、独立临时 SQLite 及合成凭据。发布给用户的 Debug APK 采用普通开发标识 `dev.localfinance.accounting`。
+
+| 命令或场景 | 结果 |
+| --- | --- |
+| `dart format --output=none --set-exit-if-changed`（改动 Dart 文件）、`flutter analyze --no-pub`、`git diff --check` | 格式、静态分析及差异检查通过。 |
+| `flutter test --no-pub --reporter expanded` | 119 项。连接表单回归覆盖字段映射、校验、密码显示、禁止重复请求、未保存退出取消、生成隐蔽恢复密钥、关闭加密确认、保留同步偏好。已有主机 HTTPS 测试覆盖错口令、加密与明文归档兼容、设备间增量、冲突、断网重试及附件。 |
+| `flutter test --no-pub --no-uninstall --no-enable-impeller --dds-port 48177 --dart-define=ACCOUNTING_SETTINGS_SANDBOX=true --dart-define-from-file=<本机临时测试证书定义> integration_test/cloud_settings_android_test.dart -d emulator-5574 --reporter expanded` | Android 15 / API 35，1/1。原生保存与回读、未配置、成功读写探测及探针清理、真实加密上传与恢复、延迟请求时的同步中反馈、认证拒绝、重试、断网和断开。测试证书由 OpenSSL 临时签发给 127.0.0.1。测试进程只信任这张证书并使用隔离回环服务。 |
+| `flutter test --no-pub --no-uninstall --no-enable-impeller --dds-port 48177 --dart-define=ACCOUNTING_SETTINGS_SANDBOX=true integration_test/release_suite.dart -d emulator-5574 --reporter expanded` | Android 15 隔离回归 12/12。复跑前修正快捷模板弹窗读取已卸载页面的问题，覆盖设置分组逐项导航，以及备份、目录、快记、周期账单、预算、统计和返回。末次危险按钮样式调整后复跑主机测试和 Debug 构建。 |
+| `flutter build apk --debug --no-pub` | 通过。普通 Debug APK 位于 `build/settings-review/app-debug.apk`，SHA-256 为 `0C7A5A5F39E90F807411D5A7A531B85D87C2013008A0503AB7B340E757B62DA3`。通过 `zipalign -c -P 16 4`。 |
+
+原始录屏取帧核对到「我的」滚动内容进入状态栏、未配置的云页只有单一入口、连接弹窗标题随表单滚走及按钮充当开关。Android 15 模拟器以 390×844 mdpi 录制了修改后的云页和连接页。对 `build/settings-review/settings-transition.mp4` 检查进入、键盘弹出和退出、左侧预测性返回中段与取消、右侧返回中段与提交。取帧拼图为 `build/settings-review/settings-keyframes.png`。另外在 320×640 mdpi、字号 1.65 倍、系统深色且动画比例为 0 时检查连接页及系统键盘，见 `small-dark.png`、`small-dark-ime.png`。标题和保存操作在键盘打开后可见。录屏使用空的连接字段。另在 `settings-switch.mp4` 检查加密开关形变、相关字段展开收起、退出确认与取消。在模拟器打开系统取色后，外观控制切换为实际系统强调色，见 `system-accent.png`。
+
+仍待实测真实 WebDAV 服务商、厂商系统配色、实体低性能设备帧时间和多刷新率。后台完整备份工作线程当前没有可供 UI 读取的分段进度，只显示已有的完成记录。

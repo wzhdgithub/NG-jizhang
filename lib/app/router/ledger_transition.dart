@@ -403,9 +403,12 @@ class _LedgerTransition extends StatelessWidget {
               child: Opacity(opacity: progress, child: content),
             ),
             _TransitionStyle.page when background == null =>
-              Transform.translate(
-                offset: Offset(direction * 26 * (1 - progress), 0),
-                child: Opacity(opacity: progress, child: content),
+              FractionalTranslation(
+                translation: Offset(direction * (1 - progress), 0),
+                child: ColoredBox(
+                  color: LedgerColors.of(context).background,
+                  child: content,
+                ),
               ),
             _TransitionStyle.page => LedgerSharedSurface(
               origin: motion._activeOrigin,

@@ -5,6 +5,7 @@ import 'package:accounting/features/auto_entry/application/android_features.dart
 import 'package:accounting/features/ledger/application/management_view_models.dart';
 import 'package:accounting/design_system/appearance_controls.dart';
 import 'package:accounting/design_system/components.dart';
+import 'package:accounting/design_system/settings_controls.dart';
 import 'package:accounting/design_system/glass/ledger_dock.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
 import 'package:accounting/design_system/motion_section.dart';
@@ -182,7 +183,7 @@ class LiveProfilePage extends ConsumerWidget {
       content: (context, catalog) => [
         _ProfileSummary(bookName: catalog.book.name, bookCount: books?.length),
         const SizedBox(height: LedgerSpace.sm),
-        _ProfileGroup(strings.bookAndBudget, [
+        LedgerSettingsGroup(strings.bookAndBudget, [
           BudgetShortcut(book: catalog.book),
           _option(
             context,
@@ -208,7 +209,7 @@ class LiveProfilePage extends ConsumerWidget {
           _option(context, strings.manageTags, LedgerGlyphs.tag, '/tags'),
           _option(context, strings.recycleBin, LedgerGlyphs.delete, '/recycle'),
         ]),
-        _ProfileGroup(strings.entryTools, [
+        LedgerSettingsGroup(strings.entryTools, [
           _option(
             context,
             strings.recurringEntries,
@@ -228,15 +229,22 @@ class LiveProfilePage extends ConsumerWidget {
             '/reimbursements',
           ),
         ]),
-        _ProfileGroup(strings.dataAndPrivacy, [
+        LedgerSettingsGroup(strings.dataAndPrivacy, [
           _option(context, strings.privacyCenter, LedgerGlyphs.eye, '/privacy'),
           _option(
             context,
             strings.dataCenter,
             LedgerGlyphs.archive,
             '/backups',
+            subtitle: strings.localBackupProfileHint,
           ),
-          _option(context, strings.cloudTitle, LedgerGlyphs.cloud, '/webdav'),
+          _option(
+            context,
+            strings.cloudTitle,
+            LedgerGlyphs.cloud,
+            '/webdav',
+            subtitle: strings.cloudProfileHint,
+          ),
           _option(
             context,
             strings.transferCsv,
@@ -244,7 +252,7 @@ class LiveProfilePage extends ConsumerWidget {
             '/data-exchange',
           ),
         ]),
-        _ProfileGroup(strings.appPreferences, [
+        LedgerSettingsGroup(strings.appPreferences, [
           _option(
             context,
             strings.appearance,
@@ -345,35 +353,6 @@ class _ProfileSummary extends StatelessWidget {
   }
 }
 
-class _ProfileGroup extends StatelessWidget {
-  const _ProfileGroup(this.title, this.rows);
-
-  final String title;
-  final List<Widget> rows;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: LedgerSpace.sm),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SectionHeading(title),
-        LedgerPanel(
-          inset: const EdgeInsets.symmetric(horizontal: LedgerSpace.sm),
-          child: Column(
-            children: [
-              for (final (index, row) in rows.indexed) ...[
-                if (index != 0) const LedgerRule(),
-                row,
-              ],
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
 class AppearanceSettingsPage extends ConsumerWidget {
   const AppearanceSettingsPage({super.key});
 
@@ -440,8 +419,8 @@ class _CatalogPage extends ConsumerWidget {
     final catalog = ref.watch(provider);
     return LedgerScroll(
       bottomSpace: LedgerDock.contentInset(context),
+      collapsingTitle: title,
       children: [
-        PageHeading(title: title),
         LedgerResult(
           value: catalog,
           retry: () => ref.invalidate(provider),

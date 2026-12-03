@@ -1,4 +1,5 @@
 import 'package:accounting/design_system/components.dart';
+import 'package:accounting/design_system/settings_controls.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
 import 'package:accounting/design_system/motion_section.dart';
@@ -237,14 +238,14 @@ class _CategoryManagementState extends ConsumerState<CategoryManagementPage> {
           spacing: LedgerSpace.xs,
           runSpacing: LedgerSpace.xs,
           children: [
-            CheckAction(
+            LedgerSwitch(
               strings.hiddenCategory,
-              selected: hidden,
+              value: hidden,
               onChanged: (value) => redraw(() => hidden = value),
             ),
-            CheckAction(
+            LedgerSwitch(
               strings.archiveItem,
-              selected: archived,
+              value: archived,
               onChanged: (value) => redraw(() => archived = value),
             ),
           ],
@@ -252,12 +253,14 @@ class _CategoryManagementState extends ConsumerState<CategoryManagementPage> {
         if (item != null)
           LedgerButton(
             label: strings.deleteCategory,
+            danger: true,
             onPressed: () async {
               final done = await showManagementForm(
                 dialog,
                 strings.deleteCategory,
                 (context, _) => [Text(strings.deleteCatalogPrompt)],
                 () => actions.removeCategory(catalog.book.id, item.category.id),
+                danger: true,
               );
               if (done && dialog.mounted) Navigator.of(dialog).pop();
             },
