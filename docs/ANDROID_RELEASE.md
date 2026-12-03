@@ -31,6 +31,8 @@
 3. Actions 构建正式签名通用 APK，核对包名、标签版本、证书、APK 对齐和 SHA-256，上传 APK 和校验文件至草稿 Release。公布 Release 后以普通匿名 HTTPS 请求完整下载 APK，并再次核对摘要与签名。若配置 APK 备用源，则逐个核对镜像已可匿名下载且字节一致。
 4. 工作流使用 GitHub 记录的 `publishedAt` 和版本说明签署清单。通过 GitHub API 原子更新 `updates/stable.json`，首次发布自动建独立分支。同版本重跑只允许相同 APK，失败时已有清单继续有效。若 Release 已公开而清单推广失败，修复配置后重跑现有作业会复用已发布的 APK。 [GitHub Releases](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
 
+如需使用 `main` 上修复后的工作流恢复发布，可手动选择已有的版本标签。工作流从标签读取并构建源码，校验该标签对应提交属于 `main` 历史。
+
 本地 Debug 构建可使用设备原有的调试签名。没有正式签名变量时，常规 Release 构建输出未签名包。若要求本地构建正式包，使用环境变量 `ACCOUNTING_RELEASE_KEYSTORE`、`ACCOUNTING_STORE_PASSWORD`、`ACCOUNTING_KEY_ALIAS`、`ACCOUNTING_KEY_PASSWORD`、`ACCOUNTING_REQUIRE_RELEASE_SIGNING=true`，并传入与环境一致的 Dart Defines。工作流默认锁定 Flutter 3.50.1、JDK 21、Android API 36、Build Tools 36.0.0 和 NDK 28.2.13676358。依赖来源匹配仓库中的 `pubspec.lock`。
 
 ## 清单协议 1
