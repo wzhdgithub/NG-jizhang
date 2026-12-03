@@ -173,3 +173,8 @@
 - 使用原始 Logo 和系统元数据重构关于页，接入 Ed25519 HTTPS 清单、更新设置、下载与断点续传、APK 身份校验和 Android 系统覆盖安装。
 - Android 15 模拟器使用独立的更新验收包运行版本 1 到 2 的签名更新。实际安装和数据证据见 [测试记录](TESTING.md#关于页与远程更新)。
 - 候选已通过 [PR #1](https://github.com/wzhdgithub/NG-jizhang/pull/1) 合入 `main`。仓库已公开并验证匿名访问，已创建 `android-release` 环境。正式签名配置及分发许可待发布者确认。 [发布文档](ANDROID_RELEASE.md)
+
+## 首版正式发行准备（2026-12-04）
+
+- 确认没有既有正式标签、Release 或更新分支后，建立独立的 Android 发行签名与 Ed25519 清单签名，并验证了 GitHub Secrets 和公开 Variables。私钥材料存放在仓库外。
+- 首发源码按 GPL-3.0-only 授权，APK 内置项目许可证。发布说明提供准确对应 `v0.1.0` 的源码归档及构建说明。 [分发许可](RELEASE_ACCEPTANCE.md#分发许可)

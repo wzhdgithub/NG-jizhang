@@ -4,9 +4,9 @@
 
 ## 发布配置
 
-正式分发需要仓库拥有者确认既有 Android 签名、GPL 兼容分发方案及匿名下载权限。原发行证书与正式 APK 必须相同。开发版如果使用不同证书，Android 会拒绝覆盖安装。可利用应用的便携备份和恢复迁移账本。
+项目源码按 GPL-3.0-only 授权，正式发行随 Release 提供对应标签的源码。后续更新继续使用首版发行证书。开发版如果使用不同证书，Android 会拒绝覆盖安装，可通过应用内备份和恢复迁移账本。 [许可证](../LICENSE) · [第三方许可和对应源码](RELEASE_ACCEPTANCE.md#分发许可)
 
-在仓库设置中创建 `android-release` 环境，设置以下环境 Secrets 与 Variables。工作流使用 GitHub 给当前作业分配的 `GITHUB_TOKEN` 和 `contents: write` 权限。 [GitHub Actions Secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets)
+在仓库的 `android-release` 环境保存下表 Secrets，在仓库级 Actions 设置保存下表 Variables。工作流使用 GitHub 给当前作业分配的 `GITHUB_TOKEN` 和 `contents: write` 权限。 [GitHub Actions Secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets)
 
 | 类型 | 名称 | 值 |
 | --- | --- | --- |
@@ -60,4 +60,4 @@
 - 冷启动首帧后异步检查，自动请求间隔 12 小时。缓存保留已验证的清单，并拒绝回退到较低发布号。手动检查可以重新联网。普通更新可跳过单个 versionCode。「稍后更新」延后 12 小时提示。必要更新不提供跳过，抽屉可随时返回本地账单。
 - 下载由应用级 Riverpod 控制器持有。关页后继续，在 Android 保留应用进程时可在后台运行。进程被系统终止后，可重新检查并恢复私有目录中保存的分段。范围响应校验 Content-Range。服务忽略 Range 时自动完整重传。取消保留分段。APK 和分段超过 7 天自动清理。下载期间检查容量并为安装暂存预留空间。
 - SHA-256 验证传输字节。独立签名清单验证发布者信任，Android PackageManager 核对包元数据和证书，PackageInstaller 提供系统安装确认与最终签名验证。用户主动进入未知来源授权页，系统确认后才执行覆盖安装。 [Android PackageInstaller SessionParams](https://developer.android.com/reference/android/content/pm/PackageInstaller.SessionParams#setRequireUserAction(int))
-- 仓库已公开，匿名 GitHub API 返回 200。`android-release` 环境已创建。正式发布前由拥有者配置签名材料并确认分发许可及对应源码交付方式。详见 [发布候选验收](RELEASE_ACCEPTANCE.md)。
+- 仓库已公开，`android-release` 为正式发布环境。每个发行标签保留同版本的工作流、锁文件和构建说明，以便获得与 APK 对应的源码。详见 [发布候选验收](RELEASE_ACCEPTANCE.md)。

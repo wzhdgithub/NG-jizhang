@@ -1,6 +1,6 @@
 # 发布候选验收
 
-当前候选使用「NG 记账」、用户提供的 Logo、版本 0.1.0+1、包名 `dev.localfinance.accounting`、minSdk 24 和 targetSdk 36。正式密钥仍由发布者保管。标签自动化、更新签名和备用源配置见 [Android 应用更新与发布](ANDROID_RELEASE.md)。正式发布还需确认匿名下载权限及分发许可。
+首发版本使用「NG 记账」、用户提供的 Logo、版本 0.1.0+1、包名 `dev.localfinance.accounting`、minSdk 24 和 targetSdk 36。标签自动化、更新签名和备用源配置见 [Android 应用更新与发布](ANDROID_RELEASE.md)。
 
 阶段 11 之后的 [产品体验审计](PRODUCT_AUDIT.md) 记录了新版候选的修复、设备覆盖、仍待验收的功能和测试证据。
 
@@ -20,7 +20,9 @@
 
 - 核对锁定生产入口依赖图及本地安装包许可证。主体依赖包含 BSD、MIT、Apache-2.0、SQLite 公共领域和 GPL 第 3 版组件。二进制 APK 需要保留适用声明。Prism UI 0.1.3 的 GPL 正文经 Flutter 依赖许可证随包，上游 NOTICE 单独打包；应用内可阅读两者。 [Prism UI v0.1.3 许可证](https://github.com/chen08209/prism_ui/blob/v0.1.3/LICENSE) · [Prism UI v0.1.3 NOTICE](https://github.com/chen08209/prism_ui/blob/v0.1.3/NOTICE)
 - Android OCR 归档及模型声明随包并可在关于页查看。Tesseract4Android、Tesseract 与模型为 Apache-2.0；Leptonica 为 BSD-2-Clause；libjpeg 与 libpng 的各自声明在包内，来源及校验见 [技术决策](DECISIONS.md#阶段-09)。
-- 正式对外分发前需由权利人确认 GPL 兼容的发布方式、对应源码交付与构建说明，或取得覆盖所选分发方式的授权。当前没有为项目选择正式分发许可证。 [GNU GPL FAQ](https://www.gnu.org/licenses/gpl-faq.html#IfLibraryIsGPL)
+- 项目源码按 GPL-3.0-only 授权。Release 附同一标签的源码归档，其中包含应用源码、依赖锁文件、构建脚本和随包的第三方声明。 [项目许可证](../LICENSE) · [GNU GPL FAQ](https://www.gnu.org/licenses/gpl-faq.html#SourceInCVS)
+- Flutter 3.50.1 框架及引擎源码随同一标签获取，Dart 依赖版本由 `pubspec.lock` 固定。sqlite3 Dart 包 3.9.2 的构建 hook 选择版本对应的 Android 原生 SQLite 二进制。 [Flutter 3.50.1 源码](https://github.com/flutter/flutter/tree/3.50.1) · [sqlite3 3.9.2 包源码及构建 hook](https://pub.dev/packages/sqlite3/versions/3.9.2) · [SQLite 源码](https://sqlite.org/src)
+- 随包 OCR AAR 使用 Tesseract4Android 4.9.0 的原始构建。打包的 Leptonica、Tesseract、libpng、libjpeg 固定版本及模型见其上游构建配置和本项目归档记录。 [Tesseract4Android 源码](https://github.com/adaptech-cz/Tesseract4Android/tree/15c534717b1cb58261b58d4e4c1200c7f81f668c) · [模型源](https://github.com/tesseract-ocr/tessdata_fast/tree/65727574dfcd264acbb0c3e07860e4e9e9b22185) · [固定依赖记录](DECISIONS.md#阶段-09)
 
 ## 构建与签名
 

@@ -43,6 +43,7 @@ flutter:
       fonts:
         - asset: assets/fonts/NotoSansSC.ttf
   assets:
+    - LICENSE
     - android/app/src/main/res/drawable-nodpi/ng_logo.png
     - assets/fonts/Inter-OFL.txt
     - assets/fonts/NotoSansSC-OFL.txt

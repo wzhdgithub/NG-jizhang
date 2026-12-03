@@ -21,6 +21,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 Future<void> runAccountingApp({String? initialLocation}) async {
   WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks([
+      'NG 记账 (GPL-3.0-only)',
+    ], await rootBundle.loadString('LICENSE'));
     for (final (family, asset) in [
       ('Inter', 'Inter-OFL.txt'),
       ('Noto Sans SC', 'NotoSansSC-OFL.txt'),
