@@ -16,6 +16,7 @@ abstract final class LedgerSpace {
   static const dockGutter = 12.0;
   static const controlHeight = 48.0;
   static final panel = BorderRadius.circular(20);
+  static final control = BorderRadius.circular(12);
   static final tile = BorderRadius.circular(10);
   static final pill = BorderRadius.circular(99);
 }

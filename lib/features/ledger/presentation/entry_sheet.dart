@@ -122,7 +122,11 @@ class _EditorBody extends StatelessWidget {
         MediaQuery.textScalerOf(context).scale(16) <= 21;
     final rateFields = editor.needsRate || editor.mixedTransfer;
     final pinSelectors = pinKeypad && !rateFields && availableHeight >= 650;
-    final selectors = _EntrySelectors(editor: editor, enabled: enabled);
+    final selectors = _EntrySelectors(
+      editor: editor,
+      enabled: enabled,
+      sheetContext: context,
+    );
     final amount = _EntryAmount(editor: editor);
     final keypad = AmountKeypad(
       operators: true,
@@ -499,9 +503,16 @@ class _EntryAmountState extends State<_EntryAmount>
 }
 
 class _EntrySelectors extends StatelessWidget {
-  const _EntrySelectors({required this.editor, required this.enabled});
+  const _EntrySelectors({
+    required this.editor,
+    required this.enabled,
+    required this.sheetContext,
+  });
   final EntryEditor editor;
   final bool enabled;
+  // The selectors move into the scroll area when the IME reduces the viewport.
+  // Modal results belong to the editor that stays mounted across that move.
+  final BuildContext sheetContext;
 
   @override
   Widget build(BuildContext context) {
@@ -520,7 +531,7 @@ class _EntrySelectors extends StatelessWidget {
             glyph: LedgerGlyphs.wallet,
             onPressed: !canEditAmounts || editor.refund
                 ? null
-                : () => _selectAccount(context),
+                : () => _selectAccount,
           ),
           if (editor.transfer)
             LedgerButton(
@@ -529,7 +540,7 @@ class _EntrySelectors extends StatelessWidget {
               animateLabel: true,
               glyph: LedgerGlyphs.income,
               onPressed: canEditAmounts
-                  ? () => _selectAccount(context, receiving: true)
+                  ? () => _selectAccount(receiving: true)
                   : null,
             ),
           if (editor.mixedTransfer)
@@ -542,7 +553,6 @@ class _EntrySelectors extends StatelessWidget {
                   : '${editor.target!.currency.code} ${input.targetAmount}',
               onPressed: canEditAmounts
                   ? () => _text(
-                      context,
                       strings.receivedAmount,
                       input.targetAmount,
                       decimal: true,
@@ -575,10 +585,10 @@ class _EntrySelectors extends StatelessWidget {
             onPressed: enabled
                 ? () async {
                     final date = await pickLedgerDateTime(
-                      context,
+                      sheetContext,
                       editor.input.date,
                     );
-                    if (context.mounted && date != null) {
+                    if (sheetContext.mounted && date != null) {
                       editor.update(editor.input.copyWith(date: date));
                     }
                   }
@@ -592,7 +602,6 @@ class _EntrySelectors extends StatelessWidget {
             animateLabel: true,
             onPressed: enabled
                 ? () => _text(
-                    context,
                     strings.note,
                     input.note,
                     multiline: true,
@@ -619,7 +628,6 @@ class _EntrySelectors extends StatelessWidget {
       label: label,
       onPressed: enabled
           ? () => _text(
-              context,
               label,
               current,
               changed: (value) => receiving
@@ -630,14 +638,11 @@ class _EntrySelectors extends StatelessWidget {
     );
   }
 
-  Future<void> _selectAccount(
-    BuildContext context, {
-    bool receiving = false,
-  }) async {
-    final strings = context.strings;
+  Future<void> _selectAccount({bool receiving = false}) async {
+    final strings = sheetContext.strings;
     final previous = receiving ? editor.input.targetId : editor.input.accountId;
     final selected = await selectLedgerOption(
-      context,
+      sheetContext,
       receiving
           ? strings.toAccount
           : editor.transfer
@@ -655,13 +660,12 @@ class _EntrySelectors extends StatelessWidget {
           ),
       isSelected: (account) => account.id == previous,
     );
-    if (context.mounted && selected != null) {
+    if (sheetContext.mounted && selected != null) {
       editor.selectAccount(selected, receiving: receiving);
     }
   }
 
   Future<void> _text(
-    BuildContext context,
     String label,
     String initial, {
     required EntryInput Function(String) changed,
@@ -669,7 +673,7 @@ class _EntrySelectors extends StatelessWidget {
     bool multiline = false,
   }) async {
     final value = await askLedgerText(
-      context,
+      sheetContext,
       label,
       initial,
       multiline: multiline,
@@ -678,7 +682,7 @@ class _EntrySelectors extends StatelessWidget {
           ? const TextInputType.numberWithOptions(decimal: true)
           : TextInputType.text,
     );
-    if (context.mounted && value != null) editor.update(changed(value));
+    if (sheetContext.mounted && value != null) editor.update(changed(value));
   }
 
   String _shortNote(String note) {

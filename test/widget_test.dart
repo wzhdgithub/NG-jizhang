@@ -341,7 +341,11 @@ void main() {
       await _tap(tester, find.text('本月预算'));
       expect(find.text('预算上限'), findsOneWidget);
       final channel = SystemChannels.backGesture;
-      Future<Object?> gesture(String method, [double? progress]) async {
+      Future<Object?> gesture(
+        String method, [
+        double? progress,
+        int edge = 0,
+      ]) async {
         final reply = await tester.binding.defaultBinaryMessenger
             .handlePlatformMessage(
               channel.name,
@@ -352,7 +356,7 @@ void main() {
                       ? null
                       : {
                           'progress': progress,
-                          'swipeEdge': 0,
+                          'swipeEdge': edge,
                           'touchOffset': <Object?>[3.0, 200.0],
                         },
                 ),
@@ -365,14 +369,26 @@ void main() {
       expect(await gesture('startBackGesture', 0), isTrue);
       await gesture('updateBackGestureProgress', .4);
       await tester.pump();
+      final title = find.text('预算上限');
+      final leftPeek = tester.getCenter(title);
+      await gesture('cancelBackGesture');
+      await tester.pump();
+      expect(tester.getCenter(title).dx, closeTo(leftPeek.dx, 1));
+      await tester.pump(const Duration(milliseconds: 20));
+      final beforeRegrab = tester.getCenter(title);
+      expect(await gesture('startBackGesture', 0, 1), isTrue);
+      await tester.pump();
+      expect(tester.getCenter(title).dx, closeTo(beforeRegrab.dx, 1));
       await gesture('cancelBackGesture');
       await tester.pumpAndSettle();
-      expect(find.text('预算上限'), findsOneWidget);
+      expect(title, findsOneWidget);
 
-      expect(await gesture('startBackGesture', 0), isTrue);
-      await gesture('updateBackGestureProgress', .45);
+      final rest = tester.getCenter(title);
+      expect(await gesture('startBackGesture', 0, 1), isTrue);
+      await gesture('updateBackGestureProgress', .45, 1);
       await tester.pump();
-      final position = tester.getCenter(find.text('预算上限'));
+      final position = tester.getCenter(title);
+      expect(position.dx, lessThan(rest.dx));
       await gesture('commitBackGesture');
       await tester.pump();
       expect(tester.getCenter(find.text('预算上限')).dx, closeTo(position.dx, 1));

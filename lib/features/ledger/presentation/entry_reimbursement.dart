@@ -51,16 +51,14 @@ class EntryReimbursement extends ConsumerWidget {
     final strings = context.strings;
     if (claim == null) {
       if (bill.deletedAt != null) return null;
-      return Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: LedgerButton(
-          label: strings.markReimbursement,
-          onPressed: () => showManagementForm(
-            context,
-            strings.markReimbursement,
-            (_, _) => [Text(strings.reimbursementHint)],
-            () => actions.markReimbursement(bill),
-          ),
+      return LedgerOption(
+        title: strings.markReimbursement,
+        glyph: LedgerGlyphs.wallet,
+        onPressed: () => showManagementForm(
+          context,
+          strings.markReimbursement,
+          (_, _) => [Text(strings.reimbursementHint)],
+          () => actions.markReimbursement(bill),
         ),
       );
     }
@@ -100,32 +98,25 @@ class EntryReimbursement extends ConsumerWidget {
             glyph: LedgerGlyphs.wallet,
             onPressed: () => context.push('/details/${receipt.id}'),
           ),
-        if (bill.deletedAt == null)
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Wrap(
-              spacing: LedgerSpace.xs,
-              runSpacing: LedgerSpace.xs,
-              children: [
-                if (claim.remainingMinor > 0)
-                  LedgerButton(
-                    label: strings.recordReimbursement,
-                    primary: true,
-                    onPressed: () => _record(context, actions, claim, currency),
-                  ),
-                if (claim.receipts.isEmpty)
-                  LedgerButton(
-                    label: strings.unmarkReimbursement,
-                    onPressed: () => showManagementForm(
-                      context,
-                      strings.unmarkReimbursement,
-                      (_, _) => [],
-                      () => actions.removeReimbursement(bill.id),
-                    ),
-                  ),
-              ],
+        if (bill.deletedAt == null) ...[
+          if (claim.remainingMinor > 0)
+            LedgerOption(
+              title: strings.recordReimbursement,
+              glyph: LedgerGlyphs.income,
+              onPressed: () => _record(context, actions, claim, currency),
             ),
-          ),
+          if (claim.receipts.isEmpty)
+            LedgerOption(
+              title: strings.unmarkReimbursement,
+              glyph: LedgerGlyphs.wallet,
+              onPressed: () => showManagementForm(
+                context,
+                strings.unmarkReimbursement,
+                (_, _) => [],
+                () => actions.removeReimbursement(bill.id),
+              ),
+            ),
+        ],
       ],
     );
   }

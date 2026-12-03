@@ -524,12 +524,12 @@ class EntryPresetActions extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final strings = context.strings;
     final actions = ref.read(extensionActionsProvider);
-    return Wrap(
-      spacing: LedgerSpace.xs,
-      runSpacing: LedgerSpace.xs,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LedgerButton(
-          label: strings.saveTemplate,
+        LedgerOption(
+          title: strings.saveTemplate,
+          glyph: LedgerGlyphs.copy,
           onPressed: () async {
             var name = bill.memo ?? ledgerKind(strings, bill.plan.kind);
             await showManagementForm(
@@ -546,8 +546,10 @@ class EntryPresetActions extends ConsumerWidget {
             );
           },
         ),
-        LedgerButton(
-          label: strings.newRecurring,
+        const LedgerRule(),
+        LedgerOption(
+          title: strings.newRecurring,
+          glyph: LedgerGlyphs.calendar,
           onPressed: () => editRecurringRule(
             context,
             actions,

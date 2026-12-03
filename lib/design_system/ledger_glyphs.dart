@@ -345,4 +345,15 @@ abstract final class LedgerGlyphs {
     GlyphCircle(9, 10, .8, solid: true),
     GlyphCircle(15, 10, .8, solid: true),
   ]);
+  static const edit = Glyph([
+    GlyphPolyline([
+      GlyphVertex(5, 19),
+      GlyphVertex(6, 14),
+      GlyphVertex(15, 5),
+      GlyphVertex(19, 9),
+      GlyphVertex(10, 18),
+      GlyphVertex(5, 19),
+    ]),
+    GlyphPolyline([GlyphVertex(13, 7), GlyphVertex(17, 11)]),
+  ]);
 }

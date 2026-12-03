@@ -105,18 +105,15 @@ class _LedgerBranchesState extends State<LedgerBranches>
         offstage: !visible,
         child: TickerMode(
           enabled: active,
-          child: HeroMode(
-            enabled: active,
-            child: ExcludeFocus(
+          child: ExcludeFocus(
+            excluding: !active,
+            child: ExcludeSemantics(
               excluding: !active,
-              child: ExcludeSemantics(
-                excluding: !active,
-                child: IgnorePointer(
-                  ignoring: !active,
-                  child: Transform.translate(
-                    offset: Offset(active ? _incomingX : _outgoingX, 0),
-                    child: RepaintBoundary(child: widget.branches[index]),
-                  ),
+              child: IgnorePointer(
+                ignoring: !active,
+                child: Transform.translate(
+                  offset: Offset(active ? _incomingX : _outgoingX, 0),
+                  child: RepaintBoundary(child: widget.branches[index]),
                 ),
               ),
             ),

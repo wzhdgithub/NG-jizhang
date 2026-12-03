@@ -402,3 +402,45 @@ Android 模拟器实录保存在忽略目录 `build/product-qa/screens/`。系�
 - 同一 Profile APK 在 Android 15 模拟器的 60 Hz 采样记录 142 帧，构建 P95 9.65 ms、光栅 P95 47.65 ms，有 116 帧超 16.67 ms。静止六秒记录 0 帧。模拟器操作回退使用系统返回键。原始帧时序在 `build/design-qa/profile-*-active.json`。
 - 已查看 `redmi-gallery.png` 中的首页、拖动后资产、快记与边缘返回后的资产。用独立 benchmark 包启用并恢复“跟随系统配色”，截图 `redmi-color-check.png` 核对了原生设备上的开关状态。不同壁纸配色搭配另需逐设备核验。
 - 人工逐图验收、TalkBack 的完整流程、120 Hz、多厂商和低端 GPU 的实际体验仍待复验。帧时序已记录超预算结果。
+
+
+## 录屏专项 UI 与动效复验
+
+2026-12-03，基线 `a13444a`。Flutter 3.50.1，Android 15 / API 35，360×780 mdpi，系统侧边手势导航。Android 账务回归使用隔离测试包、临时 SQLite 和合成账单。APK 与截图留在被 Git 忽略的 `build/motion-review/`。附件录屏未入库。
+
+| 检查 | 证据 |
+| --- | --- |
+| `dart format --output=none --set-exit-if-changed lib test integration_test`、`flutter analyze --no-pub`、`git diff --check` | 格式、静态分析和差异检查通过。 |
+| `flutter test --no-pub --reporter expanded` | 主机测试 114/114。核对左右边缘、取消和取消回弹中重新接管、提交首帧坐标、附件容器与缩放，以及现有账务和同步单元测试。 |
+| `git diff a13444a --exit-code -- lib/design_system/glass/ledger_dock.dart` | 返回 0。Prism 材质、底栏尺寸、选中胶囊和内部手势源码一致，页面覆盖与键盘避让由导航宿主管理。 |
+
+Android 集成命令如下。四项截图开关使用 Flutter 设备渲染，手势通道回归与 Android 原生手势取样分别记录。
+
+```powershell
+flutter test --no-pub --no-uninstall --no-enable-impeller `
+  --dart-define=ACCOUNTING_SETTINGS_SANDBOX=true `
+  --dart-define=MOTION_SCREENSHOTS=true --dart-define=INSIGHT_SCREENSHOTS=true `
+  --dart-define=PRODUCT_AUDIT_SCREENSHOTS=true --dart-define=REVIEW_SCREENSHOTS=true `
+  integration_test/release_suite.dart -d emulator-5554 --reporter expanded
+```
+
+
+Android 集成套件最终整轮通过 11/11。覆盖中文离线 OCR、加密恢复、迁移、账户与流水、统计下钻、预算、连续记账、备注输入、退款、报销、撤销与回收站。在「我的」逐项进入并返回 14 个二级入口，包含 WebDAV 配置页。对账单详情获取打开中、预测性返回中、确认返回、深色及减弱动效截图。源码覆盖范围见 [动效矩阵](MOTION_AUDIT.md#录屏专项整改--2026-12-03)。
+
+已查看 `screens/motion-gallery.png` 和 `screens/secondary-gallery.png`。首轮样张发现展开中段存在空白，改为让内容在同一个裁切矩形内跟随缩放和平移，随后重跑整轮截图。集成测试另外发现 360×780 视口键盘打开导致备注控件换父级，结果由编辑页接收后复测通过，断言覆盖界面与 SQLite 两端。恢复测试显示原有 Drift 调试提示，整轮断言通过。
+
+`flutter build apk --debug --no-pub --target-platform android-arm,android-arm64,android-x64` 生成 `build/motion-review/app-debug.apk`，核对包名 `dev.localfinance.accounting`、三种 ABI 及 `zipalign -c -P 16 4`。SHA-256 `b16bd3b09db4fe169b9670b3a420f6d9427c9eafcdabca1e832e7e609a5003b6`。
+
+
+### 原生手势与 Profile
+
+`flutter build apk --profile --no-pub --target-platform android-x64 --target tool/performance_main.dart` 生成 `product-profile.apk`，包名 `dev.localfinance.accounting.benchmark`，SHA-256 `c1a610d7f8f6bfa2665d9525d522da48b40d574bb51b1051d3acef80291cbbcf`。独立包验证十万笔合成账单。
+
+通过 Android 触屏事件从左缘拖入、停留并取消，再从右缘拖入、停留并放开。系统两侧返回箭头和裁切中的详情出现在设备截图。取消前后 PNG 哈希一致，提交回到流水。已查看 `screens/native-back-gallery.png`。连续接管和提交首帧位置另由 Flutter 手势通道测试核对。
+
+Android 15 模拟器使用 Impeller OpenGLES，60 Hz。静止六秒录得 0 帧。详情打开、左侧取消与右侧提交共 135 帧，构建 P95 3.10 ms，光栅 P95 16.68 ms，8 帧超过 16.67 ms 帧预算。原始样本为 `profile-emulator-idle.json` 和 `profile-emulator-active.json`。本轮尚待实体机、厂商手势、完整 TalkBack、真实高刷新率、低端 GPU、多壁纸系统取色及真实云账户复验。
+
+
+### 放大字号
+
+将同一设备临时设为 390×844、系统字号 1.65 倍，以相同隔离参数单独运行 `integration_test/product_audit_android_test.dart`，通过 1/1。重新进入「我的」下的 14 个二级入口，检查长标题换行、深色外观和深色快记。已查看 `screens/scaled/large-font-gallery.png`，测试后恢复原有模拟器显示设定。

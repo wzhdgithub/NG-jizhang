@@ -11,9 +11,10 @@ Future<void> qaScreenshot(
   Directory parent,
   String filename, {
   required bool enabled,
+  bool settle = true,
 }) async {
   if (!enabled) return;
-  await tester.pumpAndSettle();
+  if (settle) await tester.pumpAndSettle();
   final boundary =
       surface.currentContext!.findRenderObject()! as RenderRepaintBoundary;
   final screenshot = await boundary.toImage(

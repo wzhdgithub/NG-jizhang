@@ -143,7 +143,7 @@ class LiveDashboardPage extends ConsumerWidget {
               SliverToBoxAdapter(child: DashboardOverview(book: catalog.book)),
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.only(top: LedgerSpace.md),
+                  padding: const EdgeInsets.only(top: LedgerSpace.xs),
                   child: Row(
                     children: [
                       Expanded(
@@ -773,12 +773,13 @@ class _ActivityRow extends StatelessWidget {
     final colors = context.tones;
     return LedgerOption(
       key: ValueKey(entry.cursor.id),
-      iconHeroTag: shared ? 'ledger-entry-${entry.cursor.id}' : null,
+      coveredBottom: shared ? LedgerDock.contentInset(context) : 0,
       title: title,
       subtitle: label.isEmpty ? account?.name : label,
       subtitleSuffix: label.isEmpty ? null : account?.name,
       chevronWithTrailing: true,
       titleFlex: 3,
+      dense: true,
       glyph: profile != null
           ? ledgerSymbol(profile.decoration.symbol)
           : positive
@@ -822,7 +823,8 @@ class _ActivityRow extends StatelessWidget {
           ),
         ),
       ),
-      onPressed: () => context.push('/details/${entry.cursor.id}'),
+      onOpen: (origin) =>
+          context.push('/details/${entry.cursor.id}', extra: origin),
     );
   }
 }

@@ -61,6 +61,7 @@ void main() {
         await screen.tap(find.text('备注'));
         await tester.enterText(find.byType(EditableText), '阶段03合成支出');
         await screen.tap(find.text('确定'));
+        await screen.see(find.text('备注 · 阶段03合成支出'));
         final entryTime = find
             .textContaining(RegExp(r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$'))
             .first;
@@ -116,6 +117,7 @@ void main() {
           (row) => row.kind == TransactionKind.expense,
         );
         expect(expense.cursor.occurredAt.toLocal(), earlier);
+        expect((await repo.find(expense.cursor.id))!.memo, '阶段03合成支出');
         expect(await repo.readEntryDraft(bookId, 'new'), isNull);
 
         await screen.tap(find.text('阶段03合成支出'));
@@ -125,7 +127,7 @@ void main() {
         await screen.tap(labeled('删除一位'));
         await screen.typeAmount('5');
         await screen.tap(find.text('保存账单'));
-        await screen.see(find.text('¥12.55'));
+        await screen.see(find.text('−¥12.55'));
 
         await screen.tap(find.text('退款'));
         await screen.see(find.textContaining('还可退款'));

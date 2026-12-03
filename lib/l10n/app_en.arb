@@ -744,5 +744,6 @@
       }
     }
   },
-  "dashboardActivity": "Transactions"
+  "dashboardActivity": "Transactions",
+  "entryActions": "Entry actions"
 }

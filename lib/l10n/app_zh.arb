@@ -738,5 +738,6 @@
       }
     }
   },
-  "dashboardActivity": "账单明细"
+  "dashboardActivity": "账单明细",
+  "entryActions": "账单操作"
 }

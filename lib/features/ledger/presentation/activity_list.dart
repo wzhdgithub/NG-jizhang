@@ -78,13 +78,10 @@ class _ActivityListState<T> extends State<ActivityList<T>>
       list.removeItem(index, (context, position) {
         return ExcludeFocus(
           child: ExcludeSemantics(
-            child: HeroMode(
-              enabled: false,
-              child: IgnorePointer(
-                child: _size(
-                  position,
-                  oldWidget.row(context, index, before[index]),
-                ),
+            child: IgnorePointer(
+              child: _size(
+                position,
+                oldWidget.row(context, index, before[index]),
               ),
             ),
           ),

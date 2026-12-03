@@ -22,7 +22,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/ledger_fixture.dart';
 
 void main() {
-  testWidgets('attachment flies from the bill, zooms, and cancels or removes', (
+  testWidgets('attachment expands, zooms, and cancels or removes', (
     tester,
   ) async {
     final database = LedgerDatabase(NativeDatabase.memory());
@@ -57,9 +57,11 @@ void main() {
 
     final thumbnail = find.byKey(ValueKey(seed.attachment));
     final fullImage = find.byType(FadeInImage);
-    final viewerHero = find.ancestor(
-      of: fullImage,
-      matching: find.byType(Hero),
+    final shared = find.byWidgetPredicate(
+      (widget) =>
+          widget is ClipRRect &&
+          widget.key == const ValueKey('ledger-shared-surface') &&
+          widget.clipper != null,
     );
     await tester.ensureVisible(thumbnail);
     await tester.pumpAndSettle();
@@ -78,10 +80,12 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 45));
     expect(fullImage, findsOneWidget);
-    expect(viewerHero, findsNothing);
+    expect(shared, findsOneWidget);
+    expect(find.byType(Hero), findsNothing);
     expect(tester.getRect(fullImage).width, greaterThan(76));
     await tester.pumpAndSettle();
-    expect(viewerHero, findsOneWidget);
+    expect(shared, findsNothing);
+    expect(fullImage, findsOneWidget);
 
     await tester.runAsync(
       () => precacheImage(
@@ -110,7 +114,8 @@ void main() {
     expect(find.text('Apply'), findsOneWidget);
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
-    expect(viewerHero, findsOneWidget);
+    expect(shared, findsNothing);
+    expect(fullImage, findsOneWidget);
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
     expect(thumbnail, findsOneWidget);

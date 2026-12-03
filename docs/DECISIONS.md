@@ -130,3 +130,10 @@ go_router 间接解析到 `material_ui`、`cupertino_ui`，当前界面由 Flutt
 
 - 最近一次底栏改版由 `7e84ccb` 引入。从其父提交 `712e11b` 直接恢复 `ledger_dock.dart`、`ledger_shell.dart` 及原 58 dp 高度。页面字体和主题颜色由新全局样式提供。现有业务、账本结构和同步协议沿用。
 - 原 LedgerType 没有指定字体，Flutter Text、EditableText 和 Prism 组件分别依赖其继承环境与系统字体。在应用、Prism 和自定义 token 统一字体源，打包 Inter、Noto Sans SC 与各自 SIL OFL 1.1 文件，并登记到应用许可证视图。无新增 Dart 运行时依赖。[Inter 上游](https://github.com/google/fonts/tree/main/ofl/inter) · [Noto Sans SC 上游](https://github.com/google/fonts/tree/main/ofl/notosanssc)
+
+
+## 录屏专项 UI 与动效
+
+- 共享转场以实际可见的账单行或缩略图为起点，在目标路由内部裁切容器及内容。源位置来自渲染对象，不保留组件上下文或栅格快照。删除、尺寸变化、离屏及深链落入普通页面转场。
+- 通过 Flutter 的预测性返回观察器驱动当前路由的 Navigator 控制器。预先读取现有返回限制，同一控制器负责自定义进出、手势、取消和提交。路由保留稳定的组件父级，输入和滚动状态跨过渡持续存在。
+- 底栏维持 `a13444a` 所用的 Prism 底栏源码，改动在导航宿主的采样时点、透明度与可操作性。账务、数据、权限、同步协议和依赖保持现有版本。 [实现及覆盖](MOTION_AUDIT.md#录屏专项整改--2026-12-03)

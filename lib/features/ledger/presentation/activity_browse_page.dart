@@ -416,7 +416,6 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
         ),
         child: LedgerOption(
           key: ValueKey('browse-$id'),
-          iconHeroTag: _bulk ? null : 'ledger-entry-$id',
           title: memo.isNotEmpty ? memo : category ?? kind,
           subtitle: [
             if (filter.bookId == null) hit.bookName,
@@ -470,17 +469,19 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
               ),
             ),
           ),
-          onPressed: () {
-            if (!_bulk) {
-              context.push('/details/$id');
-              return;
-            }
-            setState(() {
-              if (_selected.remove(id) == null && _selected.length < 200) {
-                _selected[id] = hit;
-              }
-            });
-          },
+          onOpen: _bulk
+              ? null
+              : (origin) => context.push('/details/$id', extra: origin),
+          onPressed: !_bulk
+              ? null
+              : () {
+                  setState(() {
+                    if (_selected.remove(id) == null &&
+                        _selected.length < 200) {
+                      _selected[id] = hit;
+                    }
+                  });
+                },
         ),
       ),
     );

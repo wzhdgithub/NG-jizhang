@@ -80,7 +80,6 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
         title: strings.details,
         onBack: () => ledgerBack(context),
         compact: true,
-        action: _badge(result.value?.plan.kind),
       ),
       children: [
         LedgerResult(
@@ -116,43 +115,6 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
     );
   }
 
-  Widget _badge(TransactionKind? kind) {
-    final colors = context.tones;
-    return HeroMode(
-      enabled: LedgerMotion.enabled(context),
-      child: Hero(
-        tag: 'ledger-entry-${widget.id}',
-        transitionOnUserGestures: true,
-        flightShuttleBuilder: (_, _, direction, from, to) =>
-            (switch (direction) {
-              HeroFlightDirection.push => from.widget,
-              HeroFlightDirection.pop => to.widget,
-            } as Hero).child,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.highlight,
-            borderRadius: LedgerSpace.tile,
-          ),
-          child: SizedBox.square(
-            dimension: 44,
-            child: Center(
-              child: GlyphIcon(
-                switch (kind) {
-                  TransactionKind.expense => LedgerGlyphs.bag,
-                  TransactionKind.income => LedgerGlyphs.income,
-                  TransactionKind.transfer => LedgerGlyphs.transfer,
-                  _ => LedgerGlyphs.book,
-                },
-                color: colors.accent,
-                size: 22,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _content(
     LedgerTransaction entry,
     LedgerCatalog catalog, {
@@ -181,6 +143,30 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
       strings.localeName,
     );
 
+    final allocation = entry.plan.allocations.singleOrNull;
+    final category = catalog.categories[allocation?.categoryId];
+    final profile = catalog.categoryProfiles[allocation?.categoryId];
+    final parent = catalog.categories[profile?.parentId];
+    final kindLabel = entry.source?.type == 'reimbursement'
+        ? strings.reimbursementReceipt
+        : ledgerKind(strings, kind);
+    final categoryLabel = category == null
+        ? kindLabel
+        : parent == null
+        ? category.name
+        : '${parent.name} · ${category.name}';
+    final glyph = profile == null
+        ? switch (kind) {
+            TransactionKind.expense => LedgerGlyphs.bag,
+            TransactionKind.income ||
+            TransactionKind.refund => LedgerGlyphs.income,
+            TransactionKind.transfer => LedgerGlyphs.transfer,
+            _ => LedgerGlyphs.book,
+          }
+        : ledgerSymbol(profile.decoration.symbol);
+    final tint = profile == null
+        ? colors.accent
+        : ledgerTint(context, profile.decoration.tint);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -188,14 +174,32 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                entry.source?.type == 'reimbursement'
-                    ? strings.reimbursementReceipt
-                    : ledgerKind(strings, kind),
-                style: LedgerType.item(colors.accent),
+              Row(
+                children: [
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: tint.withValues(alpha: .12),
+                      borderRadius: LedgerSpace.tile,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(LedgerSpace.xs),
+                      child: GlyphIcon(glyph, color: tint, size: 20),
+                    ),
+                  ),
+                  const SizedBox(width: LedgerSpace.xs),
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        categoryLabel,
+                        style: LedgerType.section(colors.ink),
+                      ),
+                    ),
+                  ),
+                ],
               ),
               if (first != null) ...[
-                const SizedBox(height: LedgerSpace.xxs),
+                const SizedBox(height: LedgerSpace.xs),
                 LedgerMotionAmount(
                   amount(first),
                   style: LedgerType.amount(
@@ -206,10 +210,16 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
                   animate: !AmountPrivacy.hides(context),
                 ),
               ],
-              const SizedBox(height: LedgerSpace.xs),
-              Text(
-                ledgerDate(entry.occurredAt),
-                style: LedgerType.label(colors.muted),
+              Wrap(
+                spacing: LedgerSpace.xs,
+                children: [
+                  if (category != null)
+                    Text(kindLabel, style: LedgerType.label(colors.muted)),
+                  Text(
+                    ledgerDate(entry.occurredAt),
+                    style: LedgerType.label(colors.muted),
+                  ),
+                ],
               ),
             ],
           ),
@@ -234,58 +244,15 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
                   ),
           ),
         ),
-        LedgerSection(
-          child: LedgerMotionSwap(
-            alignment: AlignmentDirectional.topStart,
-            child: Wrap(
-              key: ValueKey((moved, deleted)),
-              spacing: LedgerSpace.sm,
-              runSpacing: LedgerSpace.xs,
-              children: [
-                if (moved)
-                  Text(strings.movedBill, style: LedgerType.body(colors.muted))
-                else if (deleted)
-                  LedgerButton(
-                    label: _canUndo
-                        ? strings.undoDeletion
-                        : strings.restoreEntry,
-                    animateLabel: true,
-                    primary: true,
-                    onPressed: _busy
-                        ? null
-                        : () => _change(entry, restore: true),
-                  )
-                else ...[
-                  if (canEdit)
-                    LedgerButton(
-                      label: strings.editEntry,
-                      primary: true,
-                      onPressed: _busy
-                          ? null
-                          : () => context.push('/edit/${entry.id}'),
-                    ),
-                  if (refundAvailable?.value == false)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: LedgerSpace.sm,
-                      ),
-                      child: Text(
-                        strings.fullyRefunded,
-                        style: LedgerType.label(colors.muted),
-                      ),
-                    )
-                  else if (refundAvailable != null)
-                    LedgerButton(
-                      label: strings.refund,
-                      onPressed: _busy || refundAvailable.isLoading
-                          ? null
-                          : () => context.push('/refund/${entry.id}'),
-                    ),
-                ],
-              ],
-            ),
+        if (moved)
+          LedgerStatus(strings.movedBill, style: LedgerType.body(colors.muted))
+        else if (deleted)
+          LedgerButton(
+            label: _canUndo ? strings.undoDeletion : strings.restoreEntry,
+            animateLabel: true,
+            primary: true,
+            onPressed: _busy ? null : () => _change(entry, restore: true),
           ),
-        ),
         const SizedBox(height: LedgerSpace.sm),
         LedgerPanel(
           inset: const EdgeInsets.symmetric(
@@ -337,38 +304,68 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
                 DetailValue(strings.note, entry.memo!, animateValue: true),
               if (entry.plan.allocations.length > 1)
                 SectionHeading(strings.splitBreakdown),
-              for (final allocation in entry.plan.allocations)
-                DetailValue(
-                  key: ValueKey(allocation.categoryId),
-                  catalog.categories[allocation.categoryId]?.name ??
-                      strings.category,
-                  first == null
-                      ? '—'
-                      : visibleLedgerMoney(
-                          context,
-                          first.currency,
-                          BigInt.from(allocation.minor).abs(),
-                          strings.localeName,
-                        ),
-                  animateValue: true,
-                  monetary: true,
-                ),
+              if (entry.plan.allocations.length > 1)
+                for (final allocation in entry.plan.allocations)
+                  DetailValue(
+                    key: ValueKey(allocation.categoryId),
+                    catalog.categories[allocation.categoryId]?.name ??
+                        strings.category,
+                    first == null
+                        ? '—'
+                        : visibleLedgerMoney(
+                            context,
+                            first.currency,
+                            BigInt.from(allocation.minor).abs(),
+                            strings.localeName,
+                          ),
+                    animateValue: true,
+                    monetary: true,
+                  ),
             ],
           ),
         ),
         EntryTagSection(entry),
+        if (!moved && !deleted && (canEdit || refundAvailable != null)) ...[
+          SectionHeading(strings.entryActions),
+          LedgerActionGroup(
+            children: [
+              if (canEdit)
+                LedgerOption(
+                  title: strings.editEntry,
+                  glyph: LedgerGlyphs.edit,
+                  onPressed: _busy
+                      ? null
+                      : () => context.push('/edit/${entry.id}'),
+                ),
+              if (refundAvailable != null)
+                LedgerOption(
+                  title: strings.refund,
+                  subtitle: refundAvailable.value == false
+                      ? strings.fullyRefunded
+                      : null,
+                  glyph: LedgerGlyphs.transfer,
+                  onPressed: _busy || refundAvailable.value != true
+                      ? null
+                      : () => context.push('/refund/${entry.id}'),
+                ),
+              if (kind == TransactionKind.expense)
+                EntryReimbursement(entry, catalog),
+            ],
+          ),
+        ],
         if (entry.plan.originalId case final String original)
           LedgerOption(
             title: strings.refundOriginal,
             glyph: LedgerGlyphs.book,
             onPressed: () => context.push('/details/$original'),
           ),
-        if (kind == TransactionKind.expense && !moved && !deleted)
-          EntryReimbursement(entry, catalog),
         if (!moved) EntryAttachments(entry),
         if (!deleted &&
-            (kind == TransactionKind.expense || kind == TransactionKind.income))
-          EntryPresetActions(entry),
+            (kind == TransactionKind.expense ||
+                kind == TransactionKind.income)) ...[
+          SectionHeading(strings.entryTools),
+          LedgerActionGroup(children: [EntryPresetActions(entry)]),
+        ],
         if (!moved && !deleted) ...[
           const SizedBox(height: LedgerSpace.md),
           LedgerRule(),
@@ -377,6 +374,7 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
             title: strings.deleteEntry,
             glyph: LedgerGlyphs.delete,
             iconColor: colors.warm,
+            compact: true,
             onPressed: _busy ? null : () => _change(entry, restore: false),
           ),
         ],

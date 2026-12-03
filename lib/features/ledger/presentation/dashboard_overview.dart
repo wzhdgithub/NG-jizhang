@@ -29,6 +29,7 @@ class DashboardOverview extends ConsumerWidget {
           retry: () => ref.invalidate(totals),
           builder: (totals) => LedgerBalancePanel(
             label: strings.monthExpense,
+            dense: true,
             caption: ledgerMonthLabel(now),
             value: value(totals.expense),
             breakdown: [
@@ -37,7 +38,7 @@ class DashboardOverview extends ConsumerWidget {
             ],
           ),
         ),
-        const SizedBox(height: LedgerSpace.sm),
+        const SizedBox(height: LedgerSpace.xs),
         BudgetShortcut(book: book, featured: true),
       ],
     );

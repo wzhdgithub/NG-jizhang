@@ -267,7 +267,7 @@ class _ReportBody extends ConsumerWidget {
             for (final hit in report.largest)
               LedgerOption(
                 key: ValueKey(hit.entry.cursor.id),
-                iconHeroTag: 'ledger-entry-${hit.entry.cursor.id}',
+                coveredBottom: LedgerDock.contentInset(context),
                 title: hit.entry.memo?.trim().isNotEmpty == true
                     ? hit.entry.memo!.trim()
                     : strings.expense,
@@ -290,8 +290,10 @@ class _ReportBody extends ConsumerWidget {
                     ),
                   ),
                 ),
-                onPressed: () =>
-                    context.push('/details/${hit.entry.cursor.id}'),
+                onOpen: (origin) => context.push(
+                  '/details/${hit.entry.cursor.id}',
+                  extra: origin,
+                ),
               ),
             const SizedBox(height: LedgerSpace.lg),
             ReportTrend(

@@ -49,18 +49,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       StatefulShellRoute(
         navigatorContainerBuilder: (context, navigation, branches) =>
             LedgerBranches(index: navigation.currentIndex, branches: branches),
-        pageBuilder: (context, state, navigation) => CustomTransitionPage<void>(
+        pageBuilder: (context, state, navigation) => NoTransitionPage<void>(
           key: state.pageKey,
           child: LedgerShell(navigation: navigation, preview: preview),
-          transitionDuration: Duration.zero,
-          reverseTransitionDuration: Duration.zero,
-          transitionsBuilder: (context, animation, secondary, child) =>
-              LedgerTransition(
-                animation: animation,
-                secondaryAnimation: secondary,
-                shell: true,
-                child: child,
-              ),
         ),
         branches: [
           _branch(
@@ -156,6 +147,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             context,
             state,
             LiveEntryDetailsPage(id: state.pathParameters['id']!),
+            origin: switch (state.extra) {
+              final LedgerTransitionOrigin origin => origin,
+              _ => null,
+            },
           ),
         ),
         for (final (path, mode) in [
@@ -241,28 +236,18 @@ GoRoute _route(String path, Widget child, {bool sheet = false}) => GoRoute(
   pageBuilder: (context, state) => _page(context, state, child, sheet: sheet),
 );
 
-CustomTransitionPage<bool> _page(
+LedgerPage<bool> _page(
   BuildContext context,
   GoRouterState state,
   Widget child, {
   bool sheet = false,
-}) => CustomTransitionPage<bool>(
+  LedgerTransitionOrigin? origin,
+}) => LedgerPage<bool>(
   key: state.pageKey,
   child: child,
-  opaque: !sheet,
-  barrierDismissible: sheet,
-  barrierColor: sheet ? const Color(0x720B1711) : null,
+  sheet: sheet,
   barrierLabel: sheet ? context.strings.close : null,
-  transitionDuration: LedgerMotion.duration(context, LedgerMotion.emphasized),
-  reverseTransitionDuration: LedgerMotion.duration(
-    context,
-    LedgerMotion.standard,
-  ),
-  transitionsBuilder: (context, animation, secondaryAnimation, child) =>
-      LedgerTransition(
-        animation: animation,
-        secondaryAnimation: secondaryAnimation,
-        sheet: sheet,
-        child: child,
-      ),
+  origin: origin,
+  duration: LedgerMotion.duration(context, LedgerMotion.emphasized),
+  reverseDuration: LedgerMotion.duration(context, LedgerMotion.standard),
 );

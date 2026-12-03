@@ -12,39 +12,33 @@ Future<T?> showLedgerDialog<T>(
   BuildContext context, {
   required String title,
   required WidgetBuilder body,
-}) => showGeneralDialog<T>(
-  context: context,
-  barrierLabel: context.strings.close,
-  barrierDismissible: true,
-  barrierColor: const Color(0x66000000),
-  transitionDuration: LedgerMotion.duration(context, LedgerMotion.standard),
-  transitionBuilder: (_, animation, secondary, child) => LedgerTransition(
-    animation: animation,
-    secondaryAnimation: secondary,
-    dialog: true,
-    child: child,
-  ),
-  pageBuilder: (context, _, _) => SafeArea(
-    child: Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        16,
-        20,
-        16 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: ClipRRect(
-            borderRadius: LedgerSpace.panel,
-            child: prism.Surface(
-              color: context.tones.surface,
-              textStyle: LedgerType.body(context.tones.ink),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(LedgerSpace.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [SectionHeading(title), body(context)],
+}) => Navigator.of(context, rootNavigator: true).push<T>(
+  LedgerDialogRoute<T>(
+    barrierLabel: context.strings.close,
+    barrierColor: const Color(0x66000000),
+    transitionDuration: LedgerMotion.duration(context, LedgerMotion.standard),
+    pageBuilder: (context, _, _) => SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          16,
+          20,
+          16 + MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: ClipRRect(
+              borderRadius: LedgerSpace.panel,
+              child: prism.Surface(
+                color: context.tones.surface,
+                textStyle: LedgerType.body(context.tones.ink),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(LedgerSpace.md),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [SectionHeading(title), body(context)],
+                  ),
                 ),
               ),
             ),
