@@ -309,6 +309,14 @@ final class EntryEditor extends ChangeNotifier {
   bool get refund => input.kind == TransactionKind.refund;
   bool get mixedTransfer =>
       transfer && target != null && target!.currency != currency;
+  bool get canSwapTransferAccounts =>
+      transfer &&
+      account != null &&
+      target != null &&
+      input.accountId != input.targetId &&
+      catalog.walletProfiles[input.accountId]?.archived != true &&
+      catalog.walletProfiles[input.targetId]?.archived != true &&
+      (!mixedTransfer || calculated != null);
   String? get originalId =>
       mode == EditorMode.refund ? anchor!.id : anchor?.plan.originalId;
   bool get canContinue => mode == EditorMode.create;
@@ -427,6 +435,25 @@ final class EntryEditor extends ChangeNotifier {
         ),
       );
     }
+  }
+
+  void swapTransferAccounts() {
+    if (!canSwapTransferAccounts) return;
+    final received = mixedTransfer ? calculated!.toDecimal() : '';
+    update(
+      input.copyWith(
+        accountId: input.targetId,
+        targetId: input.accountId,
+        amount: mixedTransfer
+            ? input.targetAmount.trim().isEmpty
+                  ? '0'
+                  : input.targetAmount.trim()
+            : input.amount,
+        targetAmount: received,
+        rate: mixedTransfer ? input.targetRate : input.rate,
+        targetRate: mixedTransfer ? input.rate : input.targetRate,
+      ),
+    );
   }
 
   void applyTemplate(EntryBlueprint entry) {

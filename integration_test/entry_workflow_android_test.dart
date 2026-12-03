@@ -4,10 +4,10 @@ import 'package:accounting/app/bootstrap/app.dart';
 import 'package:accounting/app/bootstrap/ledger_storage.dart';
 import 'package:accounting/app/theme/visual_settings.dart';
 import 'package:accounting/core/database/ledger_database.dart';
-import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/glass/ledger_dock.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
+import 'package:accounting/features/ledger/presentation/entry_sheet.dart';
 import 'package:accounting/features/ledger/presentation/ledger_format.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -48,10 +48,7 @@ void main() {
         await screen.tap(labeled('记一笔'));
         await screen.typeAmount('12.5');
         await screen.tap(
-          find.descendant(
-            of: find.byType(PageHeading).last,
-            matching: labeled('关闭'),
-          ),
+          find.descendant(of: find.byType(EntrySheet), matching: labeled('关闭')),
         );
         await screen.see(find.text('还没有账单'));
         await screen.tap(labeled('记一笔'));
@@ -61,7 +58,7 @@ void main() {
         await screen.tap(find.text('备注'));
         await tester.enterText(find.byType(EditableText), '阶段03合成支出');
         await screen.tap(find.text('确定'));
-        await screen.see(find.text('备注 · 阶段03合成支出'));
+        await screen.see(find.text('阶段03合成支出'));
         final entryTime = find
             .textContaining(RegExp(r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$'))
             .first;
@@ -98,6 +95,15 @@ void main() {
         await screen.see(find.text('账单已保存'));
         expect(screen.amount, '¥0');
         await screen.tap(find.text('转账').last);
+        final source = find.byKey(const ValueKey('account'));
+        await screen.tap(source);
+        await screen.see(find.text('转出账户'));
+        await screen.tap(find.text('现金 · CNY'));
+        await screen.tap(labeled('交换账户'));
+        expect(
+          find.descendant(of: source, matching: find.text('储蓄卡')),
+          findsOneWidget,
+        );
         await screen.typeAmount('5');
         await screen.tap(find.text('保存账单'));
         await screen.see(find.text('阶段03合成支出'));

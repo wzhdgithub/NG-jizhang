@@ -120,6 +120,7 @@
   "chooseAccount": "选择账户",
   "fromAccount": "转出账户",
   "toAccount": "转入账户",
+  "swapAccounts": "交换账户",
   "entryReviewed": "已完成原型预览",
   "accountDetails": "账户概览",
   "balance": "余额",

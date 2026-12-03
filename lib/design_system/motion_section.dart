@@ -1,6 +1,32 @@
 import 'package:accounting/design_system/tokens.dart';
 import 'package:flutter/widgets.dart';
 
+class LedgerReveal extends StatelessWidget {
+  const LedgerReveal({super.key, required this.child, this.animate = true});
+
+  final Widget child;
+  final bool animate;
+
+  @override
+  Widget build(BuildContext context) {
+    final duration = LedgerMotion.duration(context, LedgerMotion.quick);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: animate && duration != Duration.zero ? 0 : 1, end: 1),
+      duration: duration,
+      curve: LedgerMotion.enter,
+      builder: (context, progress, child) {
+        final position = duration == Duration.zero ? 1.0 : progress;
+        return Transform.translate(
+          offset: Offset(0, 4 * (1 - position)),
+          transformHitTests: false,
+          child: Opacity(opacity: .80 + .20 * position, child: child),
+        );
+      },
+      child: child,
+    );
+  }
+}
+
 class LedgerSection extends StatefulWidget {
   const LedgerSection({
     super.key,

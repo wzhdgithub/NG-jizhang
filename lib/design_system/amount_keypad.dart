@@ -7,9 +7,15 @@ import 'package:prism_ui/icons/glyph_icon.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 class AmountKeypad extends StatelessWidget {
-  const AmountKeypad({super.key, required this.onKey, this.operators = false});
+  const AmountKeypad({
+    super.key,
+    required this.onKey,
+    this.operators = false,
+    this.compact = false,
+  });
   final ValueChanged<String>? onKey;
   final bool operators;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -39,6 +45,7 @@ class AmountKeypad extends StatelessWidget {
                     label: label,
                     onPressed: onKey == null ? null : () => onKey!(label),
                     operation: operators && column == 3,
+                    compact: compact,
                   ),
                 ),
               ],
@@ -55,10 +62,12 @@ class _AmountKey extends StatefulWidget {
     required this.label,
     required this.onPressed,
     required this.operation,
+    required this.compact,
   });
   final String label;
   final VoidCallback? onPressed;
   final bool operation;
+  final bool compact;
 
   @override
   State<_AmountKey> createState() => _AmountKeyState();
@@ -85,6 +94,11 @@ class _AmountKeyState extends State<_AmountKey> {
     final operation = widget.operation;
     final enabled = widget.onPressed != null;
     final motion = LedgerMotion.enabled(context);
+    final ink = enabled
+        ? operation
+              ? colors.accent
+              : colors.ink
+        : colors.muted;
     return Semantics(
       label: label == 'delete' ? context.strings.deleteDigit : null,
       child: Listener(
@@ -122,7 +136,9 @@ class _AmountKeyState extends State<_AmountKey> {
           child: prism.PressSurface(
             fill: operation ? colors.highlight : colors.background,
             shape: RoundedRectangleBorder(borderRadius: LedgerSpace.tile),
-            minimum: const BoxConstraints(minHeight: LedgerSpace.controlHeight),
+            minimum: BoxConstraints(
+              minHeight: widget.compact ? 44 : LedgerSpace.controlHeight,
+            ),
             look: motion ? prism.PressLook.none : prism.PressLook.tint,
             onPressed: enabled
                 ? () {
@@ -133,12 +149,12 @@ class _AmountKeyState extends State<_AmountKey> {
             child: Align(
               heightFactor: 1,
               child: label == 'delete'
-                  ? GlyphIcon(LedgerGlyphs.delete, color: colors.ink, size: 22)
+                  ? GlyphIcon(LedgerGlyphs.delete, color: ink, size: 22)
                   : Text(
                       label,
                       style: LedgerType.amount(
-                        operation ? colors.accent : colors.ink,
-                        size: 24,
+                        ink,
+                        size: widget.compact ? 21 : 24,
                       ),
                     ),
             ),

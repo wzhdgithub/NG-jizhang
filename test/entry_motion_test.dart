@@ -14,6 +14,8 @@ import 'package:accounting/features/ledger/application/entry_editor.dart';
 import 'package:accounting/features/ledger/application/ledger_view_models.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
+import 'package:accounting/features/ledger/presentation/entry_categories.dart';
+import 'package:accounting/features/ledger/presentation/entry_sheet.dart';
 import 'package:accounting/features/ledger/presentation/entry_split_form.dart';
 import 'package:accounting/l10n/generated/app_localizations.dart';
 import 'package:drift/native.dart';
@@ -24,6 +26,109 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/ledger_fixture.dart';
 
 void main() {
+  testWidgets('quick entry keeps header, root grid and keypad anchored', (
+    tester,
+  ) async {
+    final database = LedgerDatabase(NativeDatabase.memory());
+    addTearDown(database.close);
+    final editor = (await tester.runAsync(() async {
+      final fixture = await LedgerFixture.create(database);
+      Future<Category> add(String name, {String? parent}) async {
+        final category = await fixture.repo.createCategory(
+          bookId: fixture.book.id,
+          name: name,
+          kind: CategoryKind.expense,
+        );
+        if (parent != null) {
+          await database.customStatement(
+            'UPDATE categories SET parent_id = ? WHERE id = ?',
+            [parent, category.id],
+          );
+        }
+        return category;
+      }
+
+      final child = await add('QA child', parent: fixture.food.id);
+      await add('QA grandchild with a very long custom name', parent: child.id);
+      await add('QA transit child', parent: fixture.travel.id);
+      for (var i = 0; i < 28; i++) {
+        await add('QA category $i');
+      }
+      return EntryEditor(
+        catalog: await fixture.repo.catalogForBook(fixture.book.id),
+        mode: EditorMode.create,
+        anchor: null,
+        available: const {},
+        key: (bookId: fixture.book.id, scope: 'new'),
+        actions: EntryActions(fixture.repo, () {}),
+        persistence: DraftPersistence(fixture.repo),
+        saved: null,
+      );
+    }))!;
+    addTearDown(editor.dispose);
+    await tester.binding.setSurfaceSize(const Size(392, 850));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ledgerDatabaseProvider.overrideWithValue(database),
+          initialLocationProvider.overrideWithValue('/entry'),
+          editorProvider.overrideWith((ref, request) async => editor),
+          systemMotionScaleProvider.overrideWith((_) => Stream.value(1.0)),
+        ],
+        child: const AccountingApp(locale: Locale('en')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Finder inSheet(String label) => find.descendant(
+      of: find.byType(EntrySheet),
+      matching: find.text(label),
+    );
+    final expense = inSheet('Expense');
+    final income = inSheet('Income');
+    final transfer = inSheet('Transfer');
+    final food = inSheet('QA food');
+    final travel = inSheet('QA travel');
+    final key = inSheet('5');
+    final expenseStart = tester.getCenter(expense);
+    final travelStart = tester.getCenter(travel);
+    final keyStart = tester.getCenter(key);
+    await tester.tap(food);
+    await tester.pumpAndSettle();
+    await tester.tap(inSheet('QA child'));
+    await tester.pumpAndSettle();
+    final grandchild = inSheet('QA grandchild with a very long custom name');
+    await tester.tap(grandchild);
+    await tester.pumpAndSettle();
+    expect(
+      editor.catalog.categories[editor.input.categoryId]!.name,
+      contains('QA grandchild'),
+    );
+    expect(tester.getCenter(expense), expenseStart);
+    expect(tester.getCenter(travel), travelStart);
+    expect(tester.getCenter(key), keyStart);
+    await tester.tap(travel);
+    await tester.pump();
+    await tester.tap(income);
+    await tester.pump();
+    await tester.tap(transfer);
+    await tester.pumpAndSettle();
+    expect(find.byType(EntryCategories), findsNothing);
+    expect(find.byType(EntryCategories), findsNothing);
+    expect(tester.getCenter(key), keyStart);
+    expect(editor.input.kind, TransactionKind.transfer);
+    await tester.tap(expense);
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(travel), travelStart);
+    expect(tester.getCenter(key), keyStart);
+    await tester.tap(key);
+    await tester.pump();
+    expect(editor.input.amount, '5');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(() => editor.persistence.flush(editor.key));
+  });
+
   testWidgets('attachment expands, zooms, and cancels or removes', (
     tester,
   ) async {

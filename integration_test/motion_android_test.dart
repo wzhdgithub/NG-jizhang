@@ -93,6 +93,32 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(StatisticsPage), findsOneWidget);
 
+      Future<Object?> back(
+        String method, [
+        double? progress,
+        int edge = 1,
+      ]) async {
+        final channel = SystemChannels.backGesture;
+        final reply = await tester.binding.defaultBinaryMessenger
+            .handlePlatformMessage(
+              channel.name,
+              channel.codec.encodeMethodCall(
+                MethodCall(
+                  method,
+                  progress == null
+                      ? null
+                      : {
+                          'progress': progress,
+                          'swipeEdge': edge,
+                          'touchOffset': [edge == 0 ? 1.0 : 359.0, 345.0],
+                        },
+                ),
+              ),
+              null,
+            );
+        return channel.codec.decodeEnvelope(reply!);
+      }
+
       await screen.tap(labeled('记一笔'));
       await screen.see(screen.expression);
       for (final key in ['1', '2', '.', '5']) {
@@ -114,10 +140,23 @@ void main() {
       await dismiss.moveBy(const Offset(0, 26));
       await dismiss.moveBy(const Offset(0, 108));
       await tester.pump();
+      await shot('drawer-drag-mid', settle: false);
       await dismiss.cancel();
       await tester.pumpAndSettle();
       expect(tester.getCenter(handle).dy, closeTo(location.dy, 1));
       expect(screen.amount, '¥12.5');
+      if (scale > 0) {
+        expect(await back('startBackGesture', 0, 0), isTrue);
+        await back('updateBackGestureProgress', .26, 0);
+        await tester.pump();
+        expect(tester.getCenter(handle).dy, greaterThan(location.dy + 40));
+        await shot('drawer-predictive-mid', settle: false);
+        await back('cancelBackGesture');
+        await tester.pumpAndSettle();
+        expect(tester.getCenter(handle).dy, closeTo(location.dy, 1));
+        expect(screen.amount, '¥12.5');
+        await shot('drawer-cancelled');
+      }
       await screen.tap(find.text('保存账单'));
       await screen.tap(tab('账单'));
       expect(find.text('还没有账单'), findsNothing);
@@ -168,32 +207,6 @@ void main() {
       await tester.pumpAndSettle();
       await screen.see(find.text('账单详情'));
       await shot('entry-detail');
-
-      Future<Object?> back(
-        String method, [
-        double? progress,
-        int edge = 1,
-      ]) async {
-        final channel = SystemChannels.backGesture;
-        final reply = await tester.binding.defaultBinaryMessenger
-            .handlePlatformMessage(
-              channel.name,
-              channel.codec.encodeMethodCall(
-                MethodCall(
-                  method,
-                  progress == null
-                      ? null
-                      : {
-                          'progress': progress,
-                          'swipeEdge': edge,
-                          'touchOffset': [edge == 0 ? 1.0 : 359.0, 345.0],
-                        },
-                ),
-              ),
-              null,
-            );
-        return channel.codec.decodeEnvelope(reply!);
-      }
 
       if (scale > 0) {
         expect(await back('startBackGesture', 0, 0), isTrue);

@@ -158,6 +158,13 @@ void main() {
       expect(editor.input.targetRate, '7');
       editor.pressKey('5');
       editor.pressKey('0');
+      editor.swapTransferAccounts();
+      expect(editor.account?.id, usd.account.id);
+      expect(editor.target?.id, other.id);
+      expect(editor.input.amount, '6.50');
+      expect(editor.input.targetAmount, '50.00');
+      expect(editor.input.rate, '7');
+      editor.swapTransferAccounts();
       expect(await editor.submit(continuous: false), isTrue);
       expect((await repo.balance(usd.account.id)).minor, BigInt.from(650));
       expect((await repo.balance(other.id)).minor, BigInt.from(-5000));

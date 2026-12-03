@@ -120,6 +120,7 @@
   "chooseAccount": "Choose account",
   "fromAccount": "From account",
   "toAccount": "To account",
+  "swapAccounts": "Swap accounts",
   "entryReviewed": "Entry preview completed",
   "accountDetails": "Account overview",
   "balance": "Balance",

@@ -247,12 +247,17 @@ class LedgerButton extends StatelessWidget {
     this.primary = false,
     this.glyph,
     this.animateLabel = false,
+    this.padding = const EdgeInsets.symmetric(
+      horizontal: LedgerSpace.md,
+      vertical: LedgerSpace.sm,
+    ),
   });
   final String label;
   final VoidCallback? onPressed;
   final bool primary;
   final Glyph? glyph;
   final bool animateLabel;
+  final EdgeInsets padding;
 
   @override
   Widget build(BuildContext context) {
@@ -275,10 +280,7 @@ class LedgerButton extends StatelessWidget {
       side: primary && enabled
           ? BorderSide.none
           : BorderSide(color: colors.line),
-      padding: const EdgeInsets.symmetric(
-        horizontal: LedgerSpace.md,
-        vertical: LedgerSpace.sm,
-      ),
+      padding: padding,
       minimum: const BoxConstraints(minHeight: LedgerSpace.controlHeight),
       onPressed: onPressed,
       child: Row(
@@ -309,7 +311,7 @@ class LedgerSegments<T> extends StatelessWidget {
   });
   final List<(T, String)> values;
   final T value;
-  final ValueChanged<T> onChanged;
+  final ValueChanged<T>? onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -361,10 +363,14 @@ class LedgerSegments<T> extends StatelessWidget {
                           minHeight: LedgerSpace.controlHeight,
                         ),
                         padding: const EdgeInsets.all(LedgerSpace.xxs),
-                        onPressed: () {
-                          if (option != value) LedgerMotion.haptic(context);
-                          onChanged(option);
-                        },
+                        onPressed: onChanged == null
+                            ? null
+                            : () {
+                                if (option != value) {
+                                  LedgerMotion.haptic(context);
+                                }
+                                onChanged!(option);
+                              },
                         child: Text(
                           label,
                           textAlign: TextAlign.center,

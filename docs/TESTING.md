@@ -470,3 +470,22 @@ Android 15 模拟器使用 Impeller OpenGLES，60 Hz。静止六秒录得 0 帧�
 - 临时启用 320×640 mdpi 与系统字号 1.65 倍，单独运行 `integration_test/product_audit_android_test.dart`，通过 1/1。已查看 `screens/large-profile.png`、`screens/large-quick-entry-dark.png`、`screens/qa-dark-reduced.png` 和 `screens/qa-attachment-viewer.png`。恢复显示尺寸 360×780 和字号 1.0。
 - 整套设备回归和常规字号录屏完成后，针对小屏实拍发现的编辑和退款按钮高度差做了等高调整。调整后主机 114 项通过，重新构建 Profile 并复拍 320×640、1.65 倍的深色详情。系统配色开关、底栏和顶部入口实际换色见 `screens/profile-emulator-system-accent.png` 和 `screens/profile-emulator-ledger-system-accent.png`。恢复了测试包的系统主题、自动玻璃和默认配色。
 - 最终 Debug APK 覆盖安装后，首次 `adb shell am start -W` 等待超时，随后确认进程在前台、首页已渲染，再次发出启动指令返回 `Status: ok`。首页截图为 `screens/debug-delivery.png`。本轮待验证实体机、厂商手势、不同实际刷新率及玻璃功耗。
+
+## 快记界面与动效专项
+
+2026-12-03，基线 `952cd8a`，Flutter 3.50.1。Android 15 / API 35 模拟器使用 320×640 和 390×844 mdpi、60 Hz、左右边缘手势导航。测试包 `dev.localfinance.accounting.settingsqa` 使用临时 SQLite，Profile 包 `dev.localfinance.accounting.benchmark` 使用独立私有目录。录屏中的账务均为合成测试数据。
+
+| 检查 | 结果 |
+| --- | --- |
+| `dart format --output=none --set-exit-if-changed lib test integration_test`、`flutter analyze --no-pub` 和 `git diff --check` | 通过。底栏组件和导航宿主相对基线的 diff 为空。 |
+| `flutter test --no-pub --reporter expanded` | 115 项通过。新增覆盖 28 个额外分类、三级路径、快速切换时的标题及键盘坐标、跨币种交换往返。已有精确金额、重复提交、事务失败与幂等重试继续通过。 |
+| `flutter test --no-pub --no-uninstall --no-enable-impeller --dds-port 48177 --dart-define=ACCOUNTING_SETTINGS_SANDBOX=true integration_test/release_suite.dart -d emulator-5574 --reporter expanded` | 11 项通过。包括收支转账、账户选择与交换、编辑和退款、草稿、连续记账、拆分和模板、报销、识图复核、统计及账单详情。快记手势从平台返回通道实测中段和取消。 |
+| 同样参数单独运行 `integration_test/product_audit_android_test.dart`，启用 `PRODUCT_AUDIT_SCREENSHOTS` | 最终 320×640、1.65 倍系统字号，深色和相关入口 1 项通过。 |
+| `flutter build apk --debug --no-pub --target-platform android-arm,android-arm64,android-x64` 及 `zipalign -c -P 16 4` | 普通入口 Debug APK 已生成，位于 `build/quick-entry-qa/app-debug.apk`。模拟器覆盖安装成功，`am start -W` 返回 `Status: ok`。 |
+| `flutter build apk --profile --no-pub --target-platform android-x64 -t tool/performance_main.dart` | 独立 Profile APK 位于 `build/quick-entry-qa/quick-entry-profile.apk`。 |
+
+- 原录屏用于定位类型栏随分类滚动、子类撑开后续行、交易控件分散及转账留白。对照实拍调整了小屏分类行、交易信息、下方按钮的内边距和横向滚动条的安全区计算。
+- 390×844 的 `quick-entry-reviewed.mp4` 记录实际打开、分类切换、金额表达式、账户交换、原生键盘、保存并继续、把手回弹与边缘返回。逐帧核对 `opening-keyframes.jpg`、`return-keyframes.jpg`，并查看隔离用例截取的 `motion-drawer-drag-mid.png`、`motion-drawer-predictive-mid.png` 与 `motion-drawer-cancelled.png`。最终大字深色快记为 `large-font-dark.png`。
+- 390×844、Impeller OpenGLES 的 Profile 互动样本共 181 帧，构建 P95 3.19 ms，光栅 P95 17.22 ms。14 帧中至少一个耗时阶段超过 16.67 ms，静止六秒样本为 0 帧。样本在最后的大字尺寸修正前采集。最终采集复跑时模拟器断连，保留已验证的 `profile-active.json` 和 `profile-idle.json`。
+- Debug SHA-256 为 `4817d60b292f73d6a68e15a10e76e8662a49a58ff23b9aeeaedecd0071b4cbec`。Profile SHA-256 为 `9514d83e844dd7d17238dfd0f0388510f90d60e4453cc07c0320affd0a3d38cc`。
+- Redmi K20 Pro 实体机处于锁屏，隔离测试包安装后未建立测试连接。本轮设备证据来自模拟器，实际系统壁纸配色、90/120 Hz、不同低端 GPU 和功耗仍待验证。

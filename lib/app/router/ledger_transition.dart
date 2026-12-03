@@ -79,6 +79,21 @@ class LedgerPageRoute<T> extends PageRoute<T> with _LedgerBackMotion<T> {
   LedgerTransitionOrigin? get _surfaceOrigin => origin;
 
   @override
+  Widget buildModalBarrier() {
+    if (!sheet || offstage) return super.buildModalBarrier();
+    final color = barrierColor!;
+    return AnimatedBuilder(
+      animation: animation!,
+      builder: (context, _) => ModalBarrier(
+        color: color.withValues(alpha: color.a * _progress(animation!.value)),
+        dismissible: barrierDismissible,
+        semanticsLabel: barrierLabel,
+        barrierSemanticsDismissible: semanticsDismissible,
+      ),
+    );
+  }
+
+  @override
   Widget buildPage(
     BuildContext context,
     Animation<double> animation,
@@ -217,7 +232,7 @@ mixin _LedgerBackMotion<T> on ModalRoute<T> {
         _tracking ||
         !isCurrent ||
         popDisposition != RoutePopDisposition.pop ||
-        !LedgerMotion.enabled(context) ||
+        (!fromHandle && !LedgerMotion.enabled(context)) ||
         (!_returning && !popGestureEnabled)) {
       return false;
     }
@@ -362,7 +377,9 @@ class _LedgerTransition extends StatelessWidget {
         animation: animation,
         child: child,
         builder: (context, child) {
-          final progress = enabled ? motion._progress(animation.value) : 1.0;
+          final progress = enabled || motion._fromHandle
+              ? motion._progress(animation.value)
+              : 1.0;
           final edge = switch (motion._edge) {
             SwipeEdge.left => 1.0,
             SwipeEdge.right => -1.0,
@@ -411,10 +428,7 @@ class LedgerSheetHandle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final route = ModalRoute.of(context);
-    final motion =
-        route is _LedgerBackMotion<Object?> &&
-            route._draggable &&
-            LedgerMotion.enabled(context)
+    final motion = route is _LedgerBackMotion<Object?> && route._draggable
         ? route
         : null;
     return SizedBox(
