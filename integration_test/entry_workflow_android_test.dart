@@ -4,10 +4,9 @@ import 'package:accounting/app/bootstrap/app.dart';
 import 'package:accounting/app/bootstrap/ledger_storage.dart';
 import 'package:accounting/app/theme/visual_settings.dart';
 import 'package:accounting/core/database/ledger_database.dart';
-import 'package:accounting/design_system/components.dart';
-import 'package:accounting/design_system/glass/ledger_dock.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
+import 'package:accounting/features/ledger/presentation/entry_sheet.dart';
 import 'package:accounting/features/ledger/presentation/ledger_format.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,7 +19,7 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
-    'the real Android editor uses private SQLite from draft to refund and recycle',
+    'the real Android editor uses private SQLite from draft to refund, confirmed deletion and undo',
     (tester) async {
       final directory = await (await androidLedgerDirectory()).createTemp(
         'stage03-test-',
@@ -48,10 +47,7 @@ void main() {
         await screen.tap(labeled('记一笔'));
         await screen.typeAmount('12.5');
         await screen.tap(
-          find.descendant(
-            of: find.byType(PageHeading).last,
-            matching: labeled('关闭'),
-          ),
+          find.descendant(of: find.byType(EntrySheet), matching: labeled('关闭')),
         );
         await screen.see(find.text('还没有账单'));
         await screen.tap(labeled('记一笔'));
@@ -61,7 +57,7 @@ void main() {
         await screen.tap(find.text('备注'));
         await tester.enterText(find.byType(EditableText), '阶段03合成支出');
         await screen.tap(find.text('确定'));
-        await screen.see(find.text('备注 · 阶段03合成支出'));
+        await screen.see(find.text('阶段03合成支出'));
         final entryTime = find
             .textContaining(RegExp(r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$'))
             .first;
@@ -98,6 +94,15 @@ void main() {
         await screen.see(find.text('账单已保存'));
         expect(screen.amount, '¥0');
         await screen.tap(find.text('转账').last);
+        final source = find.byKey(const ValueKey('account'));
+        await screen.tap(source);
+        await screen.see(find.text('转出账户'));
+        await screen.tap(find.text('现金 · CNY'));
+        await screen.tap(labeled('交换账户'));
+        expect(
+          find.descendant(of: source, matching: find.text('储蓄卡')),
+          findsOneWidget,
+        );
         await screen.typeAmount('5');
         await screen.tap(find.text('保存账单'));
         await screen.see(find.text('阶段03合成支出'));
@@ -155,25 +160,15 @@ void main() {
 
         await screen.tap(find.text('删除账单'));
         await screen.tap(find.text('删除账单').last);
-        await screen.see(find.text('账单已移入回收站'));
+        await screen.see(find.text('账单已删除'));
         expect(
           (await repo.list(bookId, deleted: true)).single.cursor.id,
           refund.cursor.id,
         );
         await screen.tap(labeled('返回'));
-        await screen.tap(
-          find.descendant(
-            of: find.byType(LedgerDock),
-            matching: find.text('我的'),
-          ),
-        );
-        await screen.tap(find.text('回收站'));
-        await screen.tap(find.byKey(ValueKey(refund.cursor.id)));
-        await screen.tap(find.text('恢复账单'));
-        await screen.see(find.text('账单已恢复'));
-        expect(await repo.list(bookId, deleted: true), isEmpty);
+        expect(find.byKey(ValueKey(refund.cursor.id)), findsNothing);
         final totals = await repo.totals(bookId);
-        expect(totals, (income: BigInt.from(2100), expense: BigInt.from(1055)));
+        expect(totals, (income: BigInt.from(2100), expense: BigInt.from(1255)));
         expect(await repo.checkIntegrity(), isEmpty);
       } finally {
         semantics.dispose();

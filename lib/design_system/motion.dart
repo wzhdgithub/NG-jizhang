@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -14,6 +15,31 @@ abstract final class LedgerMotion {
     mass: 1,
     stiffness: 510,
     ratio: .84,
+  );
+
+  static const pressIn = Duration(milliseconds: 60);
+  static const buttonCompression = .024;
+  static const keypadCompression = .045;
+  static const compactCardStrength = .85;
+  static const rowCardStrength = .42;
+  static const cardResistance = 44.0;
+  static const cardTravelSlop = 1.0;
+
+  static const cardHold = Duration(milliseconds: 260);
+  static const cardSpring = SpringDescription(
+    mass: 1,
+    stiffness: 460,
+    damping: 27,
+  );
+  static const cardPressSpring = SpringDescription(
+    mass: 1,
+    stiffness: 700,
+    damping: 35,
+  );
+  static const cardFollowSpring = SpringDescription(
+    mass: 1,
+    stiffness: 4500,
+    damping: 125,
   );
 
   static double scale(BuildContext context) =>
@@ -53,6 +79,88 @@ class LedgerMotionSettings extends InheritedWidget {
   @override
   bool updateShouldNotify(LedgerMotionSettings oldWidget) =>
       scale != oldWidget.scale || haptics != oldWidget.haptics;
+}
+
+/// Passive compression for discrete controls. The child owns activation and
+/// competes with scrolling through its native recognizer.
+class LedgerPressFeedback extends StatefulWidget {
+  const LedgerPressFeedback({
+    super.key,
+    required this.enabled,
+    required this.child,
+    this.compression = LedgerMotion.buttonCompression,
+  });
+
+  final bool enabled;
+  final double compression;
+  final Widget child;
+
+  @override
+  State<LedgerPressFeedback> createState() => _LedgerPressFeedbackState();
+}
+
+class _LedgerPressFeedbackState extends State<LedgerPressFeedback> {
+  int? _pointer;
+  Offset _down = Offset.zero;
+
+  void _release(int pointer) {
+    if (_pointer == pointer) setState(() => _pointer = null);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!LedgerMotion.enabled(context) ||
+        !TickerMode.valuesOf(context).enabled) {
+      _pointer = null;
+    }
+  }
+
+  @override
+  void didUpdateWidget(LedgerPressFeedback oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.enabled) _pointer = null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final slop = MediaQuery.maybeGestureSettingsOf(context);
+    final motion = LedgerMotion.enabled(context);
+    return Listener(
+      onPointerDown: motion && widget.enabled
+          ? (event) {
+              if (_pointer != null || event.buttons != kPrimaryButton) return;
+              setState(() {
+                _pointer = event.pointer;
+                _down = event.position;
+              });
+            }
+          : null,
+      onPointerMove: (event) {
+        if (event.pointer != _pointer) return;
+        final limit = computeHitSlop(event.kind, slop);
+        if ((event.position - _down).distanceSquared > limit * limit) {
+          _release(event.pointer);
+        }
+      },
+      onPointerUp: (event) => _release(event.pointer),
+      onPointerCancel: (event) => _release(event.pointer),
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(end: motion && _pointer != null ? 1 : 0),
+        duration: LedgerMotion.duration(
+          context,
+          _pointer != null ? LedgerMotion.pressIn : LedgerMotion.quick,
+        ),
+        curve: LedgerMotion.enter,
+        builder: (context, depth, child) => Transform.scale(
+          scale: 1 - widget.compression * depth,
+          transformHitTests: false,
+          child: child,
+        ),
+        child: widget.child,
+      ),
+    );
+  }
 }
 
 /// Changes compact, keyed content without animating its hit target.

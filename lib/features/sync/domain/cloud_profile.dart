@@ -18,16 +18,10 @@ final class CloudProfile {
     required this.autoSync,
     required this.attachments,
   }) : endpoint = _endpoint(address) {
-    if (!_spacePattern.hasMatch(space) ||
-        user.isEmpty ||
-        user.contains(':') ||
-        user.length > 512 ||
-        appPassword.isEmpty ||
-        appPassword.length > 2048 ||
-        (encrypted &&
-            (recovery == null ||
-                recovery!.length < 12 ||
-                recovery!.length > 512)) ||
+    if (!validSpace(space) ||
+        !validUser(user) ||
+        !validPassword(appPassword) ||
+        (encrypted && !validRecovery(recovery)) ||
         (!encrypted && recovery != null)) {
       throw const FormatException('Invalid cloud settings');
     }
@@ -43,6 +37,43 @@ final class CloudProfile {
   final bool autoBackup;
   final bool autoSync;
   final bool attachments;
+
+  static bool validSpace(String space) => _spacePattern.hasMatch(space);
+  static bool validUser(String user) =>
+      user.isNotEmpty && !user.contains(':') && user.length <= 512;
+  static bool validPassword(String password) =>
+      password.isNotEmpty && password.length <= 2048;
+  static bool validRecovery(String? recovery) =>
+      recovery != null && recovery.length >= 12 && recovery.length <= 512;
+  static bool validAddress(String address) {
+    try {
+      _endpoint(address);
+      return true;
+    } on FormatException {
+      return false;
+    }
+  }
+
+  bool sameConnection(CloudProfile other) =>
+      scope == other.scope && appPassword == other.appPassword;
+
+  CloudProfile withPreferences({
+    bool? wifiOnly,
+    bool? autoBackup,
+    bool? autoSync,
+    bool? attachments,
+  }) => CloudProfile(
+    address: endpoint.toString(),
+    user: user,
+    appPassword: appPassword,
+    space: space,
+    encrypted: encrypted,
+    recovery: recovery,
+    wifiOnly: wifiOnly ?? this.wifiOnly,
+    autoBackup: autoBackup ?? this.autoBackup,
+    autoSync: autoSync ?? this.autoSync,
+    attachments: attachments ?? this.attachments,
+  );
 
   String get scope => sha256
       .convert(

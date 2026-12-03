@@ -18,12 +18,12 @@ class EntryDetailsPage extends StatelessWidget {
     final strings = context.strings;
     final colors = context.tones;
     return LedgerScroll(
+      heading: PageHeading(
+        title: strings.details,
+        eyebrow: strings.previewData,
+        onBack: context.pop,
+      ),
       children: [
-        PageHeading(
-          title: strings.details,
-          eyebrow: strings.previewData,
-          onBack: context.pop,
-        ),
         Text(entry.label(strings), style: LedgerType.section(colors.ink)),
         const SizedBox(height: LedgerSpace.xs),
         Text(
@@ -52,12 +52,12 @@ class DayActivityPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LedgerScroll(
+    heading: PageHeading(
+      title: SampleLedger.day(context.strings, day),
+      eyebrow: context.strings.previewData,
+      onBack: context.pop,
+    ),
     children: [
-      PageHeading(
-        title: SampleLedger.day(context.strings, day),
-        eyebrow: context.strings.previewData,
-        onBack: context.pop,
-      ),
       EntryRows(entries: SampleEntry.values.where((entry) => entry.day == day)),
     ],
   );
@@ -71,12 +71,12 @@ class BudgetPage extends StatelessWidget {
     final strings = context.strings;
     final colors = context.tones;
     return LedgerScroll(
+      heading: PageHeading(
+        title: strings.remainingBudget,
+        eyebrow: strings.previewData,
+        onBack: context.pop,
+      ),
       children: [
-        PageHeading(
-          title: strings.remainingBudget,
-          eyebrow: strings.previewData,
-          onBack: context.pop,
-        ),
         Text(strings.budgetLeft, style: LedgerType.label(colors.muted)),
         const SizedBox(height: LedgerSpace.xs),
         Text(
@@ -124,88 +124,79 @@ class _SearchEntriesPageState extends State<SearchEntriesPage> {
   Widget build(BuildContext context) {
     final strings = context.strings;
     final colors = context.tones;
-    return LayoutBuilder(
-      builder: (context, constraints) => SizedBox(
-        height:
-            (constraints.maxHeight - MediaQuery.viewInsetsOf(context).bottom)
-                .clamp(0, constraints.maxHeight),
-        child: LedgerScroll(
-          children: [
-            PageHeading(
-              title: strings.search,
-              eyebrow: strings.previewData,
-              onBack: context.pop,
+    return LedgerScroll(
+      resizeForKeyboard: true,
+      heading: PageHeading(
+        title: strings.search,
+        eyebrow: strings.previewData,
+        onBack: context.pop,
+      ),
+      children: [
+        Semantics(
+          label: strings.searchHint,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.surface,
+              borderRadius: LedgerSpace.tile,
+              border: Border.all(color: colors.line),
             ),
-            Semantics(
-              label: strings.searchHint,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colors.surface,
-                  borderRadius: LedgerSpace.tile,
-                  border: Border.all(color: colors.line),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(LedgerSpace.md),
-                  child: Row(
-                    children: [
-                      GlyphIcon(Glyphs.search, size: 20, color: colors.muted),
-                      const SizedBox(width: LedgerSpace.sm),
-                      Expanded(
-                        child: ValueListenableBuilder<TextEditingValue>(
-                          valueListenable: _controller,
-                          builder: (context, value, child) => Stack(
-                            children: [
-                              if (value.text.isEmpty)
-                                IgnorePointer(
-                                  child: Text(
-                                    strings.searchHint,
-                                    style: LedgerType.body(colors.muted),
-                                  ),
-                                ),
-                              child!,
-                            ],
-                          ),
-                          child: EditableText(
-                            controller: _controller,
-                            focusNode: _focus,
-                            autofocus: true,
-                            style: LedgerType.body(colors.ink),
-                            cursorColor: colors.accent,
-                            backgroundCursorColor: colors.line,
-                            textInputAction: TextInputAction.search,
-                          ),
-                        ),
+            child: Padding(
+              padding: const EdgeInsets.all(LedgerSpace.md),
+              child: Row(
+                children: [
+                  GlyphIcon(Glyphs.search, size: 20, color: colors.muted),
+                  const SizedBox(width: LedgerSpace.sm),
+                  Expanded(
+                    child: ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: _controller,
+                      builder: (context, value, child) => Stack(
+                        children: [
+                          if (value.text.isEmpty)
+                            IgnorePointer(
+                              child: Text(
+                                strings.searchHint,
+                                style: LedgerType.body(colors.muted),
+                              ),
+                            ),
+                          child!,
+                        ],
                       ),
-                    ],
+                      child: EditableText(
+                        controller: _controller,
+                        focusNode: _focus,
+                        autofocus: true,
+                        style: LedgerType.body(colors.ink),
+                        cursorColor: colors.accent,
+                        backgroundCursorColor: colors.line,
+                        textInputAction: TextInputAction.search,
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
             ),
-            const SizedBox(height: LedgerSpace.md),
-            ValueListenableBuilder<TextEditingValue>(
-              valueListenable: _controller,
-              builder: (context, value, _) {
-                final query = value.text.trim().toLowerCase();
-                final results = SampleEntry.values.where(
-                  (entry) =>
-                      entry.label(strings).toLowerCase().contains(query) ||
-                      entry.category
-                          .label(strings)
-                          .toLowerCase()
-                          .contains(query),
-                );
-                if (results.isEmpty) {
-                  return Text(
-                    strings.noResults,
-                    style: LedgerType.body(colors.muted),
-                  );
-                }
-                return EntryRows(entries: results);
-              },
-            ),
-          ],
+          ),
         ),
-      ),
+        const SizedBox(height: LedgerSpace.md),
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: _controller,
+          builder: (context, value, _) {
+            final query = value.text.trim().toLowerCase();
+            final results = SampleEntry.values.where(
+              (entry) =>
+                  entry.label(strings).toLowerCase().contains(query) ||
+                  entry.category.label(strings).toLowerCase().contains(query),
+            );
+            if (results.isEmpty) {
+              return Text(
+                strings.noResults,
+                style: LedgerType.body(colors.muted),
+              );
+            }
+            return EntryRows(entries: results);
+          },
+        ),
+      ],
     );
   }
 }

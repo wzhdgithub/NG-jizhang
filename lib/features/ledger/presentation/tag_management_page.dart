@@ -1,4 +1,5 @@
 import 'package:accounting/design_system/components.dart';
+import 'package:accounting/design_system/settings_controls.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
 import 'package:accounting/design_system/motion_section.dart';
@@ -24,19 +25,19 @@ class TagManagementPage extends ConsumerWidget {
     final tagsRequest = book == null ? null : bookTagsProvider(book.id);
     final values = tagsRequest == null ? null : ref.watch(tagsRequest);
     return LedgerScroll(
+      heading: PageHeading(
+        title: strings.manageTags,
+        eyebrow: book?.name,
+        onBack: () => ledgerBack(context),
+        action: book == null
+            ? null
+            : LedgerIconButton(
+                label: strings.newTag,
+                glyph: LedgerGlyphs.add,
+                onPressed: () => _edit(context, ref, book.id),
+              ),
+      ),
       children: [
-        PageHeading(
-          title: strings.manageTags,
-          eyebrow: book?.name,
-          onBack: () => ledgerBack(context),
-          action: book == null
-              ? null
-              : LedgerIconButton(
-                  label: strings.newTag,
-                  glyph: LedgerGlyphs.add,
-                  onPressed: () => _edit(context, ref, book.id),
-                ),
-        ),
         LedgerResult(
           value: catalog,
           retry: () => ref.invalidate(provider),
@@ -87,19 +88,21 @@ class TagManagementPage extends ConsumerWidget {
           onChanged: (text) => name = text,
         ),
         if (tag != null) ...[
-          CheckAction(
+          LedgerSwitch(
             strings.archiveItem,
-            selected: archived,
+            value: archived,
             onChanged: (value) => redraw(() => archived = value),
           ),
           LedgerButton(
             label: strings.deleteTag,
+            danger: true,
             onPressed: () async {
               final done = await showManagementForm(
                 dialog,
                 strings.deleteTag,
                 (context, _) => [Text(strings.deleteCatalogPrompt)],
                 () => actions.removeTag(bookId, tag.id),
+                danger: true,
               );
               if (done && dialog.mounted) Navigator.of(dialog).pop();
             },
@@ -123,12 +126,32 @@ class EntryTagSection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final selected in [saved.value ?? const <LedgerTag>[]])
-          if (selected.isNotEmpty)
-            DetailValue(
-              strings.tagsLabel,
-              selected.map((item) => item.name).join(' · '),
-            ),
+        if (saved.value case final selected? when selected.isNotEmpty) ...[
+          SectionHeading(strings.tagsLabel),
+          Wrap(
+            spacing: LedgerSpace.xs,
+            runSpacing: LedgerSpace.xs,
+            children: [
+              for (final tag in selected)
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: context.tones.highlight,
+                    borderRadius: LedgerSpace.pill,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: LedgerSpace.sm,
+                      vertical: LedgerSpace.xxs,
+                    ),
+                    child: Text(
+                      tag.name,
+                      style: LedgerType.label(context.tones.ink),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
         if (entry.deletedAt == null &&
             bookTags.value?.isNotEmpty == true &&
             saved.hasValue)
@@ -165,9 +188,9 @@ class EntryTagSection extends ConsumerWidget {
       (dialog, redraw) => [
         if (allowed.isEmpty) Text(strings.noTags),
         for (final tag in allowed)
-          CheckAction(
+          LedgerCheckbox(
             tag.archived ? '${tag.name} · ${strings.archivedItem}' : tag.name,
-            selected: ids.contains(tag.id),
+            value: ids.contains(tag.id),
             onChanged: (value) => redraw(() {
               if (value) {
                 ids.add(tag.id);

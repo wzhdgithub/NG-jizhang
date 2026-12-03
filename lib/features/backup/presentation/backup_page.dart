@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:accounting/app/bootstrap/ledger_storage.dart';
 import 'package:accounting/core/security/backup_envelope.dart';
 import 'package:accounting/design_system/components.dart';
+import 'package:accounting/design_system/settings_controls.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
 import 'package:accounting/design_system/motion_section.dart';
@@ -37,11 +38,11 @@ class _BackupPageState extends ConsumerState<BackupPage> {
         ref.watch(privacyControllerProvider).value?.automatic ?? false;
     final failed = ref.watch(recurringScheduleProblemProvider);
     return LedgerScroll(
+      heading: PageHeading(
+        title: strings.dataCenter,
+        onBack: () => ledgerBack(context),
+      ),
       children: [
-        PageHeading(
-          title: strings.dataCenter,
-          onBack: () => ledgerBack(context),
-        ),
         LedgerStatus(
           _busy ? strings.pleaseWait : _message,
           style: LedgerType.body(context.tones.accent),
@@ -57,9 +58,9 @@ class _BackupPageState extends ConsumerState<BackupPage> {
           onPressed: _busy ? null : _openRestore,
         ),
         const SizedBox(height: LedgerSpace.xs),
-        CheckAction(
+        LedgerSwitch(
           strings.autoBackup,
-          selected: automatic,
+          value: automatic,
           onChanged: (enabled) {
             if (!_busy) _automatic(enabled);
           },
@@ -104,6 +105,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
         const SizedBox(height: LedgerSpace.xs),
         LedgerButton(
           label: strings.clearLedger,
+          danger: true,
           onPressed: _busy ? null : _clear,
         ),
       ],
@@ -147,6 +149,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
           context,
           strings.deleteBackup,
           strings.apply,
+          danger: true,
         ) &&
         mounted) {
       await (await ref.read(ledgerBackupsProvider.future)).delete(record);
@@ -190,6 +193,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
           context,
           strings.backupRestoreHint,
           strings.restoreBackup,
+          danger: true,
         ) ||
         !mounted) {
       return null;
@@ -240,6 +244,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
           context,
           strings.clearLedgerHint,
           strings.clearLedger,
+          danger: true,
         ) ||
         !mounted) {
       return null;
@@ -289,9 +294,9 @@ Future<({String? password})?> chooseBackupProtection(
     context,
     title,
     (_, redraw) => [
-      CheckAction(
+      LedgerSwitch(
         strings.backupEncrypted,
-        selected: encrypted,
+        value: encrypted,
         onChanged: (value) => redraw(() => encrypted = value),
       ),
       LedgerSection(

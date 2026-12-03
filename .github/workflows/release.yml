@@ -1,0 +1,121 @@
+name: Android release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+concurrency:
+  group: android-stable-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  stable:
+    if: github.repository == 'wzhdgithub/NG-jizhang'
+    runs-on: ubuntu-24.04
+    environment: android-release
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      PUB_HOSTED_URL: https://pub.flutter-io.cn
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+      RELEASE_DIR: ${{ runner.temp }}/accounting-release
+      UPDATE_PUBLIC_KEY: ${{ vars.UPDATE_PUBLIC_KEY }}
+      RELEASE_CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 }}
+      ACCOUNTING_UPDATE_PRIMARY: ${{ vars.ACCOUNTING_UPDATE_PRIMARY }}
+      ACCOUNTING_UPDATE_FALLBACK: ${{ vars.ACCOUNTING_UPDATE_FALLBACK }}
+      MINIMUM_SUPPORTED_VERSION_CODE: ${{ vars.MINIMUM_SUPPORTED_VERSION_CODE }}
+      FORCE_UPDATE: ${{ vars.FORCE_UPDATE }}
+      APK_FALLBACK_URLS: ${{ vars.APK_FALLBACK_URLS }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate release input
+        id: release
+        run: |
+          mkdir -p "$RELEASE_DIR"
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" == false ]] ||
+            { echo 'The release repository must allow anonymous downloads.' >&2; exit 1; }
+          [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          git merge-base --is-ancestor HEAD origin/main
+          [[ "$UPDATE_PUBLIC_KEY" =~ ^[A-Za-z0-9+/]{43}=$ ]]
+          [[ "$RELEASE_CERT_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]
+          test -s "docs/releases/$TAG.md"
+          if gh release view "$TAG" --json isDraft --jq .isDraft > "$RELEASE_DIR/draft" 2>/dev/null &&
+              [[ "$(cat "$RELEASE_DIR/draft")" == false ]]; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android toolchain
+        run: |
+          sdkmanager --install 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+          echo "$ANDROID_HOME/build-tools/36.0.0" >> "$GITHUB_PATH"
+      - name: Build and sign Android release
+        if: steps.release.outputs.published != 'true'
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          ACCOUNTING_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          ACCOUNTING_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          ACCOUNTING_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          ACCOUNTING_REQUIRE_RELEASE_SIGNING: 'true'
+        run: |
+          umask 077
+          export ACCOUNTING_RELEASE_KEYSTORE="$RUNNER_TEMP/accounting-release.jks"
+          trap 'rm -f "$ACCOUNTING_RELEASE_KEYSTORE"' EXIT
+          test -n "$RELEASE_KEYSTORE_BASE64"
+          test -n "$ACCOUNTING_STORE_PASSWORD"
+          test -n "$ACCOUNTING_KEY_ALIAS"
+          test -n "$ACCOUNTING_KEY_PASSWORD"
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$ACCOUNTING_RELEASE_KEYSTORE"
+          unset RELEASE_KEYSTORE_BASE64
+          sdk="$RUNNER_TEMP/flutter"
+          git clone --depth 1 --branch 3.50.1 https://github.com/flutter/flutter.git "$sdk"
+          test "$(git -C "$sdk" rev-parse HEAD)" = ae9b586f34a8443573f82ef57c3bf914a908cbf7
+          "$sdk/bin/flutter" pub get --enforce-lockfile
+          args=(--dart-define="ACCOUNTING_UPDATE_PUBLIC_KEY=$UPDATE_PUBLIC_KEY")
+          if [[ -n "$ACCOUNTING_UPDATE_PRIMARY" ]]; then
+            args+=(--dart-define="ACCOUNTING_UPDATE_PRIMARY=$ACCOUNTING_UPDATE_PRIMARY")
+          fi
+          if [[ -n "$ACCOUNTING_UPDATE_FALLBACK" ]]; then
+            args+=(--dart-define="ACCOUNTING_UPDATE_FALLBACK=$ACCOUNTING_UPDATE_FALLBACK")
+          fi
+          "$sdk/bin/flutter" analyze --no-pub
+          "$sdk/bin/flutter" test --no-pub
+          node --test test/release_manifest_test.mjs
+          "$sdk/bin/flutter" build apk --release --target-platform android-arm,android-arm64,android-x64 "${args[@]}"
+          cp build/app/outputs/flutter-apk/app-release.apk "$RELEASE_DIR/ng-jizhang.apk"
+          (cd "$RELEASE_DIR" && sha256sum ng-jizhang.apk > ng-jizhang.apk.sha256)
+      - name: Verify APK before drafting release
+        if: steps.release.outputs.published != 'true'
+        env:
+          UPDATE_PRIVATE_KEY: ${{ secrets.UPDATE_MANIFEST_PRIVATE_KEY }}
+        run: |
+          bash tool/verify_release_apk.sh
+          bash tool/promote_android_release.sh preflight
+      - name: Publish APK and release notes
+        if: steps.release.outputs.published != 'true'
+        run: |
+          if gh release view "$TAG" --json isDraft --jq .isDraft | grep -qx true; then
+            gh release upload "$TAG" --clobber "$RELEASE_DIR/ng-jizhang.apk" "$RELEASE_DIR/ng-jizhang.apk.sha256"
+            gh release edit "$TAG" --notes-file "docs/releases/$TAG.md"
+          else
+            gh release create "$TAG" --draft --verify-tag --title "$TAG" \
+              --notes-file "docs/releases/$TAG.md" "$RELEASE_DIR/ng-jizhang.apk" "$RELEASE_DIR/ng-jizhang.apk.sha256"
+          fi
+          gh release edit "$TAG" --draft=false --latest=false
+      - name: Verify anonymous asset download and promote update metadata
+        env:
+          UPDATE_PRIVATE_KEY: ${{ secrets.UPDATE_MANIFEST_PRIVATE_KEY }}
+        run: bash tool/promote_android_release.sh

@@ -49,7 +49,7 @@ internal class SecurityBridge(private val activity: Activity, messenger: BinaryM
                 }
                 "biometric" -> authenticate(reply, call.argument<String>("title").orEmpty(),
                     call.argument<String>("cancel").orEmpty())
-                "wifi" -> reply.success(hasWifi(activity))
+                "cloudNetwork" -> reply.success(cloudNetwork(activity))
                 "verify", "setPassword", "setBiometric", "setAutomatic", "cloudProfile", "setCloudProfile" -> tasks.execute {
                     try {
                         val current = call.argument<String>("current").orEmpty()

@@ -151,6 +151,12 @@ class _PrismThemeState extends State<_PrismTheme>
                         ? SystemUiOverlayStyle.light
                         : SystemUiOverlayStyle.dark)
                     .copyWith(
+                      // Match the interpolated edge-to-edge surface during a theme change.
+                      statusBarIconBrightness:
+                          palette.scaffoldBackgroundColor.computeLuminance() <
+                              .179
+                          ? Brightness.light
+                          : Brightness.dark,
                       statusBarColor: const Color(0x00000000),
                       systemNavigationBarColor: const Color(0x00000000),
                       systemNavigationBarContrastEnforced: false,

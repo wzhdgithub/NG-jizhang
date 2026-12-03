@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'package:accounting/app/router/ledger_transition.dart';
+import 'package:accounting/app/router/ledger_shared_surface.dart'
+    show LedgerSharedElement, LedgerSharedSlot;
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
 import 'package:accounting/design_system/motion_section.dart';
@@ -31,8 +35,11 @@ class _EntryAttachmentsState extends ConsumerState<EntryAttachments> {
     final bill = widget.bill;
     final provider = billAttachmentsProvider(bill.id);
     final actions = ref.read(extensionActionsProvider);
+    final result = ref.watch(provider);
+    if (!result.hasValue && !result.hasError) return const SizedBox.shrink();
     return LedgerResult(
-      value: ref.watch(provider),
+      value: result,
+      retainOnRefresh: true,
       retry: () => ref.invalidate(provider),
       builder: (items) {
         if (items.isEmpty && bill.deletedAt != null) {
@@ -65,17 +72,22 @@ class _EntryAttachmentsState extends ConsumerState<EntryAttachments> {
                                   actions,
                                   LedgerTransitionOrigin.capture(
                                     tile,
-                                    contentAlignment: Alignment.center,
+                                    color: tile.tones.background,
+                                    radius: LedgerSpace.tile.topLeft.x,
                                   ),
                                 ),
-                          child: ClipRRect(
-                            borderRadius: LedgerSpace.tile,
-                            child: Image.memory(
-                              item.thumbnail,
-                              width: 76,
-                              height: 76,
-                              fit: BoxFit.cover,
-                              excludeFromSemantics: true,
+                          child: LedgerSharedElement(
+                            LedgerSharedSlot.attachment,
+                            radius: LedgerSpace.tile.topLeft.x,
+                            child: ClipRRect(
+                              borderRadius: LedgerSpace.tile,
+                              child: Image.memory(
+                                item.thumbnail,
+                                width: 76,
+                                height: 76,
+                                fit: BoxFit.cover,
+                                excludeFromSemantics: true,
+                              ),
                             ),
                           ),
                         ),
@@ -132,81 +144,84 @@ class _EntryAttachmentsState extends ConsumerState<EntryAttachments> {
   ) => _withImage(() async {
     final bill = widget.bill;
     final bytes = await actions.attachmentImage(bill.id, item.id);
-    if (bytes == null ||
-        !mounted ||
-        ModalRoute.of(context)?.isCurrent != true) {
+    if (bytes == null || !mounted) return;
+    final image = MemoryImage(bytes);
+    var decoded = true;
+    await precacheImage(image, context, onError: (_, _) => decoded = false);
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    if (!decoded) {
+      setState(() => _failed = true);
       return;
     }
     final duration = LedgerMotion.duration(context, LedgerMotion.emphasized);
     final reverse = LedgerMotion.duration(context, LedgerMotion.standard);
     final navigator = Navigator.of(context);
-    await navigator.push<void>(
-      LedgerPageRoute<void>(
-        transitionDuration: duration,
-        reverseTransitionDuration: reverse,
-        origin: origin,
-        builder: (viewer) {
-          final strings = viewer.strings;
-          return prism.Surface(
-            color: viewer.tones.surface,
-            textStyle: LedgerType.body(viewer.tones.ink),
-            child: SafeArea(
-              minimum: const EdgeInsets.all(LedgerSpace.md),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  PageHeading(
-                    title: strings.viewAttachment,
-                    onBack: () => navigator.pop(),
-                    compact: true,
-                  ),
-                  Expanded(
-                    child: InteractiveViewer(
-                      minScale: 1,
-                      maxScale: 5,
-                      child: Center(
-                        child: FadeInImage(
-                          placeholder: MemoryImage(item.thumbnail),
-                          image: MemoryImage(bytes),
-                          fadeInDuration: LedgerMotion.duration(
-                            viewer,
-                            LedgerMotion.quick,
+    unawaited(
+      navigator.push<void>(
+        LedgerPageRoute<void>(
+          transitionDuration: duration,
+          reverseTransitionDuration: reverse,
+          origin: origin,
+          background: (context) => context.tones.surface,
+          builder: (viewer) {
+            final strings = viewer.strings;
+            return prism.Surface.transparent(
+              textStyle: LedgerType.body(viewer.tones.ink),
+              child: SafeArea(
+                minimum: const EdgeInsets.all(LedgerSpace.md),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    PageHeading(
+                      title: strings.viewAttachment,
+                      onBack: () => navigator.pop(),
+                    ),
+                    Expanded(
+                      child: LedgerSharedElement(
+                        LedgerSharedSlot.attachment,
+                        destination: true,
+                        child: InteractiveViewer(
+                          minScale: 1,
+                          maxScale: 5,
+                          child: Image(
+                            image: image,
+                            width: double.infinity,
+                            height: double.infinity,
+                            fit: BoxFit.contain,
                           ),
-                          fadeOutDuration: Duration.zero,
-                          width: double.infinity,
-                          height: double.infinity,
-                          fit: BoxFit.contain,
                         ),
                       ),
                     ),
-                  ),
-                  if (bill.deletedAt == null)
+                    if (bill.deletedAt == null)
+                      LedgerButton(
+                        label: strings.removeAttachment,
+                        onPressed: () async {
+                          final route = ModalRoute.of(viewer);
+                          if (route == null || !route.isCurrent) return;
+                          final removed = await showManagementForm(
+                            viewer,
+                            strings.removeAttachment,
+                            (_, _) => [],
+                            () => actions.removeAttachment(bill.id, item.id),
+                          );
+                          if (removed && viewer.mounted && route.isCurrent) {
+                            navigator.pop();
+                          }
+                        },
+                      ),
+                    const SizedBox(height: LedgerSpace.xs),
                     LedgerButton(
-                      label: strings.removeAttachment,
-                      onPressed: () async {
-                        final route = ModalRoute.of(viewer);
-                        if (route == null || !route.isCurrent) return;
-                        final removed = await showManagementForm(
-                          viewer,
-                          strings.removeAttachment,
-                          (_, _) => [],
-                          () => actions.removeAttachment(bill.id, item.id),
-                        );
-                        if (removed && viewer.mounted && route.isCurrent) {
-                          navigator.pop();
-                        }
-                      },
+                      label: strings.close,
+                      onPressed: () => navigator.pop(),
                     ),
-                  const SizedBox(height: LedgerSpace.xs),
-                  LedgerButton(
-                    label: strings.close,
-                    onPressed: () => navigator.pop(),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   });

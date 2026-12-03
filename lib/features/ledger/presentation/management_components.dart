@@ -199,58 +199,48 @@ class DecorationFields extends StatelessWidget {
   }
 }
 
-class CheckAction extends StatelessWidget {
-  const CheckAction(
-    this.label, {
-    super.key,
-    required this.selected,
-    required this.onChanged,
-  });
-  final String label;
-  final bool selected;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    checked: selected,
-    child: LedgerButton(
-      label: label,
-      primary: selected,
-      onPressed: () => onChanged(!selected),
-    ),
-  );
-}
-
 Future<bool> showManagementForm(
   BuildContext context,
   String title,
   List<Widget> Function(BuildContext, StateSetter) fields,
   Future<void> Function() save, {
   String? submitLabel,
+  bool danger = false,
 }) async {
   var busy = false;
   Object? error;
   final done = await showLedgerDialog<bool>(
     context,
     title: title,
+    scrollBody: false,
     body: (dialog) => StatefulBuilder(
       builder: (context, redraw) => PopScope<bool>(
         canPop: !busy,
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            IgnorePointer(
-              ignoring: busy,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final field in fields(context, redraw))
-                    Padding(
-                      key: field.key == null ? null : ValueKey(field.key),
-                      padding: const EdgeInsets.only(bottom: LedgerSpace.sm),
-                      child: field,
+            Flexible(
+              child: ExcludeFocus(
+                excluding: busy,
+                child: IgnorePointer(
+                  ignoring: busy,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final field in fields(context, redraw))
+                          Padding(
+                            key: field.key == null ? null : ValueKey(field.key),
+                            padding: const EdgeInsets.only(
+                              bottom: LedgerSpace.sm,
+                            ),
+                            child: field,
+                          ),
+                      ],
                     ),
-                ],
+                  ),
+                ),
               ),
             ),
             LedgerStatus(
@@ -263,9 +253,12 @@ Future<bool> showManagementForm(
                   : submitLabel ?? context.strings.apply,
               animateLabel: true,
               primary: true,
+              danger: danger,
               onPressed: busy
                   ? null
                   : () async {
+                      if (busy) return;
+                      FocusScope.of(context).unfocus();
                       redraw(() {
                         busy = true;
                         error = null;
@@ -276,12 +269,12 @@ Future<bool> showManagementForm(
                             ModalRoute.of(dialog)?.isCurrent == true) {
                           LedgerMotion.haptic(dialog, confirm: true);
                           Navigator.of(dialog).pop(true);
+                          return;
                         }
                       } catch (failure) {
-                        if (context.mounted) redraw(() => error = failure);
-                      } finally {
-                        if (context.mounted) redraw(() => busy = false);
+                        error = failure;
                       }
+                      if (context.mounted) redraw(() => busy = false);
                     },
             ),
           ],

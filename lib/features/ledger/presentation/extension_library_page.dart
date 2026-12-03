@@ -1,4 +1,5 @@
 import 'package:accounting/design_system/components.dart';
+import 'package:accounting/design_system/settings_controls.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
 import 'package:accounting/design_system/motion_section.dart';
@@ -36,8 +37,8 @@ class ExtensionLibraryPage extends ConsumerWidget {
       ExtensionLibrary.reimbursements => strings.reimbursements,
     };
     return LedgerScroll(
+      heading: PageHeading(title: title, onBack: () => ledgerBack(context)),
       children: [
-        PageHeading(title: title, onBack: () => ledgerBack(context)),
         LedgerResult(
           value: ref.watch(catalog),
           retry: () => ref.invalidate(catalog),
@@ -296,14 +297,14 @@ Future<void> editRecurringRule(
         spacing: LedgerSpace.xs,
         runSpacing: LedgerSpace.xs,
         children: [
-          CheckAction(
+          LedgerSwitch(
             strings.recurringEnabled,
-            selected: enabled,
+            value: enabled,
             onChanged: (value) => redraw(() => enabled = value),
           ),
-          CheckAction(
+          LedgerSwitch(
             strings.recurringNotify,
-            selected: remind,
+            value: remind,
             onChanged: (value) => redraw(() => remind = value),
           ),
         ],
@@ -312,12 +313,14 @@ Future<void> editRecurringRule(
       if (previous != null)
         LedgerButton(
           label: strings.deleteEntry,
+          danger: true,
           onPressed: () async {
             final done = await showManagementForm(
               dialog,
               strings.deleteEntry,
               (_, _) => [Text(previous.name)],
               () => actions.removeRecurring(book, previous.id),
+              danger: true,
             );
             if (done && dialog.mounted) Navigator.of(dialog).pop(true);
           },
@@ -503,8 +506,8 @@ class EntryTemplateAction extends ConsumerWidget {
                   await showManagementForm(
                     context,
                     item.name,
-                    (_, _) => [
-                      Text(_amount(context, strings, item.entry)),
+                    (dialog, _) => [
+                      Text(_amount(dialog, strings, item.entry)),
                       if (editor.hasDraft) Text(strings.templateOverwrite),
                     ],
                     () async => editor.applyTemplate(item.entry),

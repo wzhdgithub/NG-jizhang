@@ -84,8 +84,8 @@ class RecurringJobService : JobService() {
                 engine = worker
                 val bridge = MethodChannel(worker.dartExecutor.binaryMessenger, RecurringJobs.channel)
                 bridge.setMethodCallHandler { call, result ->
-                    if (call.method == "wifi" && running === params) {
-                        result.success(hasWifi(app))
+                    if (call.method == "cloudNetwork" && running === params) {
+                        result.success(cloudNetwork(app))
                     } else if (call.method == "cloudProfile" && running === params) {
                         tasks.execute {
                             val profile = runCatching { SecurityVault(app).cloudProfile() }

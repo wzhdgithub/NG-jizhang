@@ -40,6 +40,58 @@ void main() {
     return client;
   }
 
+  test('manual DAV uses mobile and VPN while automatic DAV rechecks the default network', () async {
+    final profile = dav.profile(wifiOnly: true);
+    var state = CloudNetwork.mobile;
+    final manual = DavClient(
+      profile,
+      client: HttpClient(context: dav.trust),
+      network: () async => state,
+    );
+    addTearDown(manual.close);
+    expect((await manual.probe()).etag, isTrue);
+    state = CloudNetwork.vpn;
+    expect((await manual.probe()).etag, isTrue);
+    state = CloudNetwork.unknown;
+    expect((await manual.probe()).etag, isTrue);
+    state = CloudNetwork.offline;
+    await expectLater(
+      manual.probe(),
+      throwsA(
+        isA<DavFailure>().having(
+          (error) => error.problem,
+          'problem',
+          DavProblem.offline,
+        ),
+      ),
+    );
+
+    final automatic = DavClient(
+      profile,
+      client: HttpClient(context: dav.trust),
+      network: () async => state,
+      restrictToWifi: true,
+    );
+    addTearDown(automatic.close);
+    state = CloudNetwork.wifi;
+    await automatic.ensure('qa-auto');
+    state = CloudNetwork.mobile;
+    final before = dav.calls;
+    await expectLater(
+      automatic.list('qa-auto'),
+      throwsA(
+        isA<DavFailure>().having(
+          (error) => error.problem,
+          'problem',
+          DavProblem.wifi,
+        ),
+      ),
+    );
+    expect(dav.calls, before);
+    state = CloudNetwork.wifi;
+    expect(await automatic.list('qa-auto'), isEmpty);
+  });
+
   test('HTTPS verifies permissions and capabilities, handles retry limits and Wi-Fi only', () async {
     final client = connection(dav.profile());
     expect(await client.probe(), (etag: true, conditional: true, move: true));

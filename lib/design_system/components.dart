@@ -1,7 +1,8 @@
 import 'dart:math' as math;
 
-import 'package:accounting/app/router/ledger_transition.dart';
+import 'package:accounting/app/router/ledger_shared_surface.dart';
 
+import 'package:accounting/design_system/elastic_card.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/security/presentation/privacy_scope.dart';
 import 'package:accounting/l10n/generated/app_localizations.dart';
@@ -20,81 +21,168 @@ class LedgerScroll extends StatelessWidget {
   const LedgerScroll({
     super.key,
     required this.children,
-    this.heading,
+    required this.heading,
+    this.collapsible = false,
+    this.footer,
     this.bottomSpace = 24,
+    this.sharedSurface = false,
+    this.resizeForKeyboard = false,
   }) : slivers = null,
        controller = null;
 
   const LedgerScroll.slivers({
     super.key,
     required this.slivers,
+    required this.heading,
     this.controller,
+    this.collapsible = false,
     this.bottomSpace = 24,
   }) : children = const [],
-       heading = null;
+       sharedSurface = false,
+       resizeForKeyboard = false,
+       footer = null;
 
   final List<Widget> children;
   final List<Widget>? slivers;
   final ScrollController? controller;
-  final Widget? heading;
+  final PageHeading heading;
+  final bool collapsible;
+  final Widget? footer;
   final double bottomSpace;
+  final bool sharedSurface;
+  final bool resizeForKeyboard;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.tones;
-    return prism.Surface(
-      color: colors.background,
-      textStyle: LedgerType.body(colors.ink),
-      child: LayoutBuilder(
-        builder: (context, bounds) {
-          final safeArea = MediaQuery.paddingOf(context);
-          final width = bounds.maxWidth - safeArea.horizontal;
-          final edge = width < 600 ? LedgerSpace.md : LedgerSpace.lg;
-          final margin = ((width - LedgerSpace.maxWidth) / 2).clamp(
-            0.0,
-            double.infinity,
-          );
-          final insets = EdgeInsets.fromLTRB(
-            edge + margin + safeArea.left,
-            heading == null ? safeArea.top + LedgerSpace.sm : 0,
-            edge + margin + safeArea.right,
-            bottomSpace,
-          );
-          final sections = slivers;
-          final scroll = Padding(
-            padding: EdgeInsets.only(bottom: safeArea.bottom),
-            child: sections == null
-                ? ListView(padding: insets, children: children)
+    final keyboard = resizeForKeyboard || footer != null
+        ? MediaQuery.viewInsetsOf(context).bottom
+        : 0.0;
+    final layout = Padding(
+      padding: EdgeInsets.only(bottom: keyboard),
+      child: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, bounds) {
+            final width = bounds.maxWidth;
+            final edge = width < 600 ? LedgerSpace.md : LedgerSpace.lg;
+            final gutter =
+                edge + math.max(0, (width - LedgerSpace.maxWidth) / 2);
+            final horizontal = EdgeInsets.symmetric(horizontal: gutter);
+            final bodyPadding = horizontal.copyWith(
+              top: LedgerSpace.xs,
+              bottom: bottomSpace,
+            );
+            final sections = slivers;
+            final scroll = sections == null && !collapsible
+                ? ListView(padding: bodyPadding, children: children)
                 : CustomScrollView(
                     controller: controller,
                     slivers: [
+                      if (collapsible)
+                        SliverPersistentHeader(
+                          pinned: true,
+                          floating: true,
+                          delegate: _LedgerTopBar(
+                            heading: heading,
+                            horizontal: horizontal,
+                            scaler: MediaQuery.textScalerOf(context),
+                            animate: LedgerMotion.enabled(context),
+                          ),
+                        ),
                       SliverPadding(
-                        padding: insets,
-                        sliver: SliverMainAxisGroup(slivers: sections),
+                        padding: bodyPadding,
+                        sliver: sections == null
+                            ? SliverList.list(children: children)
+                            : SliverMainAxisGroup(slivers: sections),
                       ),
                     ],
+                  );
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (!collapsible) Padding(padding: horizontal, child: heading),
+                Expanded(child: scroll),
+                if (footer case final action?)
+                  Padding(
+                    padding: horizontal.copyWith(
+                      top: LedgerSpace.xs,
+                      bottom: LedgerSpace.sm,
+                    ),
+                    child: action,
                   ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+    return sharedSurface
+        ? prism.Surface.transparent(
+            textStyle: LedgerType.body(colors.ink),
+            child: layout,
+          )
+        : prism.Surface(
+            color: colors.background,
+            textStyle: LedgerType.body(colors.ink),
+            child: layout,
           );
-          final pageHeading = heading;
-          if (pageHeading == null) return scroll;
-          return Column(
-            children: [
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  insets.left,
-                  safeArea.top + LedgerSpace.sm,
-                  insets.right,
-                  0,
-                ),
-                child: pageHeading,
-              ),
-              Expanded(child: scroll),
-            ],
-          );
-        },
+  }
+}
+
+class _LedgerTopBar extends SliverPersistentHeaderDelegate {
+  const _LedgerTopBar({
+    required this.heading,
+    required this.horizontal,
+    required this.scaler,
+    required this.animate,
+  });
+
+  final PageHeading heading;
+  final EdgeInsets horizontal;
+  final TextScaler scaler;
+  final bool animate;
+
+  double _extent(double fontSize, double verticalPadding) =>
+      math.max(LedgerSpace.controlHeight, scaler.scale(fontSize) * 1.26) +
+      2 * verticalPadding;
+
+  @override
+  double get minExtent => _extent(LedgerType.navigationSize, LedgerSpace.xxs);
+
+  @override
+  double get maxExtent =>
+      animate ? _extent(LedgerType.titleSize, LedgerSpace.sm) : minExtent;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    final travel = maxExtent - minExtent;
+    final expansion = travel == 0
+        ? 0.0
+        : 1 - (shrinkOffset / travel).clamp(0.0, 1.0);
+    return SizedBox.expand(
+      child: ColoredBox(
+        color: context.tones.background,
+        child: Padding(
+          padding: horizontal,
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: heading._row(context, expansion: expansion),
+          ),
+        ),
       ),
     );
   }
+
+  @override
+  bool shouldRebuild(covariant _LedgerTopBar oldDelegate) =>
+      heading != oldDelegate.heading ||
+      horizontal != oldDelegate.horizontal ||
+      scaler != oldDelegate.scaler ||
+      animate != oldDelegate.animate;
 }
 
 class PageHeading extends StatelessWidget {
@@ -104,61 +192,109 @@ class PageHeading extends StatelessWidget {
     this.eyebrow,
     this.action,
     this.onBack,
-    this.compact = false,
+    this.leading,
+    this.onTitlePressed,
+    this.prominent = false,
   });
 
   final String title;
   final String? eyebrow;
   final Widget? action;
   final VoidCallback? onBack;
-  final bool compact;
+  final Widget? leading;
+  final VoidCallback? onTitlePressed;
+  final bool prominent;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: LedgerSpace.xxs),
+    child: _row(context),
+  );
+
+  Widget _row(BuildContext context, {double? expansion}) {
     final colors = context.tones;
-    return Padding(
-      padding: EdgeInsets.only(
-        bottom: compact ? LedgerSpace.xs : LedgerSpace.md,
+    final inline = expansion != null;
+    final small = LedgerType.section(colors.ink);
+    final large = LedgerType.title(colors.ink);
+    final style = inline
+        ? TextStyle.lerp(small, large, expansion)!
+        : prominent
+        ? large
+        : small;
+    final titleText = Semantics(
+      header: true,
+      child: Text(
+        title,
+        style: style,
+        maxLines: inline ? 1 : 2,
+        overflow: TextOverflow.ellipsis,
       ),
+    );
+    final description = eyebrow;
+    Widget titleContent = description == null
+        ? titleText
+        : inline
+        ? Row(
+            textBaseline: TextBaseline.alphabetic,
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            children: [
+              Flexible(flex: 2, child: titleText),
+              const SizedBox(width: LedgerSpace.xs),
+              Flexible(child: _contextLabel(context, description)),
+            ],
+          )
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [titleText, _contextLabel(context, description)],
+          );
+    if (onTitlePressed case final open?) {
+      titleContent = prism.PressSurface(
+        fill: const Color(0x00000000),
+        shape: RoundedRectangleBorder(borderRadius: LedgerSpace.tile),
+        minimum: const BoxConstraints(minHeight: LedgerSpace.controlHeight),
+        onPressed: open,
+        child: Row(
+          children: [
+            if (leading case final icon?) ...[
+              icon,
+              const SizedBox(width: LedgerSpace.xs),
+            ],
+            Flexible(child: titleContent),
+            const SizedBox(width: LedgerSpace.xxs),
+            GlyphIcon(Glyphs.chevronDown, color: colors.muted, size: 16),
+          ],
+        ),
+      );
+    }
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: LedgerSpace.controlHeight),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          if (onBack != null) ...[
+          if (onBack case final back?) ...[
             LedgerIconButton(
               glyph: Glyphs.arrowBack,
               label: context.strings.back,
-              onPressed: onBack!,
+              onPressed: back,
             ),
             const SizedBox(width: LedgerSpace.xs),
           ],
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (eyebrow != null) ...[
-                  Text(eyebrow!, style: LedgerType.label(colors.muted)),
-                  const SizedBox(height: LedgerSpace.xxs),
-                ],
-                Semantics(
-                  header: true,
-                  child: Text(
-                    title,
-                    style: compact
-                        ? LedgerType.section(colors.ink)
-                        : LedgerType.title(colors.ink),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (action != null) ...[
+          Expanded(child: titleContent),
+          if (action case final actions?) ...[
             const SizedBox(width: LedgerSpace.xs),
-            action!,
+            actions,
           ],
         ],
       ),
     );
   }
+
+  Widget _contextLabel(BuildContext context, String text) => Text(
+    text,
+    style: LedgerType.label(context.tones.muted),
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+  );
 }
 
 class SectionHeading extends StatelessWidget {
@@ -210,18 +346,21 @@ class LedgerIconButton extends StatelessWidget {
       enabled: onPressed != null,
       excludeSemantics: true,
       onTap: onPressed,
-      child: prism.PressSurface(
-        fill: quiet ? const Color(0x00000000) : colors.surface,
-        shape: prism.AppShape.full,
-        side: quiet ? BorderSide.none : BorderSide(color: colors.line),
-        onPressed: onPressed,
-        child: SizedBox.square(
-          dimension: LedgerSpace.controlHeight,
-          child: Center(
-            child: GlyphIcon(
-              glyph,
-              size: 20,
-              color: onPressed == null ? colors.muted : colors.ink,
+      child: LedgerPressFeedback(
+        enabled: onPressed != null,
+        child: prism.PressSurface(
+          fill: quiet ? const Color(0x00000000) : colors.surface,
+          shape: prism.AppShape.full,
+          side: quiet ? BorderSide.none : BorderSide(color: colors.line),
+          onPressed: onPressed,
+          child: SizedBox.square(
+            dimension: LedgerSpace.controlHeight,
+            child: Center(
+              child: GlyphIcon(
+                glyph,
+                size: 20,
+                color: onPressed == null ? colors.muted : colors.ink,
+              ),
             ),
           ),
         ),
@@ -236,20 +375,29 @@ class LedgerButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.primary = false,
+    this.danger = false,
     this.glyph,
     this.animateLabel = false,
+    this.padding = const EdgeInsets.symmetric(
+      horizontal: LedgerSpace.md,
+      vertical: LedgerSpace.sm,
+    ),
   });
   final String label;
   final VoidCallback? onPressed;
   final bool primary;
+  final bool danger;
   final Glyph? glyph;
   final bool animateLabel;
+  final EdgeInsets padding;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.tones;
     final enabled = onPressed != null;
-    final ink = enabled && primary
+    final ink = enabled && danger
+        ? colors.warm
+        : enabled && primary
         ? colors.accentInk
         : enabled
         ? colors.ink
@@ -260,32 +408,38 @@ class LedgerButton extends StatelessWidget {
       textAlign: TextAlign.center,
       style: LedgerType.body(ink),
     );
-    return prism.PressSurface(
-      fill: enabled && primary ? colors.accent : colors.surface,
-      shape: RoundedRectangleBorder(borderRadius: LedgerSpace.control),
-      side: primary && enabled
-          ? BorderSide.none
-          : BorderSide(color: colors.line),
-      padding: const EdgeInsets.symmetric(
-        horizontal: LedgerSpace.md,
-        vertical: LedgerSpace.sm,
-      ),
-      minimum: const BoxConstraints(minHeight: LedgerSpace.controlHeight),
-      onPressed: onPressed,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          if (glyph != null) ...[
-            GlyphIcon(glyph!, color: ink, size: 19),
-            const SizedBox(width: LedgerSpace.xs),
+    return LedgerPressFeedback(
+      enabled: enabled,
+      child: prism.PressSurface(
+        fill: enabled && danger
+            ? colors.warm.withValues(alpha: .08)
+            : enabled && primary
+            ? colors.accent
+            : colors.surface,
+        shape: RoundedRectangleBorder(borderRadius: LedgerSpace.control),
+        side: danger && enabled
+            ? BorderSide(color: colors.warm.withValues(alpha: .45))
+            : primary && enabled
+            ? BorderSide.none
+            : BorderSide(color: colors.line),
+        padding: padding,
+        minimum: const BoxConstraints(minHeight: LedgerSpace.controlHeight),
+        onPressed: onPressed,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (glyph != null) ...[
+              GlyphIcon(glyph!, color: ink, size: 19),
+              const SizedBox(width: LedgerSpace.xs),
+            ],
+            Flexible(
+              child: animateLabel && !AmountPrivacy.hides(context)
+                  ? LedgerMotionSwap(child: text)
+                  : text,
+            ),
           ],
-          Flexible(
-            child: animateLabel && !AmountPrivacy.hides(context)
-                ? LedgerMotionSwap(child: text)
-                : text,
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -300,7 +454,7 @@ class LedgerSegments<T> extends StatelessWidget {
   });
   final List<(T, String)> values;
   final T value;
-  final ValueChanged<T> onChanged;
+  final ValueChanged<T>? onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -352,10 +506,14 @@ class LedgerSegments<T> extends StatelessWidget {
                           minHeight: LedgerSpace.controlHeight,
                         ),
                         padding: const EdgeInsets.all(LedgerSpace.xxs),
-                        onPressed: () {
-                          if (option != value) LedgerMotion.haptic(context);
-                          onChanged(option);
-                        },
+                        onPressed: onChanged == null
+                            ? null
+                            : () {
+                                if (option != value) {
+                                  LedgerMotion.haptic(context);
+                                }
+                                onChanged!(option);
+                              },
                         child: Text(
                           label,
                           textAlign: TextAlign.center,
@@ -395,6 +553,7 @@ class LedgerOption extends StatelessWidget {
     this.iconColor,
     this.onOpen,
     this.coveredBottom = 0,
+    this.sharedBackground,
     this.trailing,
     this.onPressed,
     this.compact = false,
@@ -403,6 +562,8 @@ class LedgerOption extends StatelessWidget {
     this.titleFlex = 1,
     this.fitTitle = false,
     this.dense = false,
+    this.showPressEffect = true,
+    this.disabled = false,
   });
 
   final String title;
@@ -412,6 +573,7 @@ class LedgerOption extends StatelessWidget {
   final Color? iconColor;
   final ValueChanged<LedgerTransitionOrigin?>? onOpen;
   final double coveredBottom;
+  final Color? sharedBackground;
   final Widget? trailing;
   final VoidCallback? onPressed;
   final bool compact;
@@ -420,25 +582,29 @@ class LedgerOption extends StatelessWidget {
   final int titleFlex;
   final bool fitTitle;
   final bool dense;
+  final bool showPressEffect;
+  final bool disabled;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.tones;
+    final badgeStyle = LedgerBadgeStyle(
+      glyph,
+      iconColor ?? colors.highlightInk,
+      compact
+          ? const Color(0x00000000)
+          : iconColor?.withValues(alpha: .12) ?? colors.highlight,
+      20,
+    );
     final badge = SizedBox.square(
       dimension: compact || dense ? 32 : 36,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: compact
-              ? const Color(0x00000000)
-              : iconColor?.withValues(alpha: .12) ?? colors.highlight,
+          color: badgeStyle.fill,
           borderRadius: LedgerSpace.tile,
         ),
         child: Center(
-          child: GlyphIcon(
-            glyph,
-            size: 20,
-            color: iconColor ?? colors.highlightInk,
-          ),
+          child: GlyphIcon(glyph, size: badgeStyle.size, color: badgeStyle.ink),
         ),
       ),
     );
@@ -447,8 +613,17 @@ class LedgerOption extends StatelessWidget {
     final pressed = open == null
         ? onPressed
         : () => open(
-            LedgerTransitionOrigin.capture(context, bottomInset: coveredBottom),
+            LedgerTransitionOrigin.capture(
+              context,
+              color: sharedBackground ?? colors.background,
+              radius: LedgerSpace.control.topLeft.x,
+              bottomInset: coveredBottom,
+            ),
           );
+    final titleText = Text(
+      title,
+      style: LedgerType.item(disabled ? colors.muted : colors.ink),
+    );
     final row = Padding(
       padding: EdgeInsets.symmetric(
         vertical: dense ? 6 : LedgerSpace.xs,
@@ -456,7 +631,15 @@ class LedgerOption extends StatelessWidget {
       ),
       child: Row(
         children: [
-          badge,
+          if (open == null)
+            badge
+          else
+            LedgerSharedElement(
+              LedgerSharedSlot.badge,
+              badge: badgeStyle,
+              radius: LedgerSpace.tile.topLeft.x,
+              child: badge,
+            ),
           const SizedBox(width: LedgerSpace.sm),
           Expanded(
             flex: titleFlex,
@@ -473,8 +656,13 @@ class LedgerOption extends StatelessWidget {
                       maxLines: 1,
                     ),
                   )
+                else if (open != null)
+                  LedgerSharedElement(
+                    LedgerSharedSlot.category,
+                    child: titleText,
+                  )
                 else
-                  Text(title, style: LedgerType.item(colors.ink)),
+                  titleText,
                 if (subtitle != null)
                   Wrap(
                     crossAxisAlignment: WrapCrossAlignment.center,
@@ -496,8 +684,15 @@ class LedgerOption extends StatelessWidget {
             trailing!,
           ],
           if (pressed != null && (trailing == null || chevronWithTrailing))
-            Transform.rotate(
-              angle: expanded == true ? math.pi : 0,
+            TweenAnimationBuilder<double>(
+              tween: Tween(end: expanded == true ? math.pi : 0),
+              duration: LedgerMotion.duration(
+                context,
+                expanded == null ? Duration.zero : LedgerMotion.standard,
+              ),
+              curve: LedgerMotion.enter,
+              builder: (context, angle, child) =>
+                  Transform.rotate(angle: angle, child: child),
               child: GlyphIcon(
                 expanded == null ? Glyphs.chevronForward : Glyphs.chevronDown,
                 size: 17,
@@ -507,12 +702,16 @@ class LedgerOption extends StatelessWidget {
         ],
       ),
     );
+    if (disabled) {
+      return Semantics(button: true, enabled: false, child: row);
+    }
     if (pressed == null) return row;
     return Semantics(
       expanded: expanded,
       child: prism.PressSurface(
         fill: const Color(0x00000000),
         shape: RoundedRectangleBorder(borderRadius: LedgerSpace.control),
+        look: showPressEffect ? prism.PressLook.ink : prism.PressLook.none,
         onPressed: pressed,
         minimum: const BoxConstraints(minHeight: LedgerSpace.controlHeight),
         child: row,
@@ -638,19 +837,38 @@ class LedgerPanel extends StatelessWidget {
     super.key,
     required this.child,
     this.inset = const EdgeInsets.all(LedgerSpace.md),
+    this.elasticStrength = 0,
+    this.elasticDrag = true,
   });
   final Widget child;
   final EdgeInsetsGeometry inset;
+  final double elasticStrength;
+  final bool elasticDrag;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: context.tones.surface,
-      borderRadius: LedgerSpace.panel,
-      border: Border.all(color: context.tones.line.withValues(alpha: .62)),
-    ),
-    child: Padding(padding: inset, child: child),
-  );
+  Widget build(BuildContext context) {
+    final colors = context.tones;
+    final border = Border.all(color: colors.line.withValues(alpha: .62));
+    final content = Padding(padding: inset, child: child);
+    if (elasticStrength > 0) {
+      return ElasticCard(
+        color: colors.surface,
+        radius: LedgerSpace.panel,
+        border: border,
+        strength: elasticStrength,
+        draggable: elasticDrag,
+        child: content,
+      );
+    }
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: LedgerSpace.panel,
+        border: border,
+      ),
+      child: content,
+    );
+  }
 }
 
 class LedgerActionGroup extends StatelessWidget {
@@ -681,77 +899,83 @@ class LedgerBalancePanel extends StatelessWidget {
     required this.breakdown,
     this.caption,
     this.dense = false,
+    this.elastic = true,
   });
   final String label;
   final String value;
   final String? caption;
   final bool dense;
+  final bool elastic;
   final List<(String, String)> breakdown;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.tones;
-    return ClipRRect(
-      borderRadius: LedgerSpace.panel,
-      child: ColoredBox(
-        color: colors.balance,
-        child: CustomPaint(
-          painter: _BalanceAccent(colors.balanceInk),
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: LedgerSpace.md,
-              vertical: dense ? LedgerSpace.sm : LedgerSpace.md,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+    final content = CustomPaint(
+      painter: _BalanceAccent(colors.balanceInk),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: LedgerSpace.md,
+          vertical: dense ? LedgerSpace.sm : LedgerSpace.md,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: LedgerSpace.xs,
+              runSpacing: LedgerSpace.xxs,
               children: [
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  spacing: LedgerSpace.xs,
-                  runSpacing: LedgerSpace.xxs,
-                  children: [
-                    Text(label, style: LedgerType.body(colors.balanceMuted)),
-                    if (caption != null)
-                      Text(
-                        caption!,
-                        style: LedgerType.label(colors.balanceMuted),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: LedgerSpace.xxs),
-                LedgerMotionAmount(
-                  value,
-                  style: LedgerType.amount(
-                    colors.balanceInk,
-                    size: dense ? 34 : 36,
-                    emphasized: true,
-                  ),
-                  animate: !AmountPrivacy.hides(context),
-                ),
-                const SizedBox(height: LedgerSpace.xs),
-                SizedBox(
-                  height: 1,
-                  child: ColoredBox(
-                    color: colors.balanceInk.withValues(alpha: .30),
-                  ),
-                ),
-                const SizedBox(height: LedgerSpace.xs),
-                LedgerMetrics(
-                  metrics: [
-                    for (final (label, value) in breakdown)
-                      LedgerMetric(
-                        label,
-                        value,
-                        tone: colors.balanceInk,
-                        labelTone: colors.balanceMuted,
-                      ),
-                  ],
-                ),
+                Text(label, style: LedgerType.body(colors.balanceMuted)),
+                if (caption != null)
+                  Text(caption!, style: LedgerType.label(colors.balanceMuted)),
               ],
             ),
-          ),
+            const SizedBox(height: LedgerSpace.xxs),
+            LedgerMotionAmount(
+              value,
+              style: LedgerType.amount(
+                colors.balanceInk,
+                size: dense ? 34 : 36,
+                emphasized: true,
+              ),
+              animate: !AmountPrivacy.hides(context),
+            ),
+            const SizedBox(height: LedgerSpace.xs),
+            SizedBox(
+              height: 1,
+              child: ColoredBox(
+                color: colors.balanceInk.withValues(alpha: .30),
+              ),
+            ),
+            const SizedBox(height: LedgerSpace.xs),
+            LedgerMetrics(
+              metrics: [
+                for (final (label, value) in breakdown)
+                  LedgerMetric(
+                    label,
+                    value,
+                    tone: colors.balanceInk,
+                    labelTone: colors.balanceMuted,
+                  ),
+              ],
+            ),
+          ],
         ),
       ),
+    );
+    if (elastic) {
+      return ElasticCard(
+        color: colors.balance,
+        radius: LedgerSpace.panel,
+        clipContent: true,
+        holdToDrag: LedgerMotion.cardHold,
+        child: content,
+      );
+    }
+    return ClipRRect(
+      borderRadius: LedgerSpace.panel,
+      child: ColoredBox(color: colors.balance, child: content),
     );
   }
 }

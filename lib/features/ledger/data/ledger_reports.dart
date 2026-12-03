@@ -36,15 +36,9 @@ extension LedgerReports on DriftLedgerRepository {
     String bookId, {
     TransactionCursor? before,
     required int pageSize,
-    bool deleted = false,
   }) => _db.transaction(() async {
-    final entries = await list(
-      bookId,
-      before: before,
-      limit: pageSize + 1,
-      deleted: deleted,
-    );
-    if (entries.isEmpty || deleted) {
+    final entries = await list(bookId, before: before, limit: pageSize + 1);
+    if (entries.isEmpty) {
       return (entries: entries, totals: const <DateTime, BookTotals>{});
     }
     final days = entries

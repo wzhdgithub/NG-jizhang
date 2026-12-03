@@ -1,80 +1,11 @@
+import 'package:accounting/app/router/ledger_shared_surface.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+export 'ledger_shared_surface.dart' show LedgerTransitionOrigin;
+
 enum _TransitionStyle { page, sheet, dialog }
-
-/// The shared surface starts at the pressed row or thumbnail. Its source stays
-/// in its own route, including when the destination is opened by a deep link.
-class LedgerTransitionOrigin {
-  const LedgerTransitionOrigin._(
-    this._source,
-    this._scrollViewport,
-    this._viewport,
-    this._visibleSpace,
-    this._contentAlignment,
-  );
-
-  final WeakReference<RenderBox> _source;
-  final WeakReference<RenderBox>? _scrollViewport;
-  final Size _viewport;
-  final Rect _visibleSpace;
-  final Alignment _contentAlignment;
-
-  static LedgerTransitionOrigin? capture(
-    BuildContext context, {
-    double bottomInset = 0,
-    Alignment contentAlignment = Alignment.topLeft,
-  }) {
-    final source = context.findRenderObject();
-    if (source is! RenderBox || !source.attached || !source.hasSize) {
-      return null;
-    }
-    final viewport = Scrollable.maybeOf(context)?.context.findRenderObject();
-    final media = MediaQuery.of(context);
-    final origin = LedgerTransitionOrigin._(
-      WeakReference(source),
-      viewport is RenderBox ? WeakReference(viewport) : null,
-      media.size,
-      Rect.fromLTRB(
-        media.viewPadding.left,
-        media.viewPadding.top,
-        media.size.width - media.viewPadding.right,
-        media.size.height - media.viewPadding.bottom - bottomInset,
-      ),
-      contentAlignment,
-    );
-    return origin.bounds == null ? null : origin;
-  }
-
-  Rect? get bounds {
-    final source = _source.target;
-    if (source == null || !source.attached || !source.hasSize) return null;
-    final rect = MatrixUtils.transformRect(
-      source.getTransformTo(null),
-      Offset.zero & source.size,
-    );
-    if (!rect.isFinite || rect.isEmpty || !_contains(_visibleSpace, rect)) {
-      return null;
-    }
-    final viewport = _scrollViewport?.target;
-    if (_scrollViewport != null) {
-      if (viewport == null || !viewport.attached || !viewport.hasSize) {
-        return null;
-      }
-      final scrollBounds = MatrixUtils.transformRect(
-        viewport.getTransformTo(null),
-        Offset.zero & viewport.size,
-      );
-      if (!_contains(scrollBounds, rect)) return null;
-    }
-    return rect;
-  }
-
-  static bool _contains(Rect outer, Rect inner) =>
-      outer.inflate(.5).contains(inner.topLeft) &&
-      outer.inflate(.5).contains(inner.bottomRight);
-}
 
 class LedgerPage<T> extends Page<T> {
   const LedgerPage({
@@ -85,6 +16,7 @@ class LedgerPage<T> extends Page<T> {
     this.sheet = false,
     this.barrierLabel,
     this.origin,
+    this.background,
   });
 
   final Widget child;
@@ -93,6 +25,7 @@ class LedgerPage<T> extends Page<T> {
   final bool sheet;
   final String? barrierLabel;
   final LedgerTransitionOrigin? origin;
+  final Color Function(BuildContext)? background;
 
   @override
   Route<T> createRoute(BuildContext context) => LedgerPageRoute<T>(
@@ -103,6 +36,7 @@ class LedgerPage<T> extends Page<T> {
     sheet: sheet,
     barrierLabel: barrierLabel,
     origin: origin,
+    background: background,
   );
 }
 
@@ -115,11 +49,13 @@ class LedgerPageRoute<T> extends PageRoute<T> with _LedgerBackMotion<T> {
     this.sheet = false,
     this.barrierLabel,
     this.origin,
+    this.background,
   });
 
   final WidgetBuilder builder;
   final bool sheet;
   final LedgerTransitionOrigin? origin;
+  final Color Function(BuildContext)? background;
 
   @override
   final Duration transitionDuration;
@@ -143,6 +79,21 @@ class LedgerPageRoute<T> extends PageRoute<T> with _LedgerBackMotion<T> {
   LedgerTransitionOrigin? get _surfaceOrigin => origin;
 
   @override
+  Widget buildModalBarrier() {
+    if (!sheet || offstage) return super.buildModalBarrier();
+    final color = barrierColor!;
+    return AnimatedBuilder(
+      animation: animation!,
+      builder: (context, _) => ModalBarrier(
+        color: color.withValues(alpha: color.a * _progress(animation!.value)),
+        dismissible: barrierDismissible,
+        semanticsLabel: barrierLabel,
+        barrierSemanticsDismissible: semanticsDismissible,
+      ),
+    );
+  }
+
+  @override
   Widget buildPage(
     BuildContext context,
     Animation<double> animation,
@@ -162,6 +113,7 @@ class LedgerPageRoute<T> extends PageRoute<T> with _LedgerBackMotion<T> {
     motion: this,
     animation: animation,
     style: sheet ? _TransitionStyle.sheet : _TransitionStyle.page,
+    background: background?.call(context),
     child: child,
   );
 }
@@ -200,7 +152,34 @@ mixin _LedgerBackMotion<T> on ModalRoute<T> {
   double _anchor = 1;
   double _startProgress = 0;
   double _dragDistance = 0;
-  Rect? _sourceRect;
+  LedgerTransitionOrigin? _activeOrigin;
+  double? _exitFrom;
+  double _exitVisual = 1;
+  double? _committedAt;
+
+  double _progress(double value) {
+    if (_gestureOwner != null) {
+      final committedAt = _committedAt;
+      if (committedAt == null || committedAt == 0) return value;
+      final elapsed = (1 - value / committedAt).clamp(0.0, 1.0);
+      return committedAt * (1 - elapsed * (.7 + .3 * elapsed));
+    }
+    final exitFrom = _exitFrom;
+    if (exitFrom != null) {
+      if (exitFrom == 0) return 0;
+      return _exitVisual *
+          (1 -
+              LedgerMotion.exitCurve.transform(
+                (1 - value / exitFrom).clamp(0, 1),
+              ));
+    }
+    return LedgerMotion.enter.transform(value);
+  }
+
+  void _resolveOrigin() {
+    final origin = _surfaceOrigin;
+    _activeOrigin = origin?.available == true ? origin : null;
+  }
 
   bool get _draggable => false;
   LedgerTransitionOrigin? get _surfaceOrigin => null;
@@ -208,15 +187,24 @@ mixin _LedgerBackMotion<T> on ModalRoute<T> {
   @override
   void install() {
     super.install();
-    _sourceRect = _surfaceOrigin?.bounds;
+    _resolveOrigin();
     animation!.addStatusListener(_onStatus);
     WidgetsBinding.instance.addObserver(_backObserver);
   }
 
   @override
   bool didPop(T? result) {
+    if (willHandlePopInternally) return super.didPop(result);
     _tracking = false;
-    if (_gestureOwner == null) _sourceRect = _surfaceOrigin?.bounds;
+    if (_gestureOwner != null) {
+      _committedAt = controller!.value;
+    } else {
+      final value = controller!.value;
+      _exitVisual = _progress(value);
+      _exitFrom = value;
+      // An interrupted entrance must keep its current geometry.
+      if (value == 1) _resolveOrigin();
+    }
     return super.didPop(result);
   }
 
@@ -244,7 +232,7 @@ mixin _LedgerBackMotion<T> on ModalRoute<T> {
         _tracking ||
         !isCurrent ||
         popDisposition != RoutePopDisposition.pop ||
-        !LedgerMotion.enabled(context) ||
+        (!fromHandle && !LedgerMotion.enabled(context)) ||
         (!_returning && !popGestureEnabled)) {
       return false;
     }
@@ -253,11 +241,11 @@ mixin _LedgerBackMotion<T> on ModalRoute<T> {
     _returning = false;
     _fromHandle = fromHandle;
     _anchor = position.value;
-    _startProgress = resume ? progress : 0;
+    _startProgress = progress;
     _dragDistance = 0;
     if (!resume) {
       _edge = edge;
-      _sourceRect = _surfaceOrigin?.bounds;
+      _resolveOrigin();
       _gestureOwner = nav;
       nav.didStartUserGesture();
     }
@@ -269,7 +257,10 @@ mixin _LedgerBackMotion<T> on ModalRoute<T> {
   void _update(double progress) {
     if (!_tracking || !isCurrent) return;
     final remaining = (1 - _startProgress).clamp(.001, 1.0);
-    controller!.value = (_anchor * (1 - progress) / remaining).clamp(.001, 1.0);
+    final back = progress >= _startProgress
+        ? _anchor * (1 - progress) / remaining
+        : _anchor + (1 - _anchor) * (1 - progress / _startProgress);
+    controller!.value = back.clamp(.001, 1.0);
   }
 
   void _cancel() {
@@ -314,6 +305,8 @@ mixin _LedgerBackMotion<T> on ModalRoute<T> {
     _gestureOwner = null;
     _edge = null;
     _returning = false;
+    _fromHandle = false;
+    _committedAt = null;
     if (nav != null && nav.mounted) nav.didStopUserGesture();
   }
 
@@ -364,8 +357,10 @@ class _LedgerTransition extends StatelessWidget {
     required this.animation,
     required this.style,
     required this.child,
+    this.background,
   });
 
+  final Color? background;
   final _LedgerBackMotion<Object?> motion;
   final Animation<double> animation;
   final _TransitionStyle style;
@@ -374,126 +369,60 @@ class _LedgerTransition extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final enabled = LedgerMotion.enabled(context);
+    final leading = Directionality.of(context) == TextDirection.ltr
+        ? 1.0
+        : -1.0;
     return ClipRect(
-      child: LayoutBuilder(
-        builder: (context, bounds) => AnimatedBuilder(
-          animation: animation,
-          child: child,
-          builder: (context, child) {
-            final progress = enabled ? animation.value : 1.0;
-            if (style == _TransitionStyle.sheet) {
-              return FractionalTranslation(
-                translation: Offset(0, 1 - progress),
-                child: child,
-              );
-            }
-            if (style == _TransitionStyle.dialog) {
-              return Transform.translate(
-                offset: Offset(0, 14 * (1 - progress)),
-                child: Transform.scale(
-                  scale: .975 + .025 * progress,
-                  child: Opacity(opacity: progress, child: child),
-                ),
-              );
-            }
-            final size = bounds.biggest;
-            final start = progress < 1 ? _sharedBounds(context, bounds) : null;
-            final rect = start == null
-                ? null
-                : Rect.lerp(start, Offset.zero & size, progress);
-            final scale = rect == null ? 1.0 : rect.width / size.width;
-            final direction = switch (motion._edge) {
-              SwipeEdge.left => 1.0,
-              SwipeEdge.right => -1.0,
-              null =>
-                Directionality.of(context) == TextDirection.ltr ? 1.0 : -1.0,
-            };
-            final colors = LedgerColors.of(context);
-            final radius =
-                (rect == null ? 18 : LedgerSpace.control.topLeft.x) *
-                (1 - progress);
-            final content = rect == null
-                ? progress
-                : ((progress - .08) / .62).clamp(0.0, 1.0);
-            final offset = rect == null
-                ? Offset(
-                    direction *
-                        .18 *
-                        (1 - progress) *
-                        MediaQuery.sizeOf(context).width,
-                    0,
-                  )
-                : motion._surfaceOrigin!._contentAlignment
-                      .inscribe(size * scale, rect)
-                      .topLeft;
-            // Keep the same elements at rest, during motion, and when a row
-            // disappears. A parent swap would dispose editor and dialog state.
-            return ClipRRect(
-              key: motion._surfaceOrigin == null
-                  ? null
-                  : const ValueKey('ledger-shared-surface'),
-              borderRadius: BorderRadius.circular(radius),
-              clipBehavior: progress == 1 ? Clip.none : Clip.antiAlias,
-              clipper: rect == null
-                  ? null
-                  : _SurfaceClip(RRect.fromRectXY(rect, radius, radius)),
-              child: ColoredBox(
-                color: rect == null
-                    ? const Color(0x00000000)
-                    : Color.lerp(
-                        colors.surface.withValues(
-                          alpha: (progress * 4).clamp(0, 1),
-                        ),
-                        colors.background,
-                        progress,
-                      )!,
-                child: Opacity(
-                  opacity: content,
-                  child: Transform.translate(
-                    offset: offset,
-                    child: Transform.scale(
-                      alignment: Alignment.topLeft,
-                      scale: scale,
-                      child: child,
-                    ),
-                  ),
+      child: AnimatedBuilder(
+        animation: animation,
+        child: child,
+        builder: (context, child) {
+          final progress = enabled || motion._fromHandle
+              ? motion._progress(animation.value)
+              : 1.0;
+          final edge = switch (motion._edge) {
+            SwipeEdge.left => 1.0,
+            SwipeEdge.right => -1.0,
+            null => 0.0,
+          };
+          final moving = progress < 1;
+          final direction = edge == 0 ? leading : edge;
+          // Hold the existing focus on cancellation, while preventing a second
+          // pointer action from targeting geometry that is still moving.
+          final content = IgnorePointer(
+            ignoring: moving && !motion._fromHandle,
+            child: ExcludeSemantics(excluding: moving, child: child),
+          );
+          return switch (style) {
+            _TransitionStyle.sheet => FractionalTranslation(
+              translation: Offset(0, 1 - progress),
+              child: content,
+            ),
+            _TransitionStyle.dialog => Transform.translate(
+              offset: Offset(0, 10 * (1 - progress)),
+              child: Opacity(opacity: progress, child: content),
+            ),
+            _TransitionStyle.page when background == null =>
+              FractionalTranslation(
+                translation: Offset(direction * (1 - progress), 0),
+                child: ColoredBox(
+                  color: LedgerColors.of(context).background,
+                  child: content,
                 ),
               ),
-            );
-          },
-        ),
+            _TransitionStyle.page => LedgerSharedSurface(
+              origin: motion._activeOrigin,
+              progress: progress,
+              direction: direction,
+              edge: edge,
+              background: background,
+              child: content,
+            ),
+          };
+        },
       ),
     );
   }
-
-  Rect? _sharedBounds(BuildContext context, BoxConstraints constraints) {
-    final origin = motion._surfaceOrigin;
-    final sourceRect = motion._sourceRect;
-    final size = constraints.biggest;
-    if (origin == null ||
-        sourceRect == null ||
-        !size.isFinite ||
-        size.isEmpty ||
-        MediaQuery.sizeOf(context) != origin._viewport) {
-      return null;
-    }
-    final box = context.findRenderObject();
-    if (box is! RenderBox || !box.attached || !box.hasSize) return null;
-    final start = sourceRect.shift(-box.localToGlobal(Offset.zero));
-    return LedgerTransitionOrigin._contains(Offset.zero & size, start)
-        ? start
-        : null;
-  }
-}
-
-class _SurfaceClip extends CustomClipper<RRect> {
-  const _SurfaceClip(this.bounds);
-  final RRect bounds;
-
-  @override
-  RRect getClip(Size size) => bounds;
-  @override
-  bool shouldReclip(_SurfaceClip oldClipper) => bounds != oldClipper.bounds;
 }
 
 class LedgerSheetHandle extends StatelessWidget {
@@ -502,10 +431,7 @@ class LedgerSheetHandle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final route = ModalRoute.of(context);
-    final motion =
-        route is _LedgerBackMotion<Object?> &&
-            route._draggable &&
-            LedgerMotion.enabled(context)
+    final motion = route is _LedgerBackMotion<Object?> && route._draggable
         ? route
         : null;
     return SizedBox(

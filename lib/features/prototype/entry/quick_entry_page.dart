@@ -108,133 +108,156 @@ class _QuickEntryPageState extends State<QuickEntryPage> {
                 child: prism.Surface(
                   color: colors.surface,
                   textStyle: LedgerType.body(colors.ink),
-                  child: ListView(
-                    shrinkWrap: true,
-                    padding: EdgeInsets.fromLTRB(
-                      LedgerSpace.lg,
-                      LedgerSpace.md,
-                      LedgerSpace.lg,
-                      LedgerSpace.md + MediaQuery.viewPaddingOf(context).bottom,
-                    ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       const LedgerSheetHandle(),
-                      PageHeading(
-                        title: strings.quickEntry,
-                        eyebrow: strings.entryPreview,
-                        action: LedgerIconButton(
-                          glyph: Glyphs.close,
-                          label: strings.close,
-                          onPressed: context.pop,
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: LedgerSpace.md,
                         ),
-                      ),
-                      LedgerSegments<_EntryKind>(
-                        values: [
-                          (_EntryKind.expense, strings.expense),
-                          (_EntryKind.income, strings.income),
-                          (_EntryKind.transfer, strings.transfer),
-                        ],
-                        value: _kind,
-                        onChanged: (kind) => setState(() {
-                          _kind = kind;
-                          if (_account == _destination) {
-                            _destination = SampleAccount.values.firstWhere(
-                              (account) => account != _account,
-                            );
-                          }
-                        }),
-                      ),
-                      const SizedBox(height: LedgerSpace.md),
-                      Align(
-                        alignment: AlignmentDirectional.centerEnd,
-                        child: Semantics(
-                          label: strings.amount,
-                          value: _amount,
-                          liveRegion: true,
-                          child: ExcludeSemantics(
-                            child: LedgerMotionAmount(
-                              '¥$_amount',
-                              style: LedgerType.amount(
-                                colors.ink,
-                                size: 42,
-                                emphasized: true,
-                              ),
-                            ),
+                        child: PageHeading(
+                          title: strings.quickEntry,
+                          eyebrow: strings.entryPreview,
+                          action: LedgerIconButton(
+                            glyph: Glyphs.close,
+                            label: strings.close,
+                            onPressed: context.pop,
                           ),
                         ),
                       ),
-                      const SizedBox(height: LedgerSpace.sm),
-                      const LedgerRule(),
-                      Wrap(
-                        spacing: LedgerSpace.xs,
-                        runSpacing: LedgerSpace.xs,
-                        children: [
-                          if (!transfer)
-                            LedgerButton(
-                              label: category.label(strings),
-                              animateLabel: true,
-                              glyph: category.glyph,
-                              onPressed: () => _pick(
-                                title: strings.chooseCategory,
-                                choices: [
-                                  for (final option in selectable)
-                                    (
-                                      option.label(strings),
-                                      () {
-                                        if (option != SampleCategory.salary) {
-                                          setState(() => _category = option);
-                                        }
-                                      },
+                      Flexible(
+                        child: ListView(
+                          shrinkWrap: true,
+                          padding: EdgeInsets.fromLTRB(
+                            LedgerSpace.md,
+                            LedgerSpace.xs,
+                            LedgerSpace.md,
+                            LedgerSpace.md +
+                                MediaQuery.viewPaddingOf(context).bottom,
+                          ),
+                          children: [
+                            LedgerSegments<_EntryKind>(
+                              values: [
+                                (_EntryKind.expense, strings.expense),
+                                (_EntryKind.income, strings.income),
+                                (_EntryKind.transfer, strings.transfer),
+                              ],
+                              value: _kind,
+                              onChanged: (kind) => setState(() {
+                                _kind = kind;
+                                if (_account == _destination) {
+                                  _destination = SampleAccount.values
+                                      .firstWhere(
+                                        (account) => account != _account,
+                                      );
+                                }
+                              }),
+                            ),
+                            const SizedBox(height: LedgerSpace.md),
+                            Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: Semantics(
+                                label: strings.amount,
+                                value: _amount,
+                                liveRegion: true,
+                                child: ExcludeSemantics(
+                                  child: LedgerMotionAmount(
+                                    '¥$_amount',
+                                    style: LedgerType.amount(
+                                      colors.ink,
+                                      size: 42,
+                                      emphasized: true,
                                     ),
-                                ],
+                                  ),
+                                ),
                               ),
                             ),
-                          LedgerButton(
-                            label: _account.label(strings),
-                            animateLabel: true,
-                            glyph: LedgerGlyphs.wallet,
-                            onPressed: () => _pick(
-                              title: transfer
-                                  ? strings.fromAccount
-                                  : strings.chooseAccount,
-                              choices: [
-                                for (final option in SampleAccount.values)
-                                  if (!transfer || option != _destination)
-                                    (
-                                      option.label(strings),
-                                      () => setState(() => _account = option),
+                            const SizedBox(height: LedgerSpace.sm),
+                            const LedgerRule(),
+                            Wrap(
+                              spacing: LedgerSpace.xs,
+                              runSpacing: LedgerSpace.xs,
+                              children: [
+                                if (!transfer)
+                                  LedgerButton(
+                                    label: category.label(strings),
+                                    animateLabel: true,
+                                    glyph: category.glyph,
+                                    onPressed: () => _pick(
+                                      title: strings.chooseCategory,
+                                      choices: [
+                                        for (final option in selectable)
+                                          (
+                                            option.label(strings),
+                                            () {
+                                              if (option !=
+                                                  SampleCategory.salary) {
+                                                setState(
+                                                  () => _category = option,
+                                                );
+                                              }
+                                            },
+                                          ),
+                                      ],
                                     ),
+                                  ),
+                                LedgerButton(
+                                  label: _account.label(strings),
+                                  animateLabel: true,
+                                  glyph: LedgerGlyphs.wallet,
+                                  onPressed: () => _pick(
+                                    title: transfer
+                                        ? strings.fromAccount
+                                        : strings.chooseAccount,
+                                    choices: [
+                                      for (final option in SampleAccount.values)
+                                        if (!transfer || option != _destination)
+                                          (
+                                            option.label(strings),
+                                            () => setState(
+                                              () => _account = option,
+                                            ),
+                                          ),
+                                    ],
+                                  ),
+                                ),
+                                if (transfer)
+                                  LedgerButton(
+                                    label: _destination.label(strings),
+                                    animateLabel: true,
+                                    glyph: LedgerGlyphs.income,
+                                    onPressed: () => _pick(
+                                      title: strings.toAccount,
+                                      choices: [
+                                        for (final option
+                                            in SampleAccount.values)
+                                          if (option != _account)
+                                            (
+                                              option.label(strings),
+                                              () => setState(
+                                                () => _destination = option,
+                                              ),
+                                            ),
+                                      ],
+                                    ),
+                                  ),
                               ],
                             ),
-                          ),
-                          if (transfer)
+                            const SizedBox(height: LedgerSpace.sm),
+                            AmountKeypad(onKey: _key),
+                            const SizedBox(height: LedgerSpace.sm),
                             LedgerButton(
-                              label: _destination.label(strings),
-                              animateLabel: true,
-                              glyph: LedgerGlyphs.income,
-                              onPressed: () => _pick(
-                                title: strings.toAccount,
-                                choices: [
-                                  for (final option in SampleAccount.values)
-                                    if (option != _account)
-                                      (
-                                        option.label(strings),
-                                        () => setState(
-                                          () => _destination = option,
-                                        ),
-                                      ),
-                                ],
-                              ),
+                              label: strings.done,
+                              primary: true,
+                              glyph: Glyphs.check,
+                              onPressed: hasAmount
+                                  ? () => context.pop(true)
+                                  : null,
                             ),
-                        ],
-                      ),
-                      const SizedBox(height: LedgerSpace.sm),
-                      AmountKeypad(onKey: _key),
-                      const SizedBox(height: LedgerSpace.sm),
-                      LedgerButton(
-                        label: strings.done,
-                        primary: true,
-                        glyph: Glyphs.check,
-                        onPressed: hasAmount ? () => context.pop(true) : null,
+                          ],
+                        ),
                       ),
                     ],
                   ),

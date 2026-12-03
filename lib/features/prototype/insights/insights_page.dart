@@ -41,8 +41,12 @@ class _InsightsPageState extends State<InsightsPage> {
     final total = values.reduce((a, b) => a + b);
     return LedgerScroll(
       bottomSpace: LedgerDock.contentInset(context),
+      collapsible: true,
+      heading: PageHeading(
+        title: strings.statistics,
+        eyebrow: strings.previewData,
+      ),
       children: [
-        PageHeading(title: strings.statistics, eyebrow: strings.previewData),
         LedgerSegments<bool>(
           values: [(false, strings.week), (true, strings.thisMonth)],
           value: _monthly,

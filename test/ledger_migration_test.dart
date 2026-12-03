@@ -46,7 +46,7 @@ void main() {
       expect(await repo.checkIntegrity(), isEmpty);
       expect(
         (await db.one('PRAGMA user_version'))!.read<int>('user_version'),
-        8,
+        9,
       );
       expect(
         (await db.one('PRAGMA foreign_keys'))!.read<int>('foreign_keys'),
@@ -111,7 +111,7 @@ void main() {
       addTearDown(retried.close);
       expect(
         (await retried.one('PRAGMA user_version'))!.read<int>('user_version'),
-        8,
+        9,
       );
       expect(
         (await DriftLedgerRepository(retried).find('v1-bill'))!.plan.kind,
@@ -150,7 +150,7 @@ void main() {
       final repo = DriftLedgerRepository(v3);
       expect(
         (await v3.one('PRAGMA user_version'))!.read<int>('user_version'),
-        8,
+        9,
       );
       expect((await repo.find(saved.id))!.version, saved.version);
       expect((await repo.find(saved.id))!.source, saved.source);
@@ -185,7 +185,7 @@ void main() {
       final repo = DriftLedgerRepository(next);
       expect(
         (await next.one('PRAGMA user_version'))!.read<int>('user_version'),
-        8,
+        9,
       );
       expect(await repo.readEntryDraft(before.book.id, 'new'), '{"schema":1}');
       expect((await repo.list(before.book.id)).single.amount!.minor, -125);
@@ -221,7 +221,13 @@ void main() {
     final v6 = LedgerDatabase.open(file);
     addTearDown(v6.close);
     final repo = DriftLedgerRepository(v6);
-    expect((await v6.one('PRAGMA user_version'))!.read<int>('user_version'), 8);
+    expect((await v6.one('PRAGMA user_version'))!.read<int>('user_version'), 9);
+    expect(
+      await v6.one(
+        'SELECT merchant, uncertain FROM capture_candidates LIMIT 1',
+      ),
+      isNull,
+    );
     expect((await repo.tagsForEntry(entryId)).single.name, 'Prior schema tag');
     final month = calendarMonth(DateTime(2026, 11));
     await repo.saveBudget(
@@ -292,7 +298,7 @@ void main() {
     expect(devices.toSet(), hasLength(1));
     expect(
       (await first.one('PRAGMA user_version'))!.read<int>('user_version'),
-      8,
+      9,
     );
   });
 }

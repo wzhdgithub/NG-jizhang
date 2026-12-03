@@ -6,6 +6,7 @@ import 'package:accounting/features/import_export/presentation/data_exchange_pag
 import 'package:accounting/features/security/presentation/privacy_page.dart';
 import 'package:accounting/features/settings/presentation/about_page.dart';
 import 'package:accounting/features/sync/presentation/cloud_page.dart';
+import 'package:accounting/features/sync/presentation/cloud_configuration.dart';
 import 'package:accounting/app/router/ledger_shell.dart';
 import 'package:accounting/app/router/ledger_transition.dart';
 import 'package:accounting/design_system/components.dart';
@@ -95,12 +96,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         _route('/about', const AboutPage()),
         _route('/preferences', const AppearanceSettingsPage()),
         _route('/licenses', const AppLicensesPage()),
-        _route('/recycle', const RecyclePage()),
         _route('/privacy', const PrivacyPage()),
         _route('/android', const AndroidFeaturesPage()),
         _route('/capture', const CapturePage()),
         _route('/backups', const BackupPage()),
-        _route('/webdav', const CloudPage()),
+        GoRoute(
+          path: '/webdav',
+          pageBuilder: (context, state) =>
+              _page(context, state, const CloudPage()),
+          routes: [_route('connection', const CloudConfigurationPage())],
+        ),
         _route('/data-exchange', const DataExchangePage()),
         _route(
           '/recurring',
@@ -143,15 +148,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ),
         GoRoute(
           path: '/details/:id',
-          pageBuilder: (context, state) => _page(
-            context,
-            state,
-            LiveEntryDetailsPage(id: state.pathParameters['id']!),
-            origin: switch (state.extra) {
-              final LedgerTransitionOrigin origin => origin,
-              _ => null,
-            },
-          ),
+          pageBuilder: (context, state) {
+            final launch = state.extra;
+            return _page(
+              context,
+              state,
+              LiveEntryDetailsPage(id: state.pathParameters['id']!),
+              origin: launch is LedgerTransitionOrigin ? launch : null,
+              background: (context) => context.tones.background,
+            );
+          },
         ),
         for (final (path, mode) in [
           ('/edit/:id', EditorMode.edit),
@@ -242,12 +248,14 @@ LedgerPage<bool> _page(
   Widget child, {
   bool sheet = false,
   LedgerTransitionOrigin? origin,
+  Color Function(BuildContext)? background,
 }) => LedgerPage<bool>(
   key: state.pageKey,
   child: child,
   sheet: sheet,
   barrierLabel: sheet ? context.strings.close : null,
   origin: origin,
+  background: background,
   duration: LedgerMotion.duration(context, LedgerMotion.emphasized),
   reverseDuration: LedgerMotion.duration(context, LedgerMotion.standard),
 );

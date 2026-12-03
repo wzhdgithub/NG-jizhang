@@ -25,6 +25,47 @@ CaptureCandidate receipt(String text) => parseReceipt(
 );
 
 void main() {
+  test('receipt layouts recover merchant labels and keep unanchored relative dates for review', () {
+    final date = DateTime(2026, 1, 1, 15, 30);
+    final first = parseReceiptImage(
+      fingerprint: _receiptKey,
+      text:
+          '交易详情\n−12.30\n合成面官\n支付成功\n'
+          '支付时间 2025年12月31日 13:58:29\n'
+          '商户全称 某市合成面馆餐饮有限公司\n'
+          '财付通支付科技有限公司\n支付方式 合成银行借记卡(1234)',
+      seenAt: date,
+    ).single;
+    expect(first.merchant, '合成面馆');
+    expect(first.account, '合成银行借记卡(1234)');
+    expect(first.channel, '微信支付');
+    expect(first.candidate.kind, TransactionKind.expense);
+    expect(first.candidate.occurredAt, DateTime(2025, 12, 31, 13, 58, 29));
+    const notifications =
+        '微信支付\n周二 20:01\n合成零售\n使用合成银行借记卡(1234)支付\n¥ 4.00\n'
+        '交易详情\n昨天 13:58\nXX 合成面馆\n使用合成银行借记卡(1234)支付\n¥ 12.30';
+    final unanchored = parseReceiptImage(
+      fingerprint: _noticeKey,
+      text: notifications,
+      seenAt: date,
+    );
+    expect(unanchored.map((item) => item.candidate.minor), [400, 1230]);
+    expect(unanchored.map((item) => item.merchant), ['合成零售', '合成面馆']);
+    expect(
+      unanchored.every(
+        (item) => item.uncertain && item.candidate.occurredAt == null,
+      ),
+      isTrue,
+    );
+    final anchored = parseReceiptImage(
+      fingerprint: _noticeKey,
+      text: notifications,
+      seenAt: date,
+      screenshotAt: date,
+    );
+    expect(anchored.last.candidate.occurredAt, DateTime(2025, 12, 31, 13, 58));
+  });
+
   test('Chinese receipt amounts are exact, ranked and date-validated', () {
     final result = receipt(
       '测 试 小 票\n商品 ¥ 19.50\n实 付 金 额 ： ￥ ２９ . ８０\n2026年11月28日 11:32:04',
@@ -36,6 +77,10 @@ void main() {
     expect(receipt('实付 9.23\n实付 45.62').minor, isNull);
     expect(receipt('退款成功\n退款金额 ￥24.30').minor, isNull);
     expect(receipt('日期 2026-02-30').occurredAt, isNull);
+    expect(
+      receipt('日期 2026-01-02 13:34\n合计 8.20').occurredAt,
+      DateTime(2026, 1, 2, 13, 34),
+    );
   });
 
   test(

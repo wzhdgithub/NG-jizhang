@@ -59,7 +59,10 @@ internal class FeatureBridge(
                         else run(reply) { ReceiptOcr.read(activity, image) }
                     }
                     "ocrShared" -> run(reply) {
-                        if (!sharedAvailable()) null else ReceiptOcr.read(activity, share.readFully())
+                        if (!sharedAvailable()) null else {
+                            val image = share.readFully()
+                            ReceiptOcr.read(activity, image) + ("image" to image)
+                        }
                     }
                     "ackShared" -> run(reply) {
                         if (sharedAvailable() &&

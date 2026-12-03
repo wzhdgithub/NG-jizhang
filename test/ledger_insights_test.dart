@@ -1,3 +1,4 @@
+import 'package:accounting/design_system/motion_section.dart';
 import 'package:accounting/app/theme/app_theme.dart';
 import 'package:accounting/core/database/ledger_database.dart';
 import 'package:accounting/core/money/money.dart';
@@ -66,11 +67,11 @@ void main() {
       await tester.pumpWidget(screen(false));
       await tester.pumpAndSettle();
       expect(find.bySemanticsLabel('Budget usage'), findsOneWidget);
-      expect(find.byType(FractionallySizedBox), findsOneWidget);
+      expect(find.byType(LedgerProgress), findsOneWidget);
       await tester.pumpWidget(screen(true));
       await tester.pumpAndSettle();
       expect(find.bySemanticsLabel('Budget usage'), findsNothing);
-      expect(find.byType(FractionallySizedBox), findsNothing);
+      expect(find.byType(LedgerProgress), findsNothing);
     } finally {
       semantics.dispose();
     }

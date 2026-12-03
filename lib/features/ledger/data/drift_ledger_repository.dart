@@ -227,7 +227,6 @@ final class DriftLedgerRepository {
     if (draft is Refund && draft.originalId != current.plan.originalId) {
       throw const LedgerException(LedgerError.invalidRefund);
     }
-    await _checkNoActiveRefund(current);
     final book = await _book(current.bookId);
     final plan = await _plan(
       book,
@@ -237,6 +236,26 @@ final class DriftLedgerRepository {
           ? null
           : occurredAt,
     );
+    final unchangedPlan =
+        current.plan.postings.length == plan.postings.length &&
+        current.plan.postings.indexed.every(
+          (item) => item.$2 == plan.postings[item.$1],
+        ) &&
+        current.plan.allocations.length == plan.allocations.length &&
+        current.plan.allocations.toSet().containsAll(plan.allocations);
+    if (unchangedPlan && current.occurredAt == _normalize(occurredAt)) {
+      if (current.memo == memo) return current;
+      return _mutate(
+        current,
+        book,
+        plan: current.plan,
+        occurredAt: occurredAt,
+        memo: memo,
+        deletedAt: null,
+        rewriteEntries: false,
+      );
+    }
+    await _checkNoActiveRefund(current);
     return _mutate(
       current,
       book,

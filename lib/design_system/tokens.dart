@@ -77,8 +77,12 @@ abstract final class LedgerType {
   static const family = 'Ledger Sans';
   static const fallback = ['Ledger Han', 'sans-serif'];
 
-  static TextStyle title(Color color) => _style(color, 28, 700, 1.18);
-  static TextStyle section(Color color) => _style(color, 18, 650, 1.26);
+  static const titleSize = 28.0;
+  static const navigationSize = 18.0;
+
+  static TextStyle title(Color color) => _style(color, titleSize, 700, 1.18);
+  static TextStyle section(Color color) =>
+      _style(color, navigationSize, 650, 1.26);
   static TextStyle body(Color color) => _style(color, 14, 400, 1.42);
   static TextStyle item(Color color) => _style(color, 14, 600, 1.38);
   static TextStyle label(Color color) => _style(color, 12, 450, 1.35);

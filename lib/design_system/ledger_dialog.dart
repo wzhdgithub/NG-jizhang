@@ -1,5 +1,6 @@
 import 'package:accounting/app/router/ledger_transition.dart';
 import 'package:accounting/design_system/components.dart';
+import 'package:accounting/design_system/ledger_glyphs.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/security/presentation/privacy_scope.dart';
 import 'package:flutter/services.dart';
@@ -12,6 +13,7 @@ Future<T?> showLedgerDialog<T>(
   BuildContext context, {
   required String title,
   required WidgetBuilder body,
+  bool scrollBody = true,
 }) => Navigator.of(context, rootNavigator: true).push<T>(
   LedgerDialogRoute<T>(
     barrierLabel: context.strings.close,
@@ -33,11 +35,19 @@ Future<T?> showLedgerDialog<T>(
               child: prism.Surface(
                 color: context.tones.surface,
                 textStyle: LedgerType.body(context.tones.ink),
-                child: SingleChildScrollView(
+                child: Padding(
                   padding: const EdgeInsets.all(LedgerSpace.md),
                   child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [SectionHeading(title), body(context)],
+                    children: [
+                      SectionHeading(title),
+                      Flexible(
+                        child: scrollBody
+                            ? SingleChildScrollView(child: body(context))
+                            : body(context),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -93,8 +103,9 @@ Future<T?> selectLedgerOption<T>(
 Future<bool> confirmLedgerAction(
   BuildContext context,
   String prompt,
-  String confirm,
-) async =>
+  String confirm, {
+  bool danger = false,
+}) async =>
     await showLedgerDialog<bool>(
       context,
       title: prompt,
@@ -102,7 +113,7 @@ Future<bool> confirmLedgerAction(
         children: [
           Expanded(
             child: LedgerButton(
-              label: context.strings.cancel,
+              label: dialog.strings.cancel,
               onPressed: () => Navigator.of(dialog).pop(false),
             ),
           ),
@@ -111,6 +122,7 @@ Future<bool> confirmLedgerAction(
             child: LedgerButton(
               label: confirm,
               primary: true,
+              danger: danger,
               onPressed: () => Navigator.of(dialog).pop(true),
             ),
           ),
@@ -133,6 +145,10 @@ class LedgerTextField extends StatefulWidget {
     this.autocorrect = true,
     this.autofocus = false,
     this.showLabel = true,
+    this.passwordVisibility = false,
+    this.enabled = true,
+    this.error,
+    this.inputAction,
   });
 
   final String label;
@@ -146,6 +162,10 @@ class LedgerTextField extends StatefulWidget {
   final bool autocorrect;
   final bool autofocus;
   final bool showLabel;
+  final bool passwordVisibility;
+  final bool enabled;
+  final String? error;
+  final TextInputAction? inputAction;
 
   @override
   State<LedgerTextField> createState() => _LedgerTextFieldState();
@@ -154,6 +174,7 @@ class LedgerTextField extends StatefulWidget {
 class _LedgerTextFieldState extends State<LedgerTextField> {
   late final _controller = TextEditingController(text: widget.initial);
   final _focus = FocusNode();
+  bool _showPassword = false;
 
   @override
   void dispose() {
@@ -166,8 +187,9 @@ class _LedgerTextFieldState extends State<LedgerTextField> {
   Widget build(BuildContext context) {
     final colors = context.tones;
     final obscured =
-        widget.password ||
+        (widget.password && !_showPassword) ||
         (widget.sensitiveAmount && AmountPrivacy.hides(context));
+    final togglePassword = widget.password && widget.passwordVisibility;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -183,42 +205,78 @@ class _LedgerTextFieldState extends State<LedgerTextField> {
             decoration: BoxDecoration(
               color: colors.background,
               border: Border.all(
-                color: _focus.hasFocus ? colors.accent : colors.line,
+                color: widget.error != null
+                    ? colors.warm
+                    : _focus.hasFocus
+                    ? colors.accent
+                    : colors.line,
               ),
               borderRadius: LedgerSpace.tile,
             ),
             child: child,
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(LedgerSpace.sm),
-            child: Semantics(
-              label: widget.label,
-              child: prism.TextField(
-                decoration: null,
-                controller: _controller,
-                focusNode: _focus,
-                style: LedgerType.body(colors.ink),
-                cursorColor: colors.accent,
-                keyboardType: widget.keyboard,
-                autofocus: widget.autofocus,
-                obscureText: obscured,
-                enableSuggestions: !obscured && widget.autocorrect,
-                autocorrect: !obscured && widget.autocorrect,
-                enableIMEPersonalizedLearning:
-                    !widget.password &&
-                    !widget.sensitiveAmount &&
-                    widget.autocorrect,
-                textInputAction: widget.multiline
-                    ? TextInputAction.newline
-                    : TextInputAction.done,
-                onChanged: widget.onChanged,
-                onSubmitted: widget.onSubmitted,
-                maxLines: widget.multiline && !obscured ? 4 : 1,
-                minLines: 1,
+          child: Row(
+            children: [
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.all(LedgerSpace.sm),
+                  child: Semantics(
+                    label: widget.label,
+                    child: prism.TextField(
+                      decoration: null,
+                      controller: _controller,
+                      focusNode: _focus,
+                      style: LedgerType.body(colors.ink),
+                      cursorColor: colors.accent,
+                      keyboardType: widget.keyboard,
+                      autofocus: widget.autofocus,
+                      readOnly: !widget.enabled,
+                      obscureText: obscured,
+                      enableSuggestions:
+                          !widget.password && !obscured && widget.autocorrect,
+                      autocorrect:
+                          !widget.password && !obscured && widget.autocorrect,
+                      enableIMEPersonalizedLearning:
+                          !widget.password &&
+                          !widget.sensitiveAmount &&
+                          widget.autocorrect,
+                      textInputAction:
+                          widget.inputAction ??
+                          (widget.multiline
+                              ? TextInputAction.newline
+                              : TextInputAction.done),
+                      onChanged: widget.onChanged,
+                      onSubmitted: widget.onSubmitted,
+                      maxLines: widget.multiline && !obscured ? 4 : 1,
+                      minLines: 1,
+                    ),
+                  ),
+                ),
               ),
-            ),
+              if (togglePassword)
+                LedgerIconButton(
+                  glyph: _showPassword ? LedgerGlyphs.hide : LedgerGlyphs.eye,
+                  label: _showPassword
+                      ? context.strings.hidePasswordLabel
+                      : context.strings.showPasswordLabel,
+                  quiet: true,
+                  onPressed: widget.enabled
+                      ? () => setState(() {
+                          _showPassword = !_showPassword;
+                        })
+                      : null,
+                ),
+            ],
           ),
         ),
+        if (widget.error case final message?)
+          Padding(
+            padding: const EdgeInsets.only(top: LedgerSpace.xxs),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(message, style: LedgerType.label(colors.warm)),
+            ),
+          ),
       ],
     );
   }

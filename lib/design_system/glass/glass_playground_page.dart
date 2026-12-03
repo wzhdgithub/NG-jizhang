@@ -89,11 +89,11 @@ class _GlassPlaygroundPageState extends State<GlassPlaygroundPage>
     final canAnimate = LedgerMotion.enabled(context);
     if (!canAnimate && _motion.isAnimating) _motion.stop();
     return LedgerScroll(
+      heading: PageHeading(
+        title: strings.playground,
+        onBack: context.canPop() ? context.pop : null,
+      ),
       children: [
-        PageHeading(
-          title: strings.playground,
-          onBack: context.canPop() ? context.pop : null,
-        ),
         GlassScene(
           child: Builder(
             builder: (context) {

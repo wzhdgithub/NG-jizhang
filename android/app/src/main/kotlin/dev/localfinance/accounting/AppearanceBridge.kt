@@ -106,6 +106,8 @@ internal fun appearanceBridge(activity: MainActivity, messenger: BinaryMessenger
                         val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
                         result.success(mapOf(
                             "version" to info.versionName,
+                            "name" to activity.applicationInfo.loadLabel(manager).toString(),
+                            "sdk" to Build.VERSION.SDK_INT,
                             "build" to code,
                             "package" to activity.packageName,
                             "minimumSdk" to activity.applicationInfo.minSdkVersion,

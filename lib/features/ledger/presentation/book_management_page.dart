@@ -1,5 +1,6 @@
 import 'package:accounting/core/money/money.dart';
 import 'package:accounting/design_system/components.dart';
+import 'package:accounting/design_system/elastic_card.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
 import 'package:accounting/design_system/tokens.dart';
@@ -23,16 +24,16 @@ class BookManagementPage extends ConsumerWidget {
     final now = DateTime.now();
     final totalsRequest = crossBookTotalsProvider(calendarMonth(now));
     return LedgerScroll(
-      children: [
-        PageHeading(
-          title: strings.manageBooks,
-          onBack: () => ledgerBack(context),
-          action: LedgerIconButton(
-            label: strings.newBook,
-            glyph: LedgerGlyphs.add,
-            onPressed: () => _edit(context, ref),
-          ),
+      heading: PageHeading(
+        title: strings.manageBooks,
+        onBack: () => ledgerBack(context),
+        action: LedgerIconButton(
+          label: strings.newBook,
+          glyph: LedgerGlyphs.add,
+          onPressed: () => _edit(context, ref),
         ),
+      ),
+      children: [
         LedgerResult(
           value: books,
           retry: () => ref.invalidate(bookProfilesProvider),
@@ -42,42 +43,47 @@ class BookManagementPage extends ConsumerWidget {
                 Padding(
                   key: ValueKey(profile.book.id),
                   padding: const EdgeInsets.only(bottom: LedgerSpace.sm),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: LedgerOption(
-                          title: profile.book.name,
-                          subtitle: [
-                            purposeLabel(strings, profile.purpose),
-                            profile.book.currency.code,
-                            if (catalog.value?.book.id == profile.book.id)
-                              strings.activeBook,
-                          ].join(' · '),
-                          glyph: ledgerSymbol(profile.decoration.symbol),
-                          iconColor: ledgerTint(
-                            context,
-                            profile.decoration.tint,
+                  child: ElasticCard(
+                    strength: LedgerMotion.rowCardStrength,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: LedgerOption(
+                            title: profile.book.name,
+                            subtitle: [
+                              purposeLabel(strings, profile.purpose),
+                              profile.book.currency.code,
+                              if (catalog.value?.book.id == profile.book.id)
+                                strings.activeBook,
+                            ].join(' · '),
+                            glyph: ledgerSymbol(profile.decoration.symbol),
+                            iconColor: ledgerTint(
+                              context,
+                              profile.decoration.tint,
+                            ),
+                            onPressed: () async {
+                              final action = ref.read(
+                                managementActionsProvider,
+                              );
+                              if (await showManagementForm(
+                                    context,
+                                    profile.book.name,
+                                    (context, _) => [Text(strings.activeBook)],
+                                    () => action.selectBook(profile.book.id),
+                                  ) &&
+                                  context.mounted) {
+                                ledgerBack(context);
+                              }
+                            },
                           ),
-                          onPressed: () async {
-                            final action = ref.read(managementActionsProvider);
-                            if (await showManagementForm(
-                                  context,
-                                  profile.book.name,
-                                  (context, _) => [Text(strings.activeBook)],
-                                  () => action.selectBook(profile.book.id),
-                                ) &&
-                                context.mounted) {
-                              ledgerBack(context);
-                            }
-                          },
                         ),
-                      ),
-                      const SizedBox(width: LedgerSpace.xs),
-                      LedgerButton(
-                        label: strings.editBook,
-                        onPressed: () => _edit(context, ref, profile),
-                      ),
-                    ],
+                        const SizedBox(width: LedgerSpace.xs),
+                        LedgerButton(
+                          label: strings.editBook,
+                          onPressed: () => _edit(context, ref, profile),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
             ],
@@ -90,31 +96,39 @@ class BookManagementPage extends ConsumerWidget {
           builder: (totals) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final item in totals.entries) ...[
-                SectionHeading(item.key.code),
-                DetailValue(
-                  strings.income,
-                  visibleLedgerMoney(
-                    context,
-                    item.key,
-                    item.value.income,
-                    strings.localeName,
+              for (final item in totals.entries)
+                ElasticCard(
+                  key: ValueKey(item.key),
+                  strength: LedgerMotion.compactCardStrength,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SectionHeading(item.key.code),
+                      DetailValue(
+                        strings.income,
+                        visibleLedgerMoney(
+                          context,
+                          item.key,
+                          item.value.income,
+                          strings.localeName,
+                        ),
+                        animateValue: true,
+                        monetary: true,
+                      ),
+                      DetailValue(
+                        strings.expense,
+                        visibleLedgerMoney(
+                          context,
+                          item.key,
+                          item.value.expense,
+                          strings.localeName,
+                        ),
+                        animateValue: true,
+                        monetary: true,
+                      ),
+                    ],
                   ),
-                  animateValue: true,
-                  monetary: true,
                 ),
-                DetailValue(
-                  strings.expense,
-                  visibleLedgerMoney(
-                    context,
-                    item.key,
-                    item.value.expense,
-                    strings.localeName,
-                  ),
-                  animateValue: true,
-                  monetary: true,
-                ),
-              ],
             ],
           ),
         ),

@@ -127,7 +127,7 @@ class _ActivityListState<T> extends State<ActivityList<T>>
       itemBuilder: (context, index, position) {
         final item = widget.items[index];
         Widget child = widget.row(context, index, item);
-        if (index < _changeLimit && _arrival.isAnimating) {
+        if (index < _changeLimit) {
           final offset = widget.pageDirection == 0
               ? const Offset(0, .09)
               : Offset(.10 * widget.pageDirection, 0);
@@ -141,9 +141,7 @@ class _ActivityListState<T> extends State<ActivityList<T>>
         }
         return KeyedSubtree(
           key: ValueKey(widget.identity(item)),
-          child: position.status == AnimationStatus.completed
-              ? child
-              : _size(position, child),
+          child: _size(position, child),
         );
       },
     );

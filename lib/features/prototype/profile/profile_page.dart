@@ -14,8 +14,10 @@ class ProfilePage extends StatelessWidget {
     final strings = context.strings;
     return LedgerScroll(
       bottomSpace: LedgerDock.contentInset(context),
+      heading: PageHeading(title: strings.profile),
+      collapsible: true,
       children: [
-        PageHeading(title: strings.profile, eyebrow: strings.previewData),
+        Text(strings.previewData),
         SectionHeading(strings.bookAndBudget),
         LedgerOption(title: strings.bookName, glyph: LedgerGlyphs.book),
         const LedgerRule(),

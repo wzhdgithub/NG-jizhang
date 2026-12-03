@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:accounting/app/bootstrap/ledger_storage.dart';
+import 'package:accounting/core/money/money.dart';
 import 'package:accounting/features/auto_entry/data/capture_inbox.dart';
 import 'package:accounting/features/auto_entry/domain/capture_candidate.dart';
 import 'package:accounting/features/auto_entry/domain/receipt_text.dart';
 import 'package:accounting/features/ledger/application/extension_actions.dart';
 import 'package:accounting/features/ledger/application/ledger_view_models.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
+import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -78,37 +80,152 @@ final class AndroidFeatureActions {
     _changed();
   }
 
-  Future<({CaptureCandidate? item})?> scan({required bool shared}) async {
-    final Map<String, Object?>? reply;
-    if (shared) {
-      reply = await androidFeatureChannel.invokeMapMethod('ocrShared');
-    } else {
-      final picked = await receiptChannel.invokeMapMethod<String, Uint8List>(
-        'pick',
+  Future<({List<CaptureCandidate> items, int failed, int duplicates})?> scan({
+    required bool shared,
+    void Function(int done, int total)? progress,
+    bool Function()? canceled,
+  }) async {
+    final candidates = <CaptureCandidate>[];
+    var failed = 0;
+    var duplicates = 0;
+    Future<void> accept(
+      Map<String, Object?> reply, {
+      DateTime? screenshotAt,
+      Uint8List? image,
+    }) async {
+      final lines = reply['lines'];
+      final confidence = <num>[
+        if (lines is List<Object?>)
+          for (final line in lines)
+            if (line is List<Object?> && line.length == 6 && line[5] is num)
+              line[5] as num,
+      ];
+      final matches = parseReceiptImage(
+        fingerprint: reply['fingerprint'] as String,
+        text: reply['text'] as String,
+        seenAt: DateTime.now(),
+        screenshotAt: screenshotAt,
+        layoutConfidence: confidence.isEmpty
+            ? null
+            : confidence.fold<num>(0, (sum, value) => sum + value) /
+                  confidence.length,
       );
-      if (picked == null) return null;
-      final image = picked['image'];
-      if (image == null) throw const FormatException('Missing image');
-      reply = await androidFeatureChannel.invokeMapMethod('ocr', image);
+      if (matches.isEmpty) {
+        failed++;
+        return;
+      }
+      await _inbox.stageReceipts(
+        matches,
+        imageKey: reply['fingerprint'] as String,
+        image: image,
+      );
+      for (final match in matches) {
+        final item = await _inbox.pending(match.candidate.fingerprint);
+        if (item == null ||
+            candidates.any((row) => row.fingerprint == item.fingerprint)) {
+          duplicates++;
+        } else {
+          candidates.add(item);
+        }
+      }
+      _changed();
     }
-    if (reply == null) return null;
-    final item = parseReceipt(
-      fingerprint: reply['fingerprint'] as String,
-      text: reply['text'] as String,
-      capturedAt: DateTime.now(),
-    );
-    await _inbox.stage([item], consent: false);
+
     if (shared) {
-      await androidFeatureChannel.invokeMethod<void>('ackShared', {
-        'fingerprint': item.fingerprint,
-      });
+      final reply = await androidFeatureChannel
+          .invokeMapMethod<String, Object?>('ocrShared');
+      if (reply == null) return null;
+      await accept(reply, image: reply['image'] as Uint8List?);
+      if (failed == 0) {
+        await androidFeatureChannel.invokeMethod<void>('ackShared', {
+          'fingerprint': reply['fingerprint'],
+        });
+      }
+    } else {
+      final count = await receiptChannel.invokeMethod<int>('pickBatch');
+      if (count == null || count == 0) return null;
+      progress?.call(0, count);
+      try {
+        for (var i = 0; i < count && canceled?.call() != true; i++) {
+          try {
+            final picked = await receiptChannel
+                .invokeMapMethod<String, Object?>('nextBatchImage');
+            final image = picked?['image'];
+            if (image is! Uint8List) {
+              throw const FormatException('Missing image');
+            }
+            final reply = await androidFeatureChannel
+                .invokeMapMethod<String, Object?>('ocr', image);
+            if (reply == null) {
+              throw const FormatException('Missing OCR result');
+            }
+            if (canceled?.call() == true) break;
+            final date = picked?['screenshotAt'] as String?;
+            final reference = date == null || date.length != 19
+                ? null
+                : DateTime.tryParse(
+                    date.replaceRange(
+                      0,
+                      10,
+                      date.substring(0, 10).replaceAll(':', '-'),
+                    ),
+                  );
+            await accept(reply, screenshotAt: reference, image: image);
+          } on PlatformException {
+            failed++;
+          } on FormatException {
+            failed++;
+          }
+          progress?.call(i + 1, count);
+        }
+      } finally {
+        await receiptChannel.invokeMethod<void>('cancelBatch');
+      }
     }
-    _changed();
-    return (item: await _inbox.pending(item.fingerprint));
+    return (items: candidates, failed: failed, duplicates: duplicates);
   }
 
   Future<void> dismiss(String key) async {
     await _inbox.dismiss(key);
+    _changed();
+  }
+
+  Future<void> confirmBatch({
+    required String book,
+    required String account,
+    required Map<TransactionKind, String> categories,
+    required List<CaptureCandidate> rows,
+  }) async {
+    await _inbox.db.transaction(() async {
+      for (final item in rows) {
+        final latest = await _inbox.pending(item.fingerprint);
+        final date = item.occurredAt;
+        final minor = item.minor;
+        final category = categories[item.kind];
+        if (latest != item ||
+            date == null ||
+            minor == null ||
+            category == null ||
+            (item.kind != TransactionKind.income &&
+                item.kind != TransactionKind.expense)) {
+          throw const LedgerException(LedgerError.staleVersion);
+        }
+        final amount = AccountAmount(account, Money(captureCurrency, minor));
+        final allocations = [(categoryId: category, minor: minor)];
+        final hints = await _inbox.hints(item.fingerprint);
+        await _ledger.commitEntryDraft(
+          bookId: book,
+          scope: 'capture:${item.fingerprint}',
+          attemptId: item.fingerprint,
+          occurredAt: date,
+          memo: hints?.merchant,
+          captureKey: item.fingerprint,
+          draft: item.kind == TransactionKind.income
+              ? CashFlow.income(amount, allocations)
+              : CashFlow.expense(amount, allocations),
+        );
+      }
+    });
     _changed();
   }
 

@@ -48,6 +48,9 @@ final editorProvider = FutureProvider.autoDispose
           ? await ref.watch(captureInboxProvider).pending(request.id!)
           : null;
       if (capture && suggestion == null) return null;
+      final captureHints = suggestion == null
+          ? null
+          : await ref.read(captureInboxProvider).hints(suggestion.fingerprint);
       final anchor = request.id == null || capture
           ? null
           : await actions.repository.find(request.id!);
@@ -102,6 +105,7 @@ final editorProvider = FutureProvider.autoDispose
         transferFrom: request.from,
         transferTo: request.to,
         suggestion: suggestion,
+        captureHints: captureHints,
         defaultAccountId: preferred,
       );
       ref.onDispose(editor.dispose);
@@ -268,6 +272,7 @@ final class EntryEditor extends ChangeNotifier {
     this.transferFrom,
     this.transferTo,
     this.suggestion,
+    this.captureHints,
     this.defaultAccountId,
   }) {
     input = saved ?? _fresh();
@@ -285,6 +290,7 @@ final class EntryEditor extends ChangeNotifier {
   final String? transferFrom;
   final String? transferTo;
   final CaptureCandidate? suggestion;
+  final ({String? merchant, String? account})? captureHints;
   final String? defaultAccountId;
 
   late EntryInput input;
@@ -309,6 +315,14 @@ final class EntryEditor extends ChangeNotifier {
   bool get refund => input.kind == TransactionKind.refund;
   bool get mixedTransfer =>
       transfer && target != null && target!.currency != currency;
+  bool get canSwapTransferAccounts =>
+      transfer &&
+      account != null &&
+      target != null &&
+      input.accountId != input.targetId &&
+      catalog.walletProfiles[input.accountId]?.archived != true &&
+      catalog.walletProfiles[input.targetId]?.archived != true &&
+      (!mixedTransfer || calculated != null);
   String? get originalId =>
       mode == EditorMode.refund ? anchor!.id : anchor?.plan.originalId;
   bool get canContinue => mode == EditorMode.create;
@@ -427,6 +441,25 @@ final class EntryEditor extends ChangeNotifier {
         ),
       );
     }
+  }
+
+  void swapTransferAccounts() {
+    if (!canSwapTransferAccounts) return;
+    final received = mixedTransfer ? calculated!.toDecimal() : '';
+    update(
+      input.copyWith(
+        accountId: input.targetId,
+        targetId: input.accountId,
+        amount: mixedTransfer
+            ? input.targetAmount.trim().isEmpty
+                  ? '0'
+                  : input.targetAmount.trim()
+            : input.amount,
+        targetAmount: received,
+        rate: mixedTransfer ? input.targetRate : input.rate,
+        targetRate: mixedTransfer ? input.rate : input.targetRate,
+      ),
+    );
   }
 
   void applyTemplate(EntryBlueprint entry) {
@@ -665,13 +698,20 @@ final class EntryEditor extends ChangeNotifier {
             (account) => catalog.walletProfiles[account.id]?.type == walletType,
           )
           .firstOrNull;
-      final selected = (preferred ?? selectableAccounts.firstOrNull)?.id ?? '';
+      final matchingAccount = selectableAccounts
+          .where((account) => account.name == captureHints?.account)
+          .singleOrNull;
+      final selected =
+          (matchingAccount ?? preferred ?? selectableAccounts.firstOrNull)
+              ?.id ??
+          '';
       final kind = item.kind ?? TransactionKind.expense;
       return EntryInput(
         attempt: attempt,
         kind: kind,
         date: item.occurredAt ?? item.capturedAt,
         accountId: selected,
+        note: captureHints?.merchant ?? '',
         categoryId: _defaultCategory(kind),
         amount: item.minor == null
             ? ''

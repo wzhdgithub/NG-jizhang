@@ -1,8 +1,11 @@
+import 'package:accounting/app/router/ledger_shared_surface.dart';
+import 'package:accounting/features/ledger/presentation/ledger_details_route.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/features/auto_entry/application/android_features.dart';
 import 'package:accounting/features/ledger/application/management_view_models.dart';
 import 'package:accounting/design_system/appearance_controls.dart';
 import 'package:accounting/design_system/components.dart';
+import 'package:accounting/design_system/settings_controls.dart';
 import 'package:accounting/design_system/glass/ledger_dock.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
 import 'package:accounting/design_system/motion_section.dart';
@@ -39,102 +42,65 @@ class LiveDashboardPage extends ConsumerWidget {
     final books = ref.watch(bookProfilesProvider);
     return LedgerScroll.slivers(
       bottomSpace: LedgerDock.contentInset(context),
-      slivers: [
-        SliverToBoxAdapter(
-          child: Row(
-            children: [
-              Expanded(
-                child: prism.PressSurface(
-                  fill: const Color(0x00000000),
-                  shape: RoundedRectangleBorder(borderRadius: LedgerSpace.tile),
-                  minimum: const BoxConstraints(
-                    minHeight: LedgerSpace.controlHeight,
-                  ),
-                  onPressed: () async {
-                    final profiles = books.value;
-                    if (profiles == null || profiles.length <= 1) {
-                      await context.push('/books');
-                      return;
-                    }
-                    final selected = await selectLedgerOption<String>(
-                      context,
-                      strings.manageBooks,
-                      [
-                        for (final item in profiles)
-                          (
-                            item.book.id,
-                            '${item.book.name} · ${item.book.currency.code}',
-                          ),
-                      ],
-                      isSelected: (id) => id == catalog.value?.book.id,
-                    );
-                    if (selected == null ||
-                        !context.mounted ||
-                        selected == catalog.value?.book.id) {
-                      return;
-                    }
-                    try {
-                      await ref
-                          .read(managementActionsProvider)
-                          .selectBook(selected);
-                    } catch (error) {
-                      if (!context.mounted) return;
-                      await showLedgerDialog<void>(
-                        context,
-                        title: strings.manageBooks,
-                        body: (context) => LedgerFormError(
-                          ledgerProblem(context.strings, error),
-                        ),
-                      );
-                    }
-                  },
-                  child: Row(
-                    children: [
-                      GlyphIcon(
-                        LedgerGlyphs.book,
-                        color: colors.accent,
-                        size: 23,
-                      ),
-                      const SizedBox(width: LedgerSpace.xs),
-                      Expanded(
-                        child: LedgerMotionSwap(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: Text(
-                            catalog.value?.book.name ?? strings.ledger,
-                            key: ValueKey(catalog.value?.book.id),
-                            style: LedgerType.section(colors.ink),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ),
-                      GlyphIcon(
-                        Glyphs.chevronDown,
-                        color: colors.muted,
-                        size: 16,
-                      ),
-                      const SizedBox(width: LedgerSpace.xs),
-                    ],
-                  ),
+      collapsible: true,
+      heading: PageHeading(
+        title: catalog.value?.book.name ?? strings.ledger,
+        leading: GlyphIcon(LedgerGlyphs.book, color: colors.accent, size: 23),
+        onTitlePressed: () async {
+          final profiles = books.value;
+          if (profiles == null || profiles.length <= 1) {
+            await context.push('/books');
+            return;
+          }
+          final selected = await selectLedgerOption<String>(
+            context,
+            strings.manageBooks,
+            [
+              for (final item in profiles)
+                (
+                  item.book.id,
+                  '${item.book.name} · ${item.book.currency.code}',
                 ),
-              ),
-              LedgerIconButton(
-                glyph: Glyphs.search,
-                label: strings.search,
-                onPressed: () => context.push('/activity?global=true'),
-              ),
-              const SizedBox(width: LedgerSpace.xxs),
-              LedgerIconButton(
-                glyph: LedgerGlyphs.calendar,
-                label: strings.calendar,
-                quiet: true,
-                onPressed: () => context.push('/activity?calendar=true'),
-              ),
-              const QuickAmountPrivacy(),
             ],
-          ),
+            isSelected: (id) => id == catalog.value?.book.id,
+          );
+          if (selected == null ||
+              !context.mounted ||
+              selected == catalog.value?.book.id) {
+            return;
+          }
+          try {
+            await ref.read(managementActionsProvider).selectBook(selected);
+          } catch (error) {
+            if (!context.mounted) return;
+            await showLedgerDialog<void>(
+              context,
+              title: strings.manageBooks,
+              body: (context) =>
+                  LedgerFormError(ledgerProblem(context.strings, error)),
+            );
+          }
+        },
+        action: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            LedgerIconButton(
+              glyph: Glyphs.search,
+              label: strings.search,
+              onPressed: () => context.push('/activity?global=true'),
+            ),
+            const SizedBox(width: LedgerSpace.xxs),
+            LedgerIconButton(
+              glyph: LedgerGlyphs.calendar,
+              label: strings.calendar,
+              quiet: true,
+              onPressed: () => context.push('/activity?calendar=true'),
+            ),
+            const QuickAmountPrivacy(),
+          ],
         ),
-        const SliverToBoxAdapter(child: SizedBox(height: LedgerSpace.sm)),
+      ),
+      slivers: [
         LedgerResult.sliver(
           value: catalog,
           retry: () => ref.invalidate(provider),
@@ -180,7 +146,7 @@ class LiveProfilePage extends ConsumerWidget {
       content: (context, catalog) => [
         _ProfileSummary(bookName: catalog.book.name, bookCount: books?.length),
         const SizedBox(height: LedgerSpace.sm),
-        _ProfileGroup(strings.bookAndBudget, [
+        LedgerSettingsGroup(strings.bookAndBudget, [
           BudgetShortcut(book: catalog.book),
           _option(
             context,
@@ -204,9 +170,8 @@ class LiveProfilePage extends ConsumerWidget {
             '/categories',
           ),
           _option(context, strings.manageTags, LedgerGlyphs.tag, '/tags'),
-          _option(context, strings.recycleBin, LedgerGlyphs.delete, '/recycle'),
         ]),
-        _ProfileGroup(strings.entryTools, [
+        LedgerSettingsGroup(strings.entryTools, [
           _option(
             context,
             strings.recurringEntries,
@@ -226,15 +191,22 @@ class LiveProfilePage extends ConsumerWidget {
             '/reimbursements',
           ),
         ]),
-        _ProfileGroup(strings.dataAndPrivacy, [
+        LedgerSettingsGroup(strings.dataAndPrivacy, [
           _option(context, strings.privacyCenter, LedgerGlyphs.eye, '/privacy'),
           _option(
             context,
             strings.dataCenter,
             LedgerGlyphs.archive,
             '/backups',
+            subtitle: strings.localBackupProfileHint,
           ),
-          _option(context, strings.cloudTitle, LedgerGlyphs.cloud, '/webdav'),
+          _option(
+            context,
+            strings.cloudTitle,
+            LedgerGlyphs.cloud,
+            '/webdav',
+            subtitle: strings.cloudProfileHint,
+          ),
           _option(
             context,
             strings.transferCsv,
@@ -242,7 +214,7 @@ class LiveProfilePage extends ConsumerWidget {
             '/data-exchange',
           ),
         ]),
-        _ProfileGroup(strings.appPreferences, [
+        LedgerSettingsGroup(strings.appPreferences, [
           _option(
             context,
             strings.appearance,
@@ -343,35 +315,6 @@ class _ProfileSummary extends StatelessWidget {
   }
 }
 
-class _ProfileGroup extends StatelessWidget {
-  const _ProfileGroup(this.title, this.rows);
-
-  final String title;
-  final List<Widget> rows;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: LedgerSpace.sm),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SectionHeading(title),
-        LedgerPanel(
-          inset: const EdgeInsets.symmetric(horizontal: LedgerSpace.sm),
-          child: Column(
-            children: [
-              for (final (index, row) in rows.indexed) ...[
-                if (index != 0) const LedgerRule(),
-                row,
-              ],
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
 class AppearanceSettingsPage extends ConsumerWidget {
   const AppearanceSettingsPage({super.key});
 
@@ -381,7 +324,6 @@ class AppearanceSettingsPage extends ConsumerWidget {
     return LedgerScroll(
       heading: PageHeading(
         title: context.strings.appearance,
-        compact: true,
         onBack: () => ledgerBack(context),
       ),
       children: [
@@ -389,38 +331,6 @@ class AppearanceSettingsPage extends ConsumerWidget {
           value: ref.watch(provider),
           retry: () => ref.invalidate(provider),
           builder: (catalog) => AppearanceControls(catalog: catalog),
-        ),
-      ],
-    );
-  }
-}
-
-class RecyclePage extends ConsumerWidget {
-  const RecyclePage({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final strings = context.strings;
-    final provider = ledgerCatalogProvider(strings.localeName);
-    final catalog = ref.watch(provider);
-    return LedgerScroll.slivers(
-      bottomSpace: LedgerSpace.lg,
-      slivers: [
-        SliverToBoxAdapter(
-          child: PageHeading(
-            title: strings.recycleBin,
-            eyebrow: catalog.value?.book.name,
-            onBack: () => ledgerBack(context),
-          ),
-        ),
-        LedgerResult.sliver(
-          value: catalog,
-          retry: () => ref.invalidate(provider),
-          builder: (value) => _Activity(
-            key: ValueKey(value.book.id),
-            catalog: value,
-            deleted: true,
-          ),
         ),
       ],
     );
@@ -438,8 +348,9 @@ class _CatalogPage extends ConsumerWidget {
     final catalog = ref.watch(provider);
     return LedgerScroll(
       bottomSpace: LedgerDock.contentInset(context),
+      heading: PageHeading(title: title),
+      collapsible: true,
       children: [
-        PageHeading(title: title),
         LedgerResult(
           value: catalog,
           retry: () => ref.invalidate(provider),
@@ -484,20 +395,13 @@ class LedgerResult<T> extends StatelessWidget {
   final bool retainOnRefresh;
   final bool _sliver;
 
-  Widget _status(BuildContext context, Widget widget) {
-    final child = TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: LedgerMotion.duration(context, LedgerMotion.quick),
-      curve: LedgerMotion.enter,
-      builder: (context, progress, child) => Opacity(
-        opacity: progress,
-        child: Transform.translate(
-          offset: Offset(0, 4 * (1 - progress)),
-          transformHitTests: false,
-          child: child,
-        ),
+  Widget _status(Widget widget) {
+    final child = Semantics(
+      liveRegion: true,
+      child: LedgerMotionSwap(
+        alignment: AlignmentDirectional.centerStart,
+        child: widget,
       ),
-      child: Semantics(liveRegion: true, child: widget),
     );
     return _sliver ? SliverToBoxAdapter(child: child) : child;
   }
@@ -506,10 +410,12 @@ class LedgerResult<T> extends StatelessWidget {
   Widget build(BuildContext context) => value.when(
     skipLoadingOnReload: retainOnRefresh,
     data: builder,
-    loading: () => _status(context, Text(context.strings.pleaseWait)),
+    loading: () => _status(
+      Text(context.strings.pleaseWait, key: const ValueKey('loading')),
+    ),
     error: (_, _) => _status(
-      context,
       Column(
+        key: const ValueKey('error'),
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(context.strings.loadFailure),
@@ -522,9 +428,8 @@ class LedgerResult<T> extends StatelessWidget {
 }
 
 class _Activity extends ConsumerStatefulWidget {
-  const _Activity({super.key, required this.catalog, this.deleted = false});
+  const _Activity({super.key, required this.catalog});
   final LedgerCatalog catalog;
-  final bool deleted;
 
   @override
   ConsumerState<_Activity> createState() => _ActivityState();
@@ -540,7 +445,6 @@ class _ActivityState extends ConsumerState<_Activity> {
     final provider = ledgerActivityProvider((
       bookId: widget.catalog.book.id,
       before: _boundaries.last,
-      deleted: widget.deleted,
     ));
     return LedgerResult.sliver(
       value: ref.watch(provider),
@@ -576,11 +480,7 @@ class _ActivityState extends ConsumerState<_Activity> {
                         padding: const EdgeInsets.symmetric(
                           vertical: LedgerSpace.sm,
                         ),
-                        child: Text(
-                          widget.deleted
-                              ? strings.recycleEmpty
-                              : strings.entriesEmpty,
-                        ),
+                        child: Text(strings.entriesEmpty),
                       ),
               ),
             ),
@@ -619,7 +519,7 @@ class _ActivityState extends ConsumerState<_Activity> {
                         _ActivityRow(
                           entry: entry,
                           catalog: widget.catalog,
-                          shared: !widget.deleted,
+                          shared: true,
                         ),
                       ],
                     ),
@@ -774,6 +674,7 @@ class _ActivityRow extends StatelessWidget {
     return LedgerOption(
       key: ValueKey(entry.cursor.id),
       coveredBottom: shared ? LedgerDock.contentInset(context) : 0,
+      sharedBackground: colors.surface,
       title: title,
       subtitle: label.isEmpty ? account?.name : label,
       subtitleSuffix: label.isEmpty ? null : account?.name,
@@ -801,30 +702,32 @@ class _ActivityRow extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (amount != null)
-                LedgerMotionAmount(
-                  visibleLedgerMoney(
-                    context,
-                    amount.currency,
-                    BigInt.from(entryDisplayMinor(entry.kind, amount.minor)),
-                    strings.localeName,
-                    positiveSign: positive,
-                  ),
-                  textAlign: TextAlign.end,
-                  animate: !AmountPrivacy.hides(context),
-                  style: LedgerType.amount(
-                    positive
-                        ? colors.positive
-                        : expense
-                        ? colors.warm
-                        : colors.ink,
+                LedgerSharedElement(
+                  LedgerSharedSlot.amount,
+                  child: LedgerMotionAmount(
+                    visibleLedgerMoney(
+                      context,
+                      amount.currency,
+                      BigInt.from(entryDisplayMinor(entry.kind, amount.minor)),
+                      strings.localeName,
+                      positiveSign: positive,
+                    ),
+                    textAlign: TextAlign.end,
+                    animate: !AmountPrivacy.hides(context),
+                    style: LedgerType.amount(
+                      positive
+                          ? colors.positive
+                          : expense
+                          ? colors.warm
+                          : colors.ink,
+                    ),
                   ),
                 ),
             ],
           ),
         ),
       ),
-      onOpen: (origin) =>
-          context.push('/details/${entry.cursor.id}', extra: origin),
+      onOpen: (origin) => openLedgerDetails(context, entry.cursor.id, origin),
     );
   }
 }

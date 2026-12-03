@@ -1,5 +1,8 @@
+import 'package:accounting/app/router/ledger_shared_surface.dart';
+import 'package:accounting/features/ledger/presentation/ledger_details_route.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/design_system/components.dart';
+import 'package:accounting/design_system/settings_controls.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
 import 'package:accounting/design_system/motion_section.dart';
@@ -14,11 +17,9 @@ import 'package:accounting/features/ledger/presentation/activity_filters.dart';
 import 'package:accounting/features/ledger/presentation/activity_list.dart';
 import 'package:accounting/features/ledger/presentation/ledger_format.dart';
 import 'package:accounting/features/ledger/presentation/ledger_pages.dart';
-import 'package:accounting/features/ledger/presentation/management_components.dart';
 import 'package:accounting/features/security/presentation/privacy_scope.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 class ActivityBrowsePage extends ConsumerStatefulWidget {
   const ActivityBrowsePage({
@@ -80,16 +81,14 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
     final catalog = ref.watch(request);
     return LedgerScroll.slivers(
       controller: _scroll,
+      heading: PageHeading(
+        title: strings.browseActivity,
+        onBack: () => ledgerBack(context),
+        eyebrow: (_filter == null ? widget.global : _filter!.bookId == null)
+            ? strings.allBooks
+            : catalog.value?.book.name,
+      ),
       slivers: [
-        SliverToBoxAdapter(
-          child: PageHeading(
-            title: strings.browseActivity,
-            onBack: () => ledgerBack(context),
-            eyebrow: (_filter == null ? widget.global : _filter!.bookId == null)
-                ? strings.allBooks
-                : catalog.value?.book.name,
-          ),
-        ),
         LedgerResult.sliver(
           value: catalog,
           retry: () => ref.invalidate(request),
@@ -170,9 +169,9 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
                     },
                   ),
                   if (filter.bookId != null)
-                    CheckAction(
+                    LedgerSwitch(
                       strings.calendar,
-                      selected: _calendar,
+                      value: _calendar,
                       onChanged: (value) => setState(() => _calendar = value),
                     ),
                   LedgerButton(
@@ -440,13 +439,16 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  LedgerMotionAmount(
-                    contribution == null
-                        ? display
-                        : '${strings.billAmount} · $display',
-                    style: LedgerType.amount(context.tones.ink),
-                    animate: !AmountPrivacy.hides(context),
-                    textAlign: TextAlign.end,
+                  LedgerSharedElement(
+                    LedgerSharedSlot.amount,
+                    child: LedgerMotionAmount(
+                      contribution == null
+                          ? display
+                          : '${strings.billAmount} · $display',
+                      style: LedgerType.amount(context.tones.ink),
+                      animate: !AmountPrivacy.hides(context),
+                      textAlign: TextAlign.end,
+                    ),
                   ),
                   if (contribution != null)
                     Text(
@@ -471,7 +473,7 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
           ),
           onOpen: _bulk
               ? null
-              : (origin) => context.push('/details/$id', extra: origin),
+              : (origin) => openLedgerDetails(context, id, origin),
           onPressed: !_bulk
               ? null
               : () {

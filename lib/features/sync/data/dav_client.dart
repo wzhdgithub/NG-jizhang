@@ -12,11 +12,22 @@ enum DavProblem {
   permission,
   limit,
   offline,
+  dns,
+  timeout,
+  tls,
+  cleanup,
   protocol,
   damaged,
   wifi,
   busy,
 }
+
+enum CloudNetwork { wifi, mobile, vpn, other, offline, unknown }
+
+DavProblem socketProblem(SocketException error) =>
+    error.message.startsWith('Failed host lookup')
+    ? DavProblem.dns
+    : DavProblem.offline;
 
 final class DavFailure implements Exception {
   const DavFailure(this.problem, {this.retryAfter});
@@ -27,14 +38,21 @@ final class DavFailure implements Exception {
 typedef DavCapabilities = ({bool etag, bool conditional, bool move});
 
 final class DavClient {
-  DavClient(this.profile, {HttpClient? client, this.onWifi})
-    : _http = (client ?? HttpClient())
-        ..connectionTimeout = const Duration(seconds: 12)
-        ..maxConnectionsPerHost = 2;
+  DavClient(
+    this.profile, {
+    HttpClient? client,
+    this.onWifi,
+    this.network,
+    this.restrictToWifi = false,
+  }) : _http = (client ?? HttpClient())
+         ..connectionTimeout = const Duration(seconds: 12)
+         ..maxConnectionsPerHost = 2;
 
   final CloudProfile profile;
   final HttpClient _http;
   final Future<bool> Function()? onWifi;
+  final Future<CloudNetwork> Function()? network;
+  final bool restrictToWifi;
   final _collections = <String>{};
   bool _rejectsConditionals = false;
   static const _wait = Duration(seconds: 35);
@@ -42,6 +60,28 @@ final class DavClient {
   static final _segment = RegExp(r'^[a-zA-Z0-9_.-]+$');
 
   void close() => _http.close(force: true);
+
+  Future<void> _checkNetwork() async {
+    final current = await network?.call();
+    if (current == CloudNetwork.offline) {
+      throw const DavFailure(DavProblem.offline);
+    }
+    if ((restrictToWifi && current != CloudNetwork.wifi) ||
+        (profile.wifiOnly && onWifi != null && !await onWifi!())) {
+      throw const DavFailure(DavProblem.wifi);
+    }
+  }
+
+  Stream<List<int>> _checkTransfer(Stream<List<int>> stream) async* {
+    final elapsed = Stopwatch()..start();
+    await for (final chunk in stream) {
+      if (restrictToWifi && elapsed.elapsedMilliseconds >= 250) {
+        await _checkNetwork();
+        elapsed.reset();
+      }
+      yield chunk;
+    }
+  }
 
   Uri _uri(String path, {bool directory = false}) {
     final parts = path.isEmpty ? const <String>[] : path.split('/');
@@ -60,12 +100,11 @@ final class DavClient {
     File? file,
     List<int>? body,
   }) async {
-    if (profile.wifiOnly && onWifi != null && !await onWifi!()) {
-      throw const DavFailure(DavProblem.wifi);
-    }
+    await _checkNetwork();
     HttpClientRequest? request;
     try {
       request = await _http.openUrl(method, url).timeout(_wait);
+      if (restrictToWifi) await _checkNetwork();
       request.followRedirects = false;
       request.headers.set(
         HttpHeaders.authorizationHeader,
@@ -75,7 +114,7 @@ final class DavClient {
       if (file != null) {
         request.contentLength = await file.length();
         await request
-            .addStream(file.openRead())
+            .addStream(_checkTransfer(file.openRead()))
             .timeout(const Duration(minutes: 2));
       } else if (body != null) {
         request.contentLength = body.length;
@@ -84,18 +123,21 @@ final class DavClient {
         request.contentLength = 0;
       }
       return await request.close().timeout(_wait);
-    } on SocketException {
+    } on DavFailure {
       request?.abort();
-      throw const DavFailure(DavProblem.offline);
+      rethrow;
+    } on SocketException catch (error) {
+      request?.abort();
+      throw DavFailure(socketProblem(error));
     } on TimeoutException {
       request?.abort();
-      throw const DavFailure(DavProblem.offline);
+      throw const DavFailure(DavProblem.timeout);
     } on HttpException {
       request?.abort();
-      throw const DavFailure(DavProblem.offline);
-    } on HandshakeException {
-      request?.abort();
       throw const DavFailure(DavProblem.protocol);
+    } on TlsException {
+      request?.abort();
+      throw const DavFailure(DavProblem.tls);
     }
   }
 
@@ -119,7 +161,7 @@ final class DavClient {
         401 => DavProblem.authorization,
         403 => DavProblem.permission,
         413 || 429 || 503 || 507 => DavProblem.limit,
-        408 || 502 || 504 => DavProblem.offline,
+        408 || 504 => DavProblem.timeout,
         _ => DavProblem.protocol,
       }, retryAfter: _retry(response));
 
@@ -210,7 +252,7 @@ final class DavClient {
     final output = await target.open(mode: FileMode.writeOnly);
     try {
       var received = 0;
-      await for (final chunk in response.timeout(_wait)) {
+      await for (final chunk in _checkTransfer(response.timeout(_wait))) {
         received += chunk.length;
         if (received > maxBytes) throw const DavFailure(DavProblem.limit);
         await output.writeFrom(chunk);
@@ -263,6 +305,7 @@ final class DavClient {
     await ensure(probe);
     final source = '$probe/source';
     final target = '$probe/target';
+    var verified = false;
     try {
       var first = await _send(
         'PUT',
@@ -309,17 +352,34 @@ final class DavClient {
         bytes.addAll(chunk);
       }
       if (bytes.singleOrNull != 76) throw const DavFailure(DavProblem.damaged);
+      verified = true;
       return (etag: etag || readEtag, conditional: conditional, move: moved);
     } finally {
-      // Only the generated test collection is removed.
       try {
         await _check(await _send('DELETE', _uri(probe, directory: true)), {
           200,
           204,
           404,
         });
-      } catch (_) {
-        // Read/write may be granted separately from deletion.
+      } on DavFailure catch (failure) {
+        // Keep the primary failure if verification also failed.
+        if (verified) {
+          if (failure.problem == DavProblem.offline ||
+              failure.problem == DavProblem.timeout) {
+            try {
+              await _check(
+                await _send('DELETE', _uri(probe, directory: true)),
+                {200, 204, 404},
+              );
+            } on Exception {
+              throw const DavFailure(DavProblem.cleanup);
+            }
+          } else {
+            throw const DavFailure(DavProblem.cleanup);
+          }
+        }
+      } on Exception {
+        if (verified) throw const DavFailure(DavProblem.cleanup);
       }
     }
   }

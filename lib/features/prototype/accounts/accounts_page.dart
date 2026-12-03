@@ -15,8 +15,9 @@ class AccountsPage extends StatelessWidget {
     final colors = context.tones;
     return LedgerScroll(
       bottomSpace: LedgerDock.contentInset(context),
+      collapsible: true,
+      heading: PageHeading(title: strings.assets, eyebrow: strings.previewData),
       children: [
-        PageHeading(title: strings.assets, eyebrow: strings.previewData),
         DecoratedBox(
           decoration: BoxDecoration(
             color: colors.balance,
@@ -118,12 +119,12 @@ class AccountDetailsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LedgerScroll(
+    heading: PageHeading(
+      title: context.strings.accountDetails,
+      eyebrow: context.strings.previewData,
+      onBack: context.pop,
+    ),
     children: [
-      PageHeading(
-        title: context.strings.accountDetails,
-        eyebrow: context.strings.previewData,
-        onBack: context.pop,
-      ),
       Text(
         account.label(context.strings),
         style: LedgerType.section(context.tones.ink),
