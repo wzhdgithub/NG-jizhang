@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:accounting/app/router/ledger_transition.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/ledger/application/ledger_view_models.dart';
@@ -32,34 +30,12 @@ Future<void> openLedgerDetails(
   final route = ModalRoute.of(context);
   if (route == null || !route.isCurrent || _opening[route] == true) return;
   _opening[route] = true;
-  final router = GoRouter.of(context);
-  final location = router.routerDelegate.currentConfiguration;
-  final container = ProviderScope.containerOf(context, listen: false);
-  ProviderSubscription<AsyncValue<LedgerDetailData?>>? subscription;
   try {
-    LedgerTransitionOrigin? launch;
-    if (origin != null && LedgerMotion.enabled(context)) {
-      final provider = ledgerDetailDataProvider(id);
-      subscription = container.listen(provider, (_, _) {});
-      try {
-        final data = await container
-            .read(provider.future)
-            .timeout(const Duration(milliseconds: 120));
-        if (data != null && origin.available) {
-          launch = origin;
-        }
-      } catch (_) {
-        // The destination owns loading and retry when the read is slow or fails.
-      }
-    }
-    if (context.mounted &&
-        route.isCurrent &&
-        router.routerDelegate.currentConfiguration == location) {
-      unawaited(router.push<void>('/details/$id', extra: launch));
-      await WidgetsBinding.instance.endOfFrame;
-    }
+    final launch = origin?.available == true && LedgerMotion.enabled(context)
+        ? origin
+        : null;
+    await context.push<void>('/details/$id', extra: launch);
   } finally {
-    subscription?.close();
     _opening[route] = null;
   }
 }

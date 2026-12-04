@@ -57,6 +57,11 @@ class _LedgerShellState extends State<LedgerShell> {
     final duration = LedgerMotion.duration(context, LedgerMotion.standard);
     final dockBottom = padding.bottom + LedgerSpace.md;
     final dockHeight = LedgerDock.heightOf(context);
+    final dock = LedgerDock(
+      index: navigation.currentIndex,
+      onSelected: navigation.goBranch,
+      onEntry: _openEntry,
+    );
     return TweenAnimationBuilder<double>(
       tween: Tween(end: keyboard == 0 ? 1 : 0),
       duration: duration,
@@ -93,21 +98,17 @@ class _LedgerShellState extends State<LedgerShell> {
                     alignment: Alignment.bottomCenter,
                     child: Offstage(
                       offstage: !visible,
-                      child: ExcludeFocus(
-                        excluding: !interactive,
-                        child: ExcludeSemantics(
+                      child: TickerMode(
+                        enabled: visible,
+                        child: ExcludeFocus(
                           excluding: !interactive,
-                          child: IgnorePointer(
-                            ignoring: !interactive,
-                            child: FractionalTranslation(
-                              translation: Offset(0, travel),
-                              child: Opacity(
-                                opacity: progress,
-                                child: LedgerDock(
-                                  index: navigation.currentIndex,
-                                  onSelected: navigation.goBranch,
-                                  onEntry: _openEntry,
-                                ),
+                          child: ExcludeSemantics(
+                            excluding: !interactive,
+                            child: IgnorePointer(
+                              ignoring: !interactive,
+                              child: FractionalTranslation(
+                                translation: Offset(0, travel),
+                                child: Opacity(opacity: progress, child: dock),
                               ),
                             ),
                           ),
