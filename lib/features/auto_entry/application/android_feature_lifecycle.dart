@@ -21,6 +21,7 @@ class _AndroidFeatureLifecycleState
     with WidgetsBindingObserver {
   bool _reading = false;
   bool _again = false;
+  String? _pendingLaunch;
 
   @override
   void initState() {
@@ -64,10 +65,14 @@ class _AndroidFeatureLifecycleState
     try {
       do {
         _again = false;
-        final action = await androidFeatureChannel.invokeMethod<String>(
+        final deferred = _pendingLaunch;
+        _pendingLaunch ??= await androidFeatureChannel.invokeMethod<String>(
           'takeLaunch',
         );
-        if (mounted && action != null) {
+        if (!_ready) break;
+        final action = _pendingLaunch;
+        _pendingLaunch = null;
+        if (action != null) {
           // Native targets are an explicit enum. System input cannot set routes or amounts.
           final router = ref.read(appRouterProvider);
           final path = router.state.matchedLocation;
@@ -82,6 +87,7 @@ class _AndroidFeatureLifecycleState
               router.go('/assets');
           }
         }
+        if (deferred != null) _again = true;
         if (_ready) await ref.read(androidFeaturesProvider).receive();
       } while (_again && _ready);
     } catch (_) {
@@ -110,9 +116,12 @@ class _AndroidFeatureLifecycleState
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(privacyControllerProvider, (_, current) {
-      if (current.value?.locked == false) unawaited(_refresh());
-    });
+    ref.listen(
+      privacyControllerProvider.select((state) => state.value?.locked),
+      (_, locked) {
+        if (locked == false) unawaited(_refresh());
+      },
+    );
     ref.listen(catalogRevisionProvider, (_, _) => unawaited(_credit()));
     return widget.child;
   }

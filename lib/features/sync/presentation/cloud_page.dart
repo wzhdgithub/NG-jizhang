@@ -616,7 +616,6 @@ class _CloudPageState extends ConsumerState<CloudPage> {
   void _refreshLedger() {
     if (!mounted) return;
     refreshReplacedLedger(ref);
-    ref.read(extensionRevisionProvider.notifier).changed();
   }
 
   void _report(String text) {

@@ -643,6 +643,19 @@ Kotlin 的 `:app:testDebugUnitTest --offline` 共 7 项通过，其中 2 项覆�
 - 全局交互。路由表、共享页头、键盘视口、选择弹层、快记、账务管理和设置流程按源码复核。`flutter analyze --no-pub` 和 23 项页面、键盘和窄屏、快记草稿、导入导出主机测试通过。
 - Android 15 模拟器 `emulator-5574` 以 `--no-uninstall --no-enable-impeller --dart-define=ACCOUNTING_SETTINGS_SANDBOX=true` 执行 `integration_test/release_suite.dart`，12/12。孤立测试包与临时账本，核对 27 张浅色、暗色、折叠页头和设置路由截图。
 - 动效与性能。组件级动效与导航 21 项通过。离线 Gradle `:app:assembleProfile` 构建隔离的 arm64 性能包，Redmi K20 Pro 90 Hz 实机覆盖首页、详情、底栏拖选、快记、返回及滚动。SurfaceFlinger 保留的 126 个实际呈现时间中，123 个小于 100 ms 的相邻间隔 P95 为 11.12 ms。记录只覆盖合成账本上的短样本。采集方法无法分离 Flutter 构建和光栅阶段，未据此宣称性能提升。产物与截图位于 `build/full-audit/`。
+
+### 0.1.1 最终回归
+
+| 检查 | 结果 |
+| --- | --- |
+| `dart format --output=none --set-exit-if-changed lib test integration_test tool`、`flutter analyze --no-pub` 和 `git diff --check` | 通过。 |
+| `flutter test --no-pub --reporter expanded` | 131 项通过，2 项私有样本跳过。 |
+| `flutter test --no-pub --reporter expanded tool/release_stress_test.dart` | 十万笔合成账单通过。全量分页、修改、加密导出、错口令回滚及第二库迁移通过。 |
+| `gradlew.bat -p android :app:testDebugUnitTest --offline`、`node --test test/release_manifest_test.mjs` | 8 项 Android 原生测试及 1 项清单测试通过。 |
+| `flutter test --no-pub --no-uninstall --no-enable-impeller --dart-define=ACCOUNTING_SETTINGS_SANDBOX=true -d ab8a0317 integration_test/release_suite.dart` | Redmi K20 Pro / Android 14，12/12。使用 `settingsqa` 测试包和临时账本。 |
+| `flutter build apk --debug --no-pub`、`flutter build apk --release --no-pub` | 均指定 `android-arm,android-arm64,android-x64` 构建，通过 16 KiB APK 对齐检查。本地 Release 为未签名候选，106,563,892 字节，版本 `0.1.1+2`，包名 `dev.localfinance.accounting`，最低 API 24。产物在 `build/full-audit/`。 |
+
+实体 WebDAV、长期同步运行、真实支付通知、低质量 OCR 样本、不同厂商后台策略与更多刷新率未在本轮覆盖。损坏的远端数据包会按现有协议停止当前同步轮次。Gradle 报告未来版本的弃用提示，当前锁定版本构建通过。
 | 应用内检查 | 隔离模拟器在缺少可用 DNS 时能提示连接失败。恢复本机 DNS 后，用正式 APK 在关于页访问公开清单，显示「You're up to date」。证据为 `official-apk-update-check.png`。 |
 
 实体 Redmi K20 Pro 仍处于安全锁屏，本轮安装及公开更新检查证据来自 Android 15 模拟器。

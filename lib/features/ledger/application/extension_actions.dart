@@ -23,10 +23,6 @@ class RecurringScheduleProblem extends Notifier<bool> {
   void report(bool failed) => state = failed;
 }
 
-final extensionRevisionProvider = NotifierProvider<LedgerRevision, int>(
-  LedgerRevision.new,
-);
-
 final templatesProvider = FutureProvider.autoDispose
     .family<List<StoredEntryPreset>, String>((ref, book) {
       ref.watch(extensionRevisionProvider);

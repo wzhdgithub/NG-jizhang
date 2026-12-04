@@ -118,7 +118,7 @@ class _RecurringLifecycleState extends ConsumerState<_RecurringLifecycle>
       if (!mounted) return;
       if (call.method == 'refreshLedger') {
         refreshReplacedLedger(ref);
-        await _refresh();
+        await _refresh(refreshExternal: false);
       }
       if (call.method == 'refreshBackups') {
         ref.invalidate(backupHistoryProvider);
@@ -135,12 +135,12 @@ class _RecurringLifecycleState extends ConsumerState<_RecurringLifecycle>
     }
   }
 
-  Future<void> _refresh() async {
+  Future<void> _refresh({bool refreshExternal = true}) async {
     if (!mounted) return;
     try {
       await ref
           .read(extensionActionsProvider)
-          .runRecurring(refreshExternal: true);
+          .runRecurring(refreshExternal: refreshExternal);
     } catch (_) {
       // Future launches and the scheduled Android job retry independently.
     }

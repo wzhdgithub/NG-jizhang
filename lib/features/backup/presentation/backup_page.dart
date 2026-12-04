@@ -257,7 +257,6 @@ class _BackupPageState extends ConsumerState<BackupPage> {
   Future<void> _didReplaceLedger() async {
     if (!mounted) return;
     refreshReplacedLedger(ref);
-    ref.read(extensionRevisionProvider.notifier).changed();
     ref.invalidate(backupHistoryProvider);
     await ref.read(extensionActionsProvider).runRecurring();
   }

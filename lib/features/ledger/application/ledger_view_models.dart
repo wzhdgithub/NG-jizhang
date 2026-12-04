@@ -52,6 +52,9 @@ final ledgerCatalogProvider = FutureProvider.family<LedgerCatalog, String>((
 final ledgerRevisionProvider = NotifierProvider<LedgerRevision, int>(
   LedgerRevision.new,
 );
+final extensionRevisionProvider = NotifierProvider<LedgerRevision, int>(
+  LedgerRevision.new,
+);
 
 class LedgerRevision extends Notifier<int> {
   @override

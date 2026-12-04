@@ -86,11 +86,12 @@ class _UpdateLifecycleState extends ConsumerState<UpdateLifecycle>
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(privacyControllerProvider, (_, _) {
-      if (_pending) {
-        WidgetsBinding.instance.addPostFrameCallback((_) => _offer());
-      }
-    });
+    ref.listen(
+      privacyControllerProvider.select((state) => state.value?.locked),
+      (_, locked) {
+        if (locked == false) _routeChanged();
+      },
+    );
     return widget.child;
   }
 

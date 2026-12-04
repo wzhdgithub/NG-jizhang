@@ -88,4 +88,5 @@ Future<int?> nextForegroundMaintenance(
 void refreshReplacedLedger(WidgetRef ref) {
   ref.read(ledgerRevisionProvider.notifier).changed();
   ref.read(catalogRevisionProvider.notifier).changed();
+  ref.read(extensionRevisionProvider.notifier).changed();
 }
