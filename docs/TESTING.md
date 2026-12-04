@@ -761,3 +761,17 @@ Debug 的多 ABI Flutter 调试引擎占约 109.63 MB，压缩后的 Dart 内核
 - `python tool/verify_release_payloads.py <通用 APK> <ARM64 APK> <ARMv7 APK> <x86_64 APK>` 对现有 Release 候选通过。各独立安装包 47 项功能内容与通用包对应条目一致，包括 DEX、Dart AOT、字体、Flutter 着色器、OCR 模型、SQLite 和各自的 OCR 原生库。ARM64 的 NativeAssetsManifest 仅列出本架构，SQLite 的映射一致。移除 OCR 检测模型的测试包按预期被拒绝。
 - 合并 Manifest 对照一致。ARM64 压缩原生库安装包要求系统解压 JNI，其他属性一致。该项对照和 APK 内容对照均已纳入正式工作流，适用于签名后的实际发行文件。
 - Android 15 已实际覆盖安装并离线识图 x86_64 包和经转译运行的 ARM64 压缩包。当前设备不支持 ARMv7，该版本的结论来自包内容对照。
+
+## v0.1.3 正式发行
+
+2026-12-05（北京时间）。正式标签指向 `5b4aae7`，稳定频道提交 `b14ffb2`。Linux 发行工作流通过主机分析、测试、官方签名、四包 Manifest 及功能内容对照、匿名回读通用包，并推广稳定清单。 [Actions](https://github.com/wzhdgithub/NG-jizhang/actions/runs/47376245060)
+
+| 公开文件 | 签名 APK 字节 |
+| --- | ---: |
+| `ng-jizhang-arm64-v8a.apk` | 44,763,645 |
+| `ng-jizhang-armeabi-v7a.apk` | 69,029,299 |
+| `ng-jizhang-x86_64.apk` | 120,974,536 |
+| `ng-jizhang.apk` | 237,154,552 |
+
+- 公开 Release 的四个 SHA-256 校验文件与 GitHub 资产摘要相符。用原发行公钥复验 Ed25519 清单。版本为 `0.1.3+4`，通用 APK 的摘要、字节数、下载地址及公告与公开 Release 一致。 [正式发行](https://github.com/wzhdgithub/NG-jizhang/releases/tag/v0.1.3) · [签名清单](https://raw.githubusercontent.com/wzhdgithub/NG-jizhang/updates/stable.json)
+- Android 17 / API 37 隔离模拟器报告 `getconf PAGE_SIZE=16384`。通用包和 x86_64 独立候选以 x86_64 打开账本，ARM64 候选以 `primaryCpuAbi=arm64-v8a` 转译运行。两个分架构候选在飞行模式下均识别出同一张合成小票的 29.80 元和 10:32。切换模拟器至三键导航后绕过系统合成器的区域采样异常。运行证据位于 `build/release-v0.1.3/`。ARMv7 仍待设备运行验证。
