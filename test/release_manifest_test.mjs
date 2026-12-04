@@ -23,6 +23,10 @@ test('release metadata matches the signed APK and rejects rollback, tampering an
     fixture('ng-jizhang.apk', 'synthetic APK bytes');
     fixture('badging.txt', badging);
     fixture('notes.md', 'Synthetic release notes');
+    for (const abi of ['arm64-v8a', 'armeabi-v7a', 'x86_64']) {
+      fixture(`ng-jizhang-${abi}.apk`, `synthetic APK for ${abi}`);
+      fixture(`badging-${abi}.txt`, badging + `native-code: '${abi}' \n`);
+    }
     const envelope = await createManifest(args);
     const manifest = verifyManifest(envelope, env.UPDATE_PUBLIC_KEY);
     assert.equal(manifest.versionCode, 2);
@@ -30,6 +34,11 @@ test('release metadata matches the signed APK and rejects rollback, tampering an
     assert.equal(manifest.sha256, await hashFile(join(directory, 'ng-jizhang.apk')));
     assert.equal(manifest.forceUpdate, false);
     assert.deepEqual(manifest.fallbackApkUrls, []);
+    assert.deepEqual(Object.keys(manifest.apkVariants), ['arm64-v8a', 'armeabi-v7a', 'x86_64']);
+    const arm64 = manifest.apkVariants['arm64-v8a'];
+    assert.equal(arm64.apkUrl, 'https://github.com/wzhdgithub/NG-jizhang/releases/download/v0.2.0/ng-jizhang-arm64-v8a.apk');
+    assert.equal(arm64.sha256, await hashFile(join(directory, 'ng-jizhang-arm64-v8a.apk')));
+    assert.equal(arm64.apkBytes, 'synthetic APK for arm64-v8a'.length);
     assert.equal(await createManifest({ ...args, previous: envelope }), envelope);
     assert.throws(() => verifyManifest(JSON.stringify({ ...JSON.parse(envelope), payload: 'YWx0ZXJlZA==' }),
       env.UPDATE_PUBLIC_KEY), /invalid signature/);
@@ -40,6 +49,12 @@ test('release metadata matches the signed APK and rejects rollback, tampering an
     await assert.rejects(createManifest({ ...args, env: { ...env, UPDATE_PRIVATE_KEY: other } }), /do not match/);
     await assert.rejects(createManifest({ ...args, env: { ...env, APK_FALLBACK_URLS: '["http://localhost/apk"]' } }),
       /HTTPS/);
+    fixture('badging-arm64-v8a.txt', badging + "native-code: 'armeabi-v7a'\n");
+    await assert.rejects(createManifest(args), /metadata does not match release ABI/);
+    fixture('badging-arm64-v8a.txt', badging + "native-code: 'arm64-v8a'\n");
+    fixture('ng-jizhang-arm64-v8a.apk', 'changed variant APK bytes');
+    await assert.rejects(createManifest({ ...args, previous: envelope }), /must increase/);
+    fixture('ng-jizhang-arm64-v8a.apk', 'synthetic APK for arm64-v8a');
     fixture('ng-jizhang.apk', 'changed APK bytes');
     await assert.rejects(createManifest({ ...args, previous: envelope }), /must increase/);
   } finally {

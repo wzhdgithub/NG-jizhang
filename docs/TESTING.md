@@ -775,3 +775,9 @@ Debug 的多 ABI Flutter 调试引擎占约 109.63 MB，压缩后的 Dart 内核
 
 - 公开 Release 的四个 SHA-256 校验文件与 GitHub 资产摘要相符。用原发行公钥复验 Ed25519 清单。版本为 `0.1.3+4`，通用 APK 的摘要、字节数、下载地址及公告与公开 Release 一致。 [正式发行](https://github.com/wzhdgithub/NG-jizhang/releases/tag/v0.1.3) · [签名清单](https://raw.githubusercontent.com/wzhdgithub/NG-jizhang/updates/stable.json)
 - Android 17 / API 37 隔离模拟器报告 `getconf PAGE_SIZE=16384`。通用包和 x86_64 独立候选以 x86_64 打开账本，ARM64 候选以 `primaryCpuAbi=arm64-v8a` 转译运行。两个分架构候选在飞行模式下均识别出同一张合成小票的 29.80 元和 10:32。切换模拟器至三键导航后绕过系统合成器的区域采样异常。运行证据位于 `build/release-v0.1.3/`。ARMv7 仍待设备运行验证。
+
+## v0.1.4 应用内分架构更新
+
+- 回环 HTTPS 回归验证签名清单按设备 ABI 优先级选包，兼容通用清单并清理不匹配的续传缓存。ARM64 合成下载只保存独立包，冷启动从缓存恢复相同选择。变造清单、修改同一版本的 ABI 包和非 HTTPS 地址均被拒绝。
+- `node --test test/release_manifest_test.mjs` 通过。清单分别签名通用和三个独立安装包的实际摘要、体积和地址。覆盖 ABI 标签不匹配，以及同一构建号替换通用包或独立包被拒绝。
+- 更新专项 Dart 测试、静态分析、Debug APK 构建和 Kotlin 单测通过。`0.1.3` 与更早的客户端仍读取清单中的通用包地址。旧版用户可以通过同签名独立 APK 覆盖安装跨过这一次通用包下载。

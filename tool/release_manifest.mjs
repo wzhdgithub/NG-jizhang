@@ -54,15 +54,33 @@ export async function hashFile(path) {
   return hash.digest('hex');
 }
 
+const releaseAbis = ['arm64-v8a', 'armeabi-v7a', 'x86_64'];
+
+async function readArtifact(directory, releaseUrl, name, fallbackApkUrls = []) {
+  const file = directory + '/' + name;
+  const apkBytes = statSync(file).size;
+  if (apkBytes < 1 || apkBytes > 512 * 1024 * 1024) fail('Invalid APK size');
+  return {
+    apkUrl: validateUrl(releaseUrl + '/' + name),
+    fallbackApkUrls: fallbackApkUrls.map(validateUrl),
+    apkBytes,
+    sha256: await hashFile(file),
+  };
+}
+
+function sameVariants(before, after) {
+  return Object.keys(before).length === Object.keys(after).length &&
+    Object.entries(after).every(([abi, target]) => before[abi]?.sha256 === target.sha256);
+}
+
 export async function createManifest({ directory, tag, repository, publishedAt, previous, env }) {
-  const apk = directory + '/ng-jizhang.apk';
+  const releaseUrl = 'https://github.com/' + repository + '/releases/download/' + tag;
   const meta = parseApk(readFileSync(directory + '/badging.txt', 'utf8'), tag);
-  const digest = await hashFile(apk);
-  const apkBytes = statSync(apk).size;
   const notes = readFileSync(directory + '/notes.md', 'utf8').trim();
   const date = new Date(publishedAt);
-  if (!Number.isFinite(date.valueOf()) || !notes || notes.length > 16000 ||
-      apkBytes < 1 || apkBytes > 512 * 1024 * 1024) fail('Invalid release notes, date or APK size');
+  if (!Number.isFinite(date.valueOf()) || !notes || notes.length > 16000) {
+    fail('Invalid release notes or date');
+  }
   const minimum = Number(env.MINIMUM_SUPPORTED_VERSION_CODE || '1');
   const force = env.FORCE_UPDATE || 'false';
   if (!Number.isInteger(minimum) || minimum < 1 || minimum > meta.versionCode ||
@@ -73,10 +91,22 @@ export async function createManifest({ directory, tag, repository, publishedAt, 
     if (source) validateUrl(source);
   }
 
+  const universal = await readArtifact(directory, releaseUrl, 'ng-jizhang.apk', fallback);
+  const apkVariants = {};
+  for (const abi of releaseAbis) {
+    const badging = readFileSync(directory + '/badging-' + abi + '.txt', 'utf8');
+    const variant = parseApk(badging, tag);
+    if (variant.versionCode !== meta.versionCode || variant.minimumAndroidApi !== meta.minimumAndroidApi ||
+        /^native-code: *(.*)$/m.exec(badging)?.[1].trim() !== "'" + abi + "'") {
+      fail('APK metadata does not match release ABI: ' + abi);
+    }
+    apkVariants[abi] = await readArtifact(directory, releaseUrl, 'ng-jizhang-' + abi + '.apk');
+  }
   if (previous) {
     const old = verifyManifest(previous, env.UPDATE_PUBLIC_KEY);
     if (old.versionCode > meta.versionCode ||
-        (old.versionCode === meta.versionCode && (old.sha256 !== digest || old.versionName !== meta.versionName))) {
+        (old.versionCode === meta.versionCode && (old.sha256 !== universal.sha256 ||
+          old.versionName !== meta.versionName || !sameVariants(old.apkVariants ?? {}, apkVariants)))) {
       fail('Release versionCode must increase for a different APK');
     }
   }
@@ -84,9 +114,7 @@ export async function createManifest({ directory, tag, repository, publishedAt, 
   const manifest = {
     schemaVersion: 1, channel: 'stable', ...meta,
     publishedAt: date.toISOString(), releaseNotes: notes,
-    apkUrl: validateUrl('https://github.com/' + repository + '/releases/download/' + tag + '/ng-jizhang.apk'),
-    fallbackApkUrls: fallback.map(validateUrl),
-    apkBytes, sha256: digest, minimumSupportedVersionCode: minimum, forceUpdate: force === 'true',
+    ...universal, apkVariants, minimumSupportedVersionCode: minimum, forceUpdate: force === 'true',
   };
   const key = createPrivateKey(env.UPDATE_PRIVATE_KEY);
   const publicKey = createPublicKey(key).export({ format: 'jwk' });

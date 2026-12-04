@@ -12,6 +12,7 @@ typedef AppIdentity = ({
   String package,
   int minimumSdk,
   int sdk,
+  List<String> supportedAbis,
 });
 
 class AndroidUpdate {
@@ -29,6 +30,8 @@ class AndroidUpdate {
       package: data['package'] as String,
       minimumSdk: data['minimumSdk'] as int,
       sdk: data['sdk'] as int,
+      supportedAbis:
+          (data['supportedAbis'] as List?)?.cast<String>() ?? const [],
     );
   }
 

@@ -106,6 +106,7 @@ internal fun appearanceBridge(activity: MainActivity, messenger: BinaryMessenger
                             "version" to info.versionName,
                             "name" to activity.applicationInfo.loadLabel(manager).toString(),
                             "sdk" to Build.VERSION.SDK_INT,
+                            "supportedAbis" to Build.SUPPORTED_ABIS.toList(),
                             "build" to code,
                             "package" to activity.packageName,
                             "minimumSdk" to activity.applicationInfo.minSdkVersion,

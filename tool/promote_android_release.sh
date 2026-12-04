@@ -21,12 +21,15 @@ if [[ "${1:-}" == preflight ]]; then
     exit 0
 fi
 
-download "$url/ng-jizhang.apk" "$RELEASE_DIR/ng-jizhang.apk"
-download "$url/ng-jizhang.apk.sha256" "$RELEASE_DIR/ng-jizhang.apk.sha256"
-expected=$(cut -d ' ' -f 1 "$RELEASE_DIR/ng-jizhang.apk.sha256")
+for abi in '' arm64-v8a armeabi-v7a x86_64; do
+    apk="ng-jizhang${abi:+-$abi}.apk"
+    download "$url/$apk" "$RELEASE_DIR/$apk"
+    download "$url/$apk.sha256" "$RELEASE_DIR/$apk.sha256"
+    expected=$(cut -d ' ' -f 1 "$RELEASE_DIR/$apk.sha256")
+    [[ "$(sha256sum "$RELEASE_DIR/$apk" | cut -d ' ' -f 1)" == "$expected" ]]
+    bash tool/verify_release_apk.sh "$abi"
+done
 actual=$(sha256sum "$RELEASE_DIR/ng-jizhang.apk" | cut -d ' ' -f 1)
-[[ "$expected" == "$actual" ]]
-bash tool/verify_release_apk.sh
 gh release view "$TAG" --json publishedAt,isDraft,isPrerelease,body > "$RELEASE_DIR/release.json"
 published=$(jq -r 'select(.isDraft == false and .isPrerelease == false).publishedAt // empty' \
     "$RELEASE_DIR/release.json")

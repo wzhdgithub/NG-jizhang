@@ -131,7 +131,11 @@ class UpdateController extends Notifier<UpdateState> {
         await _prepareDownload();
         if ((await _prefs)['envelope'] case final String envelope) {
           final identity = await ref.read(appIdentityProvider.future);
-          final cached = await _source.verify(envelope, identity.package);
+          final cached = await _source.verify(
+            envelope,
+            identity.package,
+            supportedAbis: identity.supportedAbis,
+          );
           await _pruneDownload(cached, identity.build);
         }
       } catch (_) {
@@ -221,7 +225,11 @@ class UpdateController extends Notifier<UpdateState> {
       UpdateManifest? cached;
       if (prefs['envelope'] case final String envelope) {
         try {
-          cached = await _source.verify(envelope, identity.package);
+          cached = await _source.verify(
+            envelope,
+            identity.package,
+            supportedAbis: identity.supportedAbis,
+          );
         } on UpdateException {
           // Expired trust configuration or a bad cache is refreshed from HTTPS.
         }
@@ -247,7 +255,11 @@ class UpdateController extends Notifier<UpdateState> {
       if (manifest == null) {
         _usedCache = false;
         await _saveCache(prefs, {'lastAttempt': now, 'lastSuccess': false});
-        final result = await _source.fetch(identity.package, previous: cached);
+        final result = await _source.fetch(
+          identity.package,
+          previous: cached,
+          supportedAbis: identity.supportedAbis,
+        );
         manifest = result.manifest;
         await _saveCache(prefs, {
           'envelope': result.envelope,

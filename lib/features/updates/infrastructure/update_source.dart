@@ -39,7 +39,11 @@ class UpdateSource {
   final UpdateTransport transport;
   static const envelopeLimit = 128 * 1024;
 
-  Future<UpdateManifest> verify(String envelope, String applicationId) async {
+  Future<UpdateManifest> verify(
+    String envelope,
+    String applicationId, {
+    List<String> supportedAbis = const [],
+  }) async {
     List<int> key;
     try {
       key = base64Decode(publicKey);
@@ -68,7 +72,10 @@ class UpdateSource {
     } catch (_) {
       throw const UpdateException(UpdateIssue.configuration);
     }
-    final manifest = UpdateManifest.decode(payload);
+    final manifest = UpdateManifest.decode(
+      payload,
+      supportedAbis: supportedAbis,
+    );
     if (manifest.channel != channel || manifest.packageName != applicationId) {
       throw const UpdateException(UpdateIssue.configuration);
     }
@@ -78,6 +85,7 @@ class UpdateSource {
   Future<({String envelope, UpdateManifest manifest})> fetch(
     String applicationId, {
     UpdateManifest? previous,
+    List<String> supportedAbis = const [],
   }) async {
     if (publicKey.isEmpty) {
       throw const UpdateException(UpdateIssue.unconfigured);
@@ -92,11 +100,15 @@ class UpdateSource {
         }
         transport.requireIdentity(response);
         final envelope = await _read(response).timeout(transport.timeout);
-        final manifest = await verify(envelope, applicationId);
+        final manifest = await verify(
+          envelope,
+          applicationId,
+          supportedAbis: supportedAbis,
+        );
         if (previous != null &&
             (manifest.versionCode < previous.versionCode ||
                 (manifest.versionCode == previous.versionCode &&
-                    manifest.sha256 != previous.sha256))) {
+                    !manifest.samePackages(previous)))) {
           throw const UpdateException(UpdateIssue.untrusted);
         }
         return (envelope: envelope, manifest: manifest);

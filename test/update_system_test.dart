@@ -6,6 +6,7 @@ import 'package:accounting/features/updates/application/update_controller.dart';
 import 'package:accounting/features/updates/domain/update_manifest.dart';
 import 'package:accounting/features/updates/infrastructure/android_update.dart';
 import 'package:accounting/features/updates/infrastructure/update_download.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -100,6 +101,107 @@ void main() {
       } finally {
         release.complete();
       }
+    },
+  );
+
+  test(
+    'downloads the preferred ABI and removes a stale universal partial',
+    () async {
+      final compact = List<int>.filled(4096, 52);
+      fixture.mirror = compact;
+      final digest = sha256.convert(compact).toString();
+      final oldPartial = File.fromUri(
+        directory.uri.resolve('${sha256.convert(fixture.apk)}.part.apk'),
+      );
+      await oldPartial.writeAsBytes([1, 2, 3]);
+      final payload = fixture.payload()
+        ..['apkVariants'] = {
+          'arm64-v8a': {
+            'apkUrl': fixture.url('mirror'),
+            'fallbackApkUrls': <String>[],
+            'apkBytes': compact.length,
+            'sha256': digest,
+          },
+          'armeabi-v7a': {
+            'apkUrl': fixture.url('apk'),
+            'fallbackApkUrls': <String>[],
+            'apkBytes': fixture.apk.length,
+            'sha256': sha256.convert(fixture.apk).toString(),
+          },
+        };
+      fixture.primary = await fixture.sign(payload);
+      final platform = _Platform(
+        directory,
+        {},
+        supportedAbis: ['arm64-v8a', 'armeabi-v7a'],
+      );
+      final container = _container(fixture, platform);
+      addTearDown(container.dispose);
+      final controller = container.read(updateControllerProvider.notifier);
+      await controller.checkManually();
+      expect(
+        container.read(updateControllerProvider).update!.bytes,
+        compact.length,
+      );
+      expect(await oldPartial.exists(), isFalse);
+      await controller.download();
+      expect(container.read(updateControllerProvider).phase, UpdatePhase.ready);
+      expect(platform.verified, compact);
+      expect(
+        (await directory.list().toList()).single.uri.pathSegments.last,
+        '$digest.apk',
+      );
+
+      final legacy = await fixture.source().verify(fixture.primary!, package);
+      expect(legacy.bytes, fixture.apk.length);
+      final preferred = await fixture.source().verify(
+        fixture.primary!,
+        package,
+        supportedAbis: ['unsupported', 'armeabi-v7a', 'arm64-v8a'],
+      );
+      expect(preferred.bytes, fixture.apk.length);
+      final cached = _container(fixture, platform);
+      addTearDown(cached.dispose);
+      await cached.read(updateControllerProvider.notifier).startup();
+      expect(cached.read(updateControllerProvider).update!.sha256, digest);
+      expect(fixture.manifestRequests, 1);
+    },
+  );
+
+  test(
+    'rejects unsigned variant changes and same-version variant replacement',
+    () async {
+      final target = {
+        'apkUrl': fixture.url('mirror'),
+        'fallbackApkUrls': <String>[],
+        'apkBytes': 1,
+        'sha256': 'a' * 64,
+      };
+      final payload = fixture.payload()..['apkVariants'] = {'x86_64': target};
+      final envelope = await fixture.sign(payload);
+      final source = fixture.source();
+      final previous = await source.verify(
+        envelope,
+        package,
+        supportedAbis: ['x86_64'],
+      );
+      target['sha256'] = 'b' * 64;
+      final tampered = jsonDecode(envelope) as Map<String, dynamic>
+        ..['payload'] = base64Encode(utf8.encode(jsonEncode(payload)));
+      await expectLater(
+        source.verify(jsonEncode(tampered), package),
+        issue(UpdateIssue.untrusted),
+      );
+      fixture.primary = await fixture.sign(payload);
+      await expectLater(
+        source.fetch(package, previous: previous),
+        issue(UpdateIssue.untrusted),
+      );
+      target['apkUrl'] = 'http://localhost/';
+      await expectLater(
+        source.verify(await fixture.sign(payload), package),
+        issue(UpdateIssue.configuration),
+      );
     },
   );
 
@@ -329,10 +431,17 @@ Future<UpdateState> _check(UpdateFixture fixture, _Platform platform) async {
 }
 
 class _Platform extends AndroidUpdate {
-  _Platform(this.folder, this.prefs, {this.build = 1});
+  _Platform(
+    this.folder,
+    this.prefs, {
+    this.build = 1,
+    this.supportedAbis = const [],
+  });
   final Directory folder;
   final Map<String, Object?> prefs;
   final int build;
+  final List<String> supportedAbis;
+  List<int>? verified;
 
   @override
   Future<AppIdentity> identity() async => (
@@ -342,10 +451,19 @@ class _Platform extends AndroidUpdate {
     build: build,
     minimumSdk: 24,
     sdk: 35,
+    supportedAbis: supportedAbis,
   );
 
   @override
   Future<Directory> directory() async => folder;
+
+  @override
+  Future<int> freeBytes() async => 1024 * 1024 * 1024;
+
+  @override
+  Future<void> verify(File file, UpdateManifest manifest) async {
+    verified = await file.readAsBytes();
+  }
 
   @override
   Future<Map<String, Object?>> settings() async => Map.of(prefs);
