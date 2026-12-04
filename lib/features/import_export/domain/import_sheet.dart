@@ -67,6 +67,7 @@ typedef ParsedLine = ({
   List<String>? tags,
   List<({String category, String? parent, int minor})> splits,
   String? originalId,
+  String? reimbursement,
   ExchangeRate? rate,
   Money? destinationAmount,
   ExchangeRate? destinationRate,
@@ -635,6 +636,13 @@ ImportParseResult parseEntries(
       issues[line.row] = ImportIssue.invalidAmount;
       continue;
     }
+    final reimbursement = exported ? _nonEmpty(named('reimbursement')) : null;
+    if (reimbursement != null &&
+        !((reimbursement == 'claim' && kind == TransactionKind.expense) ||
+            (reimbursement == 'receipt' && kind == TransactionKind.refund))) {
+      issues[line.row] = ImportIssue.unsupportedKind;
+      continue;
+    }
     final item = (
       row: line.row,
       date: date,
@@ -646,7 +654,7 @@ ImportParseResult parseEntries(
           mapping.containsKey(ImportField.memo) ||
           corrected?.containsKey(ImportField.memo) == true ||
           memo.isNotEmpty,
-      sourceType: type,
+      sourceType: reimbursement == 'receipt' ? 'reimbursement' : type,
       sourceKey: token,
       rowKey: sha256.convert(utf8.encode('row:$digest:${line.row}')).toString(),
       legacyKey: legacy,
@@ -659,6 +667,7 @@ ImportParseResult parseEntries(
       tags: tags,
       splits: splits,
       originalId: _nonEmpty(field(ImportField.original)),
+      reimbursement: reimbursement,
       rate: rate,
       destinationAmount: destinationAmount,
       destinationRate: destinationRate,

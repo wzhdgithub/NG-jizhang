@@ -165,7 +165,9 @@ extension LedgerExchange on DriftLedgerRepository {
           item.kind == TransactionKind.expense ||
           item.kind == TransactionKind.income;
       final missingCatalog =
-          (item.kind != TransactionKind.refund && account.isEmpty) ||
+          ((item.kind != TransactionKind.refund ||
+                  item.reimbursement == 'receipt') &&
+              account.isEmpty) ||
           (needsCategory && item.splits.isEmpty && category.isEmpty) ||
           (item.tags != null && !availableTags.containsAll(item.tags!));
       if (exact != null || repeated.contains(item.row)) {
@@ -282,6 +284,9 @@ extension LedgerExchange on DriftLedgerRepository {
           LedgerTransaction saved;
           var result = 1;
           if (target == null) {
+            if (item.reimbursement == 'receipt' && draft is Refund) {
+              await markReimbursement(await _entry(draft.originalId));
+            }
             saved = await post(
               bookId: preview.bookId,
               draft: draft,
@@ -305,6 +310,12 @@ extension LedgerExchange on DriftLedgerRepository {
               memo: memo,
             );
             result = saved.version == originalVersion ? 0 : 2;
+          }
+          if (item.reimbursement == 'claim') {
+            await markReimbursement(saved);
+            final marked = await _entry(saved.id);
+            if (result == 0 && marked.version != saved.version) result = 2;
+            saved = marked;
           }
           if (item.tags case final names?) {
             final available = await tags(preview.bookId);
@@ -475,10 +486,12 @@ extension LedgerExchange on DriftLedgerRepository {
       final originalId = resolved[original] ?? original!;
       final prior = await find(originalId);
       final origin = prior?.plan.postings.first;
+      final isReimbursement = item.reimbursement == 'receipt';
       if (prior == null ||
           prior.bookId != book.id ||
           origin!.currency != item.money.currency ||
-          (item.account != null &&
+          (!isReimbursement &&
+              item.account != null &&
               wallets[origin.accountId]?.account.name != item.account)) {
         throw const LedgerException(LedgerError.invalidRefund);
       }
@@ -505,7 +518,18 @@ extension LedgerExchange on DriftLedgerRepository {
           minor: item.money.minor,
         ));
       }
-      return Refund(originalId, allocations);
+      return Refund(
+        originalId,
+        allocations,
+        receivingAccountId: isReimbursement
+            ? (await wallet(
+                item.account,
+                candidate.account,
+                item.money.currency,
+                item.accountKind,
+              )).id
+            : null,
+      );
     }
     final account = await wallet(
       item.account,
@@ -617,6 +641,9 @@ extension LedgerExchange on DriftLedgerRepository {
     final rows = await _db.rows(
       '''
       SELECT t.id, t.kind, t.occurred_at, t.memo, t.original_id, e.minor, e.currency_code, c.scale,
+        CASE WHEN EXISTS (SELECT 1 FROM reimbursement_claims r WHERE r.transaction_id = t.id) THEN 'claim'
+          WHEN EXISTS (SELECT 1 FROM transaction_sources r WHERE r.transaction_id = t.id AND r.source_type = 'reimbursement') THEN 'receipt'
+        END AS reimbursement,
         a.name AS account, a.kind AS account_kind, e.rate_numerator, e.rate_denominator,
         other.name AS to_account, other.kind AS to_kind, q.minor AS to_minor, q.currency_code AS to_currency,
         tc.scale AS to_scale, q.rate_numerator AS to_rate_numerator, q.rate_denominator AS to_rate_denominator,
@@ -681,6 +708,7 @@ extension LedgerExchange on DriftLedgerRepository {
         'to_rate_numerator',
         'to_rate_denominator',
         'memo_json',
+        'reimbursement',
       ],
       for (final row in rows)
         [
@@ -726,6 +754,7 @@ extension LedgerExchange on DriftLedgerRepository {
           row.readNullable<String>('to_rate_numerator') ?? '',
           row.readNullable<String>('to_rate_denominator') ?? '',
           jsonEncode(row.readNullable<String>('memo')),
+          row.readNullable<String>('reimbursement') ?? '',
         ],
     ];
   });

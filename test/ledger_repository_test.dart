@@ -192,6 +192,14 @@ void main() {
       final second = await f.post(refund(1));
       expect(first.plan.allocations.single.bookMinor, 1);
       expect(second.plan.allocations.single.bookMinor, 0);
+      final edited = await f.repo.replace(
+        id: first.id,
+        expectedVersion: first.version,
+        draft: refund(1),
+        occurredAt: first.occurredAt,
+        memo: 'Synthetic refund memo',
+      );
+      expect(edited.plan.allocations, first.plan.allocations);
       await expectLater(f.post(refund(2)), failsWith(LedgerError.refundLimit));
       await expectLater(
         f.repo.delete(original.id, expectedVersion: original.version),
@@ -199,7 +207,7 @@ void main() {
       );
       final tombstone = await f.repo.delete(
         first.id,
-        expectedVersion: first.version,
+        expectedVersion: edited.version,
       );
       final replacement = await f.post(refund(1));
       expect(replacement.plan.allocations.single.bookMinor, 1);
@@ -239,6 +247,21 @@ void main() {
       expect((await f.repo.find(refund.id))!.version, refund.version);
       final totals = await f.repo.totals(f.book.id);
       expect(totals.expense, BigInt.from(150));
+      final deleted = await f.repo.delete(
+        refund.id,
+        expectedVersion: refund.version,
+      );
+      await f.repo.replace(
+        id: original.id,
+        expectedVersion: original.version,
+        draft: f.expense(200),
+        occurredAt: original.occurredAt.add(const Duration(days: 1)),
+      );
+      await expectLater(
+        f.repo.restore(refund.id, expectedVersion: deleted.version),
+        failsWith(LedgerError.invalidRefund),
+      );
+      expect((await f.repo.find(refund.id))!.deletedAt, isNotNull);
     },
   );
 

@@ -8,11 +8,11 @@ extension LedgerReimbursements on DriftLedgerRepository {
     if (original.plan.kind != TransactionKind.expense) {
       throw const LedgerException(LedgerError.invalidRefund);
     }
-    await _db.customStatement(
+    final inserted = await _db.customUpdate(
       'INSERT OR IGNORE INTO reimbursement_claims (transaction_id) VALUES (?)',
-      [bill.id],
+      variables: [Variable(bill.id)],
     );
-    await _publishReimbursement(original);
+    if (inserted != 0) await _publishReimbursement(original);
   });
 
   Future<void> removeReimbursement(String id) => _db.transaction(() async {

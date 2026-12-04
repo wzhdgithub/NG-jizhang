@@ -635,6 +635,10 @@ Kotlin 的 `:app:testDebugUnitTest --offline` 共 7 项通过，其中 2 项覆�
 | 匿名下载 | 正式 `ng-jizhang.apk` 为 106,571,924 字节，SHA-256 `5a53d00b5f227392c9761e19399d23b1d8224994603e2a76c98d0eaa90a4b517`。独立核对公开校验文件、APK 签名证书、16 KiB ZIP 对齐、内置 GPL 正文、三个 ABI、包名、版本 0.1.0+1 及最低 API 24。 |
 | 更新信任链 | 匿名读取 `updates/stable.json`，按客户端内置公钥验证 Ed25519，核对下载地址、APK 字节数、摘要、版本、频道、更新说明和默认非强制策略。对应源码 ZIP 可匿名访问。 |
 | Android 15 | 全新隔离模拟器 `emulator-5582` 首装本地签名构建，新建 7.58 元合成账单，使用公开 APK 通过 `adb install -r` 覆盖同签名构建并确认账单仍可见。构建号同为 1，高版本覆盖由前一阶段 1→2 隔离用例验证。截图与 APK 位于本地 `build/release-v0.1.0/`。 |
+
+## 全量工程审计
+
+- 数据可靠性。`flutter test --no-pub` 运行金额、仓储、事务注错、管理、统计与预算、账务扩展、数据库迁移、导入导出、备份恢复共 9 个文件，65 项通过。新增断言覆盖退款折算、日期和跨账户报销 XLSX 往返。格式化和 `git diff --check` 通过。
 | 应用内检查 | 隔离模拟器在缺少可用 DNS 时能提示连接失败。恢复本机 DNS 后，用正式 APK 在关于页访问公开清单，显示「You're up to date」。证据为 `official-apk-update-check.png`。 |
 
 实体 Redmi K20 Pro 仍处于安全锁屏，本轮安装及公开更新检查证据来自 Android 15 模拟器。

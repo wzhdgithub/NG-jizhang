@@ -101,79 +101,92 @@ void main() {
     expect(await repo.checkIntegrity(), isEmpty);
   });
 
-  test('native XLSX round trip preserves splits, tags, transfer, and linked refund', () async {
-    final source = LedgerDatabase(NativeDatabase.memory());
-    final copy = LedgerDatabase(NativeDatabase.memory());
-    addTearDown(source.close);
-    addTearDown(copy.close);
-    final fixture = await LedgerFixture.create(source);
-    final repo = fixture.repo;
-    final entry = await repo.post(
-      bookId: fixture.book.id,
-      draft: CashFlow.expense(LedgerFixture.amount(fixture.cash, 1000), [
-        LedgerFixture.split(fixture.food, 700),
-        LedgerFixture.split(fixture.travel, 300),
-      ]),
-      occurredAt: LedgerFixture.at,
-      memo: '  =合成 & <账单>  ',
-    );
-    final tag = await repo.saveTag(fixture.book.id, '合成标签');
-    await repo.setEntryTags((id: entry.id, version: entry.version), {tag.id});
-    await fixture.post(
-      Refund(entry.id, [LedgerFixture.split(fixture.food, 200)]),
-    );
-    await fixture.post(
-      Transfer(
-        from: LedgerFixture.amount(fixture.cash, 500),
-        to: LedgerFixture.amount(fixture.card, 500),
-      ),
-    );
-    final rows = await repo.csvExportRows(fixture.book.id);
-    final sheet = parseXlsx(Uint8List.fromList(encodeLedgerWorkbook(rows)));
-    final parsed = parseEntries(
-      sheet,
-      suggestedMapping(sheet),
-      fixture.book.currency,
-    );
-    expect(parsed.issues, isEmpty);
-    final receiver = await LedgerFixture.create(copy);
-    final received = receiver.repo;
-    final book = receiver.book.id;
-    final preview = await received.prepareImport(book, parsed, (
-      account: receiver.cash.id,
-      expense: receiver.food.id,
-      income: receiver.salary.id,
-    ));
-    final result = await received.commitImport(preview, createMissing: true);
-    expect(result.failures, isEmpty);
-    expect(result.imported, 3);
-    final entries = await received.list(book);
-    final payment = (await received.find(
-      entries
-          .singleWhere((row) => row.kind == TransactionKind.expense)
-          .cursor
-          .id,
-    ))!;
-    final refund = (await received.find(
-      entries
-          .singleWhere((row) => row.kind == TransactionKind.refund)
-          .cursor
-          .id,
-    ))!;
-    expect(refund.plan.originalId, payment.id);
-    expect(payment.plan.allocations.map((item) => item.minor).toSet(), {
-      700,
-      300,
-    });
-    expect(payment.memo, entry.memo);
-    expect((await received.tagsForEntry(payment.id)).single.name, tag.name);
-    expect(await received.totals(book), await repo.totals(fixture.book.id));
-    expect(
-      (await received.balance(receiver.cash.id)).minor,
-      (await repo.balance(fixture.cash.id)).minor,
-    );
-    expect(await received.checkIntegrity(), isEmpty);
-  });
+  test(
+    'native XLSX round trip preserves splits, tags, transfer and reimbursement',
+    () async {
+      final source = LedgerDatabase(NativeDatabase.memory());
+      final copy = LedgerDatabase(NativeDatabase.memory());
+      addTearDown(source.close);
+      addTearDown(copy.close);
+      final fixture = await LedgerFixture.create(source);
+      final repo = fixture.repo;
+      final entry = await repo.post(
+        bookId: fixture.book.id,
+        draft: CashFlow.expense(LedgerFixture.amount(fixture.cash, 1000), [
+          LedgerFixture.split(fixture.food, 700),
+          LedgerFixture.split(fixture.travel, 300),
+        ]),
+        occurredAt: LedgerFixture.at,
+        memo: '  =合成 & <账单>  ',
+      );
+      final tag = await repo.saveTag(fixture.book.id, '合成标签');
+      final tagged = await repo.setEntryTags(
+        (id: entry.id, version: entry.version),
+        {tag.id},
+      );
+      await repo.markReimbursement(tagged);
+      await repo.recordReimbursement(
+        id: entry.id,
+        attempt: 'synthetic-receipt',
+        receivingAccount: fixture.card.id,
+        minor: 200,
+        occurredAt: LedgerFixture.at,
+      );
+      await fixture.post(
+        Transfer(
+          from: LedgerFixture.amount(fixture.cash, 500),
+          to: LedgerFixture.amount(fixture.card, 500),
+        ),
+      );
+      final rows = await repo.csvExportRows(fixture.book.id);
+      final sheet = parseXlsx(Uint8List.fromList(encodeLedgerWorkbook(rows)));
+      final parsed = parseEntries(
+        sheet,
+        suggestedMapping(sheet),
+        fixture.book.currency,
+      );
+      expect(parsed.issues, isEmpty);
+      final receiver = await LedgerFixture.create(copy);
+      final received = receiver.repo;
+      final book = receiver.book.id;
+      final preview = await received.prepareImport(book, parsed, (
+        account: receiver.cash.id,
+        expense: receiver.food.id,
+        income: receiver.salary.id,
+      ));
+      final result = await received.commitImport(preview, createMissing: true);
+      expect(result.failures, isEmpty);
+      expect(result.imported, 3);
+      final entries = await received.list(book);
+      final payment = (await received.find(
+        entries
+            .singleWhere((row) => row.kind == TransactionKind.expense)
+            .cursor
+            .id,
+      ))!;
+      final refund = (await received.find(
+        entries
+            .singleWhere((row) => row.kind == TransactionKind.refund)
+            .cursor
+            .id,
+      ))!;
+      expect(refund.plan.originalId, payment.id);
+      expect(refund.plan.postings.first.accountId, receiver.card.id);
+      expect((await received.reimbursement(payment.id))!.paidMinor, 200);
+      expect(payment.plan.allocations.map((item) => item.minor).toSet(), {
+        700,
+        300,
+      });
+      expect(payment.memo, entry.memo);
+      expect((await received.tagsForEntry(payment.id)).single.name, tag.name);
+      expect(await received.totals(book), await repo.totals(fixture.book.id));
+      expect(
+        (await received.balance(receiver.cash.id)).minor,
+        (await repo.balance(fixture.cash.id)).minor,
+      );
+      expect(await received.checkIntegrity(), isEmpty);
+    },
+  );
 
   test('personal payment formats keep long order IDs and exclude a refund and unsettled rows', () {
     final csv = [

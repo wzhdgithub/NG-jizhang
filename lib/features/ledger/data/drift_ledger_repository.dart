@@ -224,11 +224,13 @@ final class DriftLedgerRepository {
     if (current.plan.kind != draft.kind) {
       throw const LedgerException(LedgerError.transactionKindChange);
     }
-    if (draft is Refund && draft.originalId != current.plan.originalId) {
+    if (draft is Refund &&
+        (draft.originalId != current.plan.originalId ||
+            draft.receivingAccountId != null)) {
       throw const LedgerException(LedgerError.invalidRefund);
     }
     final book = await _book(current.bookId);
-    final plan = await _plan(
+    var plan = await _plan(
       book,
       draft,
       id,
@@ -236,6 +238,18 @@ final class DriftLedgerRepository {
           ? null
           : occurredAt,
     );
+    if (draft is Refund &&
+        current.plan.allocations.length == plan.allocations.length &&
+        plan.allocations.every(
+          (split) => current.plan.allocations.any(
+            (saved) =>
+                saved.categoryId == split.categoryId &&
+                saved.minor == split.minor,
+          ),
+        )) {
+      // A memo or date edit must retain the refund's historical rounding.
+      plan = current.plan;
+    }
     final unchangedPlan =
         current.plan.postings.length == plan.postings.length &&
         current.plan.postings.indexed.every(
@@ -307,6 +321,7 @@ final class DriftLedgerRepository {
               : null,
         ),
         current.id,
+        occurredAt: current.occurredAt,
       );
     }
     if (refundPlan != null) {
