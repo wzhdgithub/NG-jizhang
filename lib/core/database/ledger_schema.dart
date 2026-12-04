@@ -354,3 +354,52 @@ const ledgerSchemaV9 = [
   'ALTER TABLE capture_candidates ADD COLUMN image_key TEXT REFERENCES receipt_images(fingerprint) ON DELETE SET NULL',
   'CREATE INDEX capture_image ON capture_candidates(image_key)',
 ];
+
+const ledgerSchemaV10 = [
+  'ALTER TABLE capture_candidates RENAME TO capture_candidates_v9',
+  'DROP INDEX capture_recent_pending',
+  'DROP INDEX capture_image',
+  '''
+  CREATE TABLE capture_candidates (
+    fingerprint TEXT PRIMARY KEY CHECK(length(fingerprint) = 64),
+    source TEXT NOT NULL CHECK(source IN ('wechat', 'alipay', 'ocr')),
+    kind TEXT CHECK(kind IN ('expense', 'income', 'transfer', 'refund')),
+    minor INTEGER CHECK(minor > 0),
+    occurred_at INTEGER,
+    captured_at INTEGER NOT NULL,
+    state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN ('pending', 'confirmed', 'dismissed')),
+    merchant TEXT,
+    account_hint TEXT,
+    payment_channel TEXT,
+    external_order TEXT,
+    payment_status TEXT,
+    uncertain INTEGER NOT NULL DEFAULT 0 CHECK(uncertain IN (0, 1)),
+    image_key TEXT REFERENCES receipt_images(fingerprint) ON DELETE SET NULL,
+    clock_hint TEXT,
+    target_hint TEXT,
+    note_hint TEXT
+  ) STRICT
+  ''',
+  '''
+  INSERT INTO capture_candidates
+    (fingerprint, source, kind, minor, occurred_at, captured_at, state, merchant,
+     account_hint, payment_channel, external_order, payment_status, uncertain, image_key)
+  SELECT fingerprint, source, kind, minor, occurred_at, captured_at, state, merchant,
+    account_hint, payment_channel, external_order, payment_status, uncertain, image_key
+  FROM capture_candidates_v9
+  ''',
+  'DROP TABLE capture_candidates_v9',
+  "CREATE INDEX capture_recent_pending ON capture_candidates(captured_at DESC, fingerprint) WHERE state = 'pending'",
+  'CREATE INDEX capture_image ON capture_candidates(image_key)',
+  '''
+  CREATE TABLE receipt_corrections (
+    book_id TEXT NOT NULL,
+    merchant_key TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('expense', 'income')),
+    category_id TEXT,
+    account_id TEXT,
+    account_hint_key TEXT,
+    PRIMARY KEY (book_id, merchant_key, kind)
+  ) STRICT
+  ''',
+];

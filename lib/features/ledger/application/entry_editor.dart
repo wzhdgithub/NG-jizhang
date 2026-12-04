@@ -6,6 +6,7 @@ import 'package:accounting/core/money/amount_expression.dart';
 import 'package:accounting/core/money/money.dart';
 import 'package:accounting/features/auto_entry/application/android_features.dart';
 import 'package:accounting/features/auto_entry/domain/capture_candidate.dart';
+import 'package:accounting/features/auto_entry/data/capture_inbox.dart';
 import 'package:accounting/features/ledger/application/ledger_view_models.dart';
 import 'package:accounting/features/ledger/application/management_view_models.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
@@ -51,9 +52,19 @@ final editorProvider = FutureProvider.autoDispose
       final captureHints = suggestion == null
           ? null
           : await ref.read(captureInboxProvider).hints(suggestion.fingerprint);
-      final anchor = request.id == null || capture
+      final original = capture && suggestion?.kind == TransactionKind.refund
+          ? request.from
+          : null;
+      final anchorId = capture ? original : request.id;
+      final anchor = anchorId == null
           ? null
-          : await actions.repository.find(request.id!);
+          : await actions.repository.find(anchorId);
+      if (suggestion?.kind == TransactionKind.refund &&
+          (anchor?.plan.kind != TransactionKind.expense ||
+              anchor?.deletedAt != null ||
+              anchor?.plan.postings.first.currency != captureCurrency)) {
+        return null;
+      }
       if (!capture &&
           request.mode != EditorMode.create &&
           (anchor == null || anchor.deletedAt != null)) {
@@ -73,7 +84,7 @@ final editorProvider = FutureProvider.autoDispose
 
       final originalId = request.mode == EditorMode.refund
           ? anchor!.id
-          : anchor?.plan.originalId;
+          : original ?? anchor?.plan.originalId;
       final available = originalId == null
           ? const <String, int>{}
           : await actions.repository.refundCapacity(
@@ -88,6 +99,16 @@ final editorProvider = FutureProvider.autoDispose
             ? 'transfer:${request.from ?? ''}:${request.to ?? ''}'
             : 'new',
       );
+      final correction = suggestion?.source == CaptureSource.ocr
+          ? await ref
+                .read(captureInboxProvider)
+                .correction(
+                  catalog.book.id,
+                  captureHints?.merchant,
+                  suggestion?.kind,
+                  captureHints?.account,
+                )
+          : null;
       final saved = await persistence.read(key);
       if (!ref.mounted) return null;
       final preferred = ref
@@ -106,6 +127,7 @@ final editorProvider = FutureProvider.autoDispose
         transferTo: request.to,
         suggestion: suggestion,
         captureHints: captureHints,
+        correction: correction,
         defaultAccountId: preferred,
       );
       ref.onDispose(editor.dispose);
@@ -157,6 +179,7 @@ final class EntryInput {
     required this.kind,
     required this.date,
     this.version,
+    this.refundOriginal,
     this.amount = '0',
     this.accountId = '',
     this.categoryId = '',
@@ -181,6 +204,7 @@ final class EntryInput {
         isUtc: true,
       ),
       version: values['version'] as String?,
+      refundOriginal: values['refundOriginal'] as String?,
       amount: values['amount'] as String,
       accountId: values['account'] as String,
       categoryId: values['category'] as String,
@@ -200,6 +224,7 @@ final class EntryInput {
   final TransactionKind kind;
   final DateTime date;
   final String? version;
+  final String? refundOriginal;
   final String amount;
   final String accountId;
   final String categoryId;
@@ -225,6 +250,7 @@ final class EntryInput {
   }) => EntryInput(
     attempt: attempt,
     version: version,
+    refundOriginal: refundOriginal,
     kind: kind ?? this.kind,
     date: date ?? this.date,
     amount: amount ?? this.amount,
@@ -244,6 +270,7 @@ final class EntryInput {
     'kind': kind.name,
     'date': date.millisecondsSinceEpoch,
     'version': version,
+    if (refundOriginal != null) 'refundOriginal': refundOriginal,
     'amount': amount,
     'account': accountId,
     'category': categoryId,
@@ -273,11 +300,15 @@ final class EntryEditor extends ChangeNotifier {
     this.transferTo,
     this.suggestion,
     this.captureHints,
+    this.correction,
     this.defaultAccountId,
   }) {
-    input = saved ?? _fresh();
-    hasDraft = saved != null;
-    restored = saved != null;
+    final compatible =
+        saved != null &&
+        (suggestion?.kind != TransactionKind.refund ||
+            saved.refundOriginal == anchor?.id);
+    input = compatible ? saved : _fresh();
+    hasDraft = restored = compatible;
   }
 
   final LedgerCatalog catalog;
@@ -290,7 +321,8 @@ final class EntryEditor extends ChangeNotifier {
   final String? transferFrom;
   final String? transferTo;
   final CaptureCandidate? suggestion;
-  final ({String? merchant, String? account})? captureHints;
+  final CaptureHints? captureHints;
+  final ({String? categoryId, String? accountId})? correction;
   final String? defaultAccountId;
 
   late EntryInput input;
@@ -324,9 +356,14 @@ final class EntryEditor extends ChangeNotifier {
       catalog.walletProfiles[input.targetId]?.archived != true &&
       (!mixedTransfer || calculated != null);
   String? get originalId =>
-      mode == EditorMode.refund ? anchor!.id : anchor?.plan.originalId;
+      mode == EditorMode.refund || (mode == EditorMode.capture && refund)
+      ? anchor!.id
+      : anchor?.plan.originalId;
   bool get canContinue => mode == EditorMode.create;
-  bool get choosesKind => canContinue || mode == EditorMode.capture;
+  bool get choosesKind =>
+      canContinue || (mode == EditorMode.capture && !refund);
+  bool get choosesTransfer =>
+      canContinue || suggestion?.source == CaptureSource.ocr;
   bool get canSplit =>
       input.kind == TransactionKind.expense ||
       input.kind == TransactionKind.income;
@@ -390,9 +427,7 @@ final class EntryEditor extends ChangeNotifier {
   void setKind(TransactionKind kind) {
     if (!choosesKind ||
         input.kind == kind ||
-        (mode == EditorMode.capture &&
-            kind != TransactionKind.income &&
-            kind != TransactionKind.expense)) {
+        (kind == TransactionKind.transfer && !choosesTransfer)) {
       return;
     }
     final other = _otherAccount(input.accountId);
@@ -401,7 +436,7 @@ final class EntryEditor extends ChangeNotifier {
         kind: kind,
         splits: const [],
         categoryId: _defaultCategory(kind),
-        targetId: other,
+        targetId: mode == EditorMode.capture ? '' : other,
         targetAmount: '',
         targetRate: _rateText(catalog.walletProfiles[other]?.valuationRate),
       ),
@@ -425,7 +460,7 @@ final class EntryEditor extends ChangeNotifier {
       if (value.id == input.accountId) return;
       final targetChanges = value.id == input.targetId;
       final destination = targetChanges
-          ? _otherAccount(value.id)
+          ? (mode == EditorMode.capture ? '' : _otherAccount(value.id))
           : input.targetId;
       final keepReceived =
           !targetChanges && mixedTransfer && value.currency != target!.currency;
@@ -608,8 +643,7 @@ final class EntryEditor extends ChangeNotifier {
   LedgerDraft _buildDraft() {
     final first = account;
     if (first == null ||
-        (choosesKind &&
-            !refund &&
+        ((choosesKind || mode == EditorMode.capture) &&
             catalog.walletProfiles[first.id]?.archived == true)) {
       throw const EditorInputException(EditorIssue.selection);
     }
@@ -654,7 +688,13 @@ final class EntryEditor extends ChangeNotifier {
         }
       }
     }
-    if (refund) return Refund(originalId!, splits);
+    if (refund) {
+      return Refund(
+        originalId!,
+        splits,
+        receivingAccountId: mode == EditorMode.capture ? input.accountId : null,
+      );
+    }
 
     final ExchangeRate? rate = fixedAmounts
         ? anchor!.plan.postings.first.rate
@@ -668,8 +708,7 @@ final class EntryEditor extends ChangeNotifier {
     final second = target;
     if (second == null ||
         first.id == second.id ||
-        (mode == EditorMode.create &&
-            catalog.walletProfiles[second.id]?.archived == true)) {
+        (choosesKind && catalog.walletProfiles[second.id]?.archived == true)) {
       throw const EditorInputException(EditorIssue.selection);
     }
     final received = mixedTransfer
@@ -701,18 +740,62 @@ final class EntryEditor extends ChangeNotifier {
       final matchingAccount = selectableAccounts
           .where((account) => account.name == captureHints?.account)
           .singleOrNull;
-      final selected =
-          (matchingAccount ?? preferred ?? selectableAccounts.firstOrNull)
+      final remembered = selectableAccounts
+          .where((account) => account.id == correction?.accountId)
+          .singleOrNull;
+      final selected = item.source == CaptureSource.ocr
+          ? (remembered ?? matchingAccount)?.id ?? ''
+          : (preferred ?? selectableAccounts.firstOrNull)?.id ?? '';
+      final target =
+          selectableAccounts
+              .where(
+                (account) =>
+                    account.id != selected &&
+                    account.name == captureHints?.target,
+              )
+              .singleOrNull
               ?.id ??
           '';
       final kind = item.kind ?? TransactionKind.expense;
+      final rememberedCategory = catalog.categories[correction?.categoryId];
+      final category = kind == TransactionKind.refund
+          ? available.entries
+                    .where((entry) => entry.value > 0)
+                    .firstOrNull
+                    ?.key ??
+                ''
+          : rememberedCategory != null &&
+                _selectableCategory(rememberedCategory.id) &&
+                rememberedCategory.kind ==
+                    (kind == TransactionKind.income
+                        ? CategoryKind.income
+                        : CategoryKind.expense)
+          ? rememberedCategory.id
+          : _defaultCategory(kind);
+      final date = item.capturedAt;
+      final clock = captureHints?.clock?.split(':');
+      final proposed = clock == null
+          ? date
+          : DateTime(
+              date.year,
+              date.month,
+              date.day,
+              int.parse(clock[0]),
+              int.parse(clock[1]),
+            );
       return EntryInput(
         attempt: attempt,
         kind: kind,
-        date: item.occurredAt ?? item.capturedAt,
+        refundOriginal: kind == TransactionKind.refund ? anchor?.id : null,
+        date: item.occurredAt ?? proposed,
         accountId: selected,
-        note: captureHints?.merchant ?? '',
-        categoryId: _defaultCategory(kind),
+        note: [
+          captureHints?.merchant,
+          captureHints?.note,
+        ].whereType<String>().toSet().join(' · '),
+        categoryId: category,
+        targetId: target,
+        targetRate: _rateText(catalog.walletProfiles[target]?.valuationRate),
         amount: item.minor == null
             ? ''
             : Money(captureCurrency, item.minor!).toDecimal(),

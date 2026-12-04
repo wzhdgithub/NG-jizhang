@@ -3,6 +3,17 @@ import 'package:accounting/features/auto_entry/domain/capture_candidate.dart';
 import 'package:accounting/features/auto_entry/domain/receipt_text.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:drift/drift.dart';
+import 'package:crypto/crypto.dart';
+
+import 'dart:convert';
+
+typedef CaptureHints = ({
+  String? merchant,
+  String? account,
+  String? target,
+  String? clock,
+  String? note,
+});
 
 const captureSourceType = 'android-capture';
 
@@ -31,11 +42,15 @@ final class CaptureInbox {
     for (final receipt in matches) {
       await db.customStatement(
         '''
-        UPDATE capture_candidates SET merchant = ?, account_hint = ?, payment_channel = ?,
-          external_order = ?, payment_status = ?, uncertain = ?, image_key = COALESCE(?, image_key)
-        WHERE fingerprint = ? AND state = 'pending'
+        UPDATE capture_candidates SET kind = ?, minor = ?, occurred_at = ?, merchant = ?, account_hint = ?, payment_channel = ?,
+          external_order = ?, payment_status = ?, uncertain = ?, image_key = COALESCE(?, image_key),
+          clock_hint = ?, target_hint = ?, note_hint = ?
+        WHERE fingerprint = ? AND state = 'pending' AND source = 'ocr'
         ''',
         [
+          receipt.candidate.kind?.name,
+          receipt.candidate.minor,
+          receipt.candidate.occurredAt?.millisecondsSinceEpoch,
           receipt.merchant,
           receipt.account,
           receipt.channel,
@@ -43,6 +58,9 @@ final class CaptureInbox {
           receipt.status,
           receipt.uncertain ? 1 : 0,
           keep ? imageKey : null,
+          receipt.clock,
+          receipt.targetAccount,
+          receipt.note,
           receipt.candidate.fingerprint,
         ],
       );
@@ -74,9 +92,9 @@ final class CaptureInbox {
     [key],
   ))?.read<Uint8List>('data');
 
-  Future<({String? merchant, String? account})?> hints(String key) async {
+  Future<CaptureHints?> hints(String key) async {
     final row = await db.one(
-      "SELECT merchant, account_hint FROM capture_candidates WHERE fingerprint = ? AND state = 'pending'",
+      "SELECT merchant, account_hint, target_hint, clock_hint, note_hint FROM capture_candidates WHERE fingerprint = ? AND state = 'pending'",
       [key],
     );
     return row == null
@@ -84,8 +102,63 @@ final class CaptureInbox {
         : (
             merchant: row.readNullable<String>('merchant'),
             account: row.readNullable<String>('account_hint'),
+            target: row.readNullable<String>('target_hint'),
+            clock: row.readNullable<String>('clock_hint'),
+            note: row.readNullable<String>('note_hint'),
           );
   }
+
+  static String _merchantKey(String merchant) => sha256
+      .convert(
+        utf8.encode(merchant.toLowerCase().replaceAll(RegExp(r'\s+'), '')),
+      )
+      .toString();
+
+  Future<({String? categoryId, String? accountId})?> correction(
+    String book,
+    String? merchant,
+    TransactionKind? kind,
+    String? accountHint,
+  ) async {
+    if (merchant == null || kind == null) return null;
+    final row = await db.one(
+      'SELECT category_id, account_id, account_hint_key FROM receipt_corrections WHERE book_id = ? AND merchant_key = ? AND kind = ?',
+      [book, _merchantKey(merchant), kind.name],
+    );
+    return row == null
+        ? null
+        : (
+            categoryId: row.readNullable<String>('category_id'),
+            accountId:
+                row.readNullable<String>('account_hint_key') ==
+                    (accountHint == null ? null : _merchantKey(accountHint))
+                ? row.readNullable<String>('account_id')
+                : null,
+          );
+  }
+
+  Future<void> remember(
+    String book,
+    String merchant,
+    CashFlow draft,
+    String? accountHint,
+  ) => db.customStatement(
+    '''
+    INSERT INTO receipt_corrections (book_id, merchant_key, kind, category_id, account_id, account_hint_key)
+    VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT (book_id, merchant_key, kind) DO UPDATE SET
+      category_id = excluded.category_id, account_id = excluded.account_id,
+      account_hint_key = excluded.account_hint_key
+    ''',
+    [
+      book,
+      _merchantKey(merchant),
+      draft.kind.name,
+      draft.allocations.singleOrNull?.categoryId,
+      draft.account.accountId,
+      accountHint == null ? null : _merchantKey(accountHint),
+    ],
+  );
 
   Future<void> stage(
     Iterable<CaptureCandidate> items, {
@@ -143,6 +216,8 @@ final class CaptureInbox {
         bool similar,
         String? merchant,
         String? account,
+        String? target,
+        String? clock,
         bool uncertain,
         bool hasImage,
       })
@@ -183,6 +258,8 @@ final class CaptureInbox {
         similar: row.read<int>('similar') == 1,
         merchant: row.readNullable<String>('merchant'),
         account: row.readNullable<String>('account_hint'),
+        target: row.readNullable<String>('target_hint'),
+        clock: row.readNullable<String>('clock_hint'),
         uncertain: row.read<int>('uncertain') == 1,
         hasImage: row.readNullable<String>('image_key') != null,
       ),
@@ -196,7 +273,8 @@ final class CaptureInbox {
       UPDATE capture_candidates
       SET state = ?, kind = NULL, minor = NULL, occurred_at = NULL,
         merchant = NULL, account_hint = NULL, payment_channel = NULL,
-        external_order = NULL, payment_status = NULL, uncertain = 0, image_key = NULL
+        external_order = NULL, payment_status = NULL, uncertain = 0, image_key = NULL,
+        clock_hint = NULL, target_hint = NULL, note_hint = NULL
       WHERE fingerprint = ?
     ''',
       [confirmed ? 'confirmed' : 'dismissed', key],

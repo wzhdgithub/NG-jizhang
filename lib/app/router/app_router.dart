@@ -169,7 +169,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             pageBuilder: (context, state) => _page(
               context,
               state,
-              EntrySheet(mode: mode, id: state.pathParameters['id']),
+              EntrySheet(
+                mode: mode,
+                id: state.pathParameters['id'],
+                from: mode == EditorMode.capture
+                    ? state.uri.queryParameters['original']
+                    : null,
+              ),
               sheet: true,
             ),
           ),

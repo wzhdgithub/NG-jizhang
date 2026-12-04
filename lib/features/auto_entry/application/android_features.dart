@@ -110,6 +110,7 @@ final class AndroidFeatureActions {
             : confidence.fold<num>(0, (sum, value) => sum + value) /
                   confidence.length,
       );
+      if (reply['partial'] == true && matches.isNotEmpty) failed++;
       if (matches.isEmpty) {
         failed++;
         return;
@@ -218,7 +219,10 @@ final class AndroidFeatureActions {
           scope: 'capture:${item.fingerprint}',
           attemptId: item.fingerprint,
           occurredAt: date,
-          memo: hints?.merchant,
+          memo: [
+            hints?.merchant,
+            hints?.note,
+          ].whereType<String>().toSet().join(' · '),
           captureKey: item.fingerprint,
           draft: item.kind == TransactionKind.income
               ? CashFlow.income(amount, allocations)

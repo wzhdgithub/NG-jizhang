@@ -16,12 +16,10 @@ import org.json.JSONObject
 
 private val ocrLicenseFiles = mapOf(
     "OCR notices" to "NOTICE",
-    "Tesseract4Android" to "Tesseract4Android-LICENSE",
-    "Tesseract" to "Tesseract-LICENSE",
-    "tessdata_fast" to "tessdata/LICENSE",
-    "Leptonica" to "Leptonica-LICENSE",
-    "libjpeg" to "libjpeg-README",
-    "libpng" to "libpng-LICENSE",
+    "PaddleOCR and PP-OCRv6" to "PaddleOCR-LICENSE",
+    "ONNX Runtime" to "ONNXRuntime-LICENSE",
+    "ONNX Runtime third-party notices" to "ONNXRuntime-ThirdPartyNotices",
+    "OpenCV" to "OpenCV-LICENSE",
 )
 
 internal class MotionScaleBridge(context: Context, messenger: BinaryMessenger) :

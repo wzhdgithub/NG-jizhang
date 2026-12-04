@@ -260,7 +260,7 @@ class _EditorBodyState extends State<_EditorBody> {
               values: [
                 (TransactionKind.expense, strings.expense),
                 (TransactionKind.income, strings.income),
-                if (editor.mode == EditorMode.create)
+                if (editor.choosesTransfer)
                   (TransactionKind.transfer, strings.transfer),
               ],
               value: input.kind,

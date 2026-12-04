@@ -1,13 +1,10 @@
-This software is based in part on the work of the Independent JPEG Group.
+OCR in NG 记账 uses PaddleOCR's Android SDK, copyright (c) 2026 PaddlePaddle Authors.
+Source: https://github.com/PaddlePaddle/PaddleOCR/tree/5cf92330404ea5860077b488557bdce2268e980e/deploy/ppocr-android/ppocr-sdk
+The application adapter is in dev/localfinance/accounting/ReceiptOcr.kt.
 
-The app distributes the Tesseract4Android 4.9.0 standard build with Tesseract
-5.5.1, Leptonica 1.85.0, libjpeg v9f and libpng 1.6.48, and the unmodified
-tessdata_fast 4.1.0 Simplified Chinese and English language files.
+PP-OCRv6 tiny detection and recognition weights are distributed under Apache-2.0.
+https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det_onnx
+https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_rec_onnx
 
-Sources:
-https://github.com/adaptech-cz/Tesseract4Android/tree/15c534717b1cb58261b58d4e4c1200c7f81f668c
-https://github.com/tesseract-ocr/tesseract/tree/5.5.1
-https://github.com/DanBloomberg/leptonica/tree/1.85.0
-https://www.ijg.org/files/jpegsrc.v9f.tar.gz
-https://github.com/pnggroup/libpng/tree/v1.6.48
-https://github.com/tesseract-ocr/tessdata_fast/tree/65727574dfcd264acbb0c3e07860e4e9e9b22185
+ONNX Runtime 1.21.1 is copyright Microsoft Corporation and licensed under MIT.
+OpenCV 4.12.0 is distributed under Apache-2.0.

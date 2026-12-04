@@ -79,6 +79,8 @@ flutter {
 }
 
 dependencies {
-    implementation(files("libs/tesseract4android-4.9.0.aar"))
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.21.1")
+    implementation("org.opencv:opencv:4.12.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     testImplementation("junit:junit:4.13.2")
 }

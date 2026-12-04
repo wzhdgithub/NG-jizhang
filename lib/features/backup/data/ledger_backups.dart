@@ -154,6 +154,7 @@ final class LedgerBackups {
     await _replaceContents(null);
     await database.customStatement('DELETE FROM capture_candidates');
     await database.customStatement('DELETE FROM receipt_images');
+    await database.customStatement('DELETE FROM receipt_corrections');
   });
 
   Future<void> _replaceContents(String? source) async {
@@ -246,7 +247,8 @@ Future<void> _snapshot(File source, File output) => Isolate.run(() {
       archive.execute('PRAGMA secure_delete = ON');
       archive.execute('DELETE FROM capture_candidates');
       archive.execute("DELETE FROM entry_drafts WHERE scope LIKE 'capture:%'");
-      if (version == 9) {
+      if (version >= 9) {
+        if (version >= 10) archive.execute('DROP TABLE receipt_corrections');
         // OCR data is device-local. Keep the portable schema readable by v8.
         archive.execute('DROP TABLE capture_candidates');
         archive.execute('DROP TABLE receipt_images');
@@ -278,6 +280,7 @@ Future<void> _verifyStructure(File file) => Isolate.run(() {
       ledgerSchemaV7,
       ledgerSchemaV8,
       ledgerSchemaV9,
+      ledgerSchemaV10,
     ];
     if (version < 1 || version > versions.length) {
       throw const FormatException('Unsupported database version');

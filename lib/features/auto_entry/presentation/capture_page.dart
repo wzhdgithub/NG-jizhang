@@ -1,3 +1,4 @@
+import 'package:accounting/app/bootstrap/ledger_storage.dart';
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
@@ -125,8 +126,10 @@ class _CapturePageState extends ConsumerState<CapturePage> {
                 if (row.candidate.source == CaptureSource.ocr &&
                     !row.similar &&
                     !row.uncertain &&
+                    row.account != null &&
                     row.candidate.occurredAt != null &&
-                    row.candidate.kind != null &&
+                    (row.candidate.kind == TransactionKind.expense ||
+                        row.candidate.kind == TransactionKind.income) &&
                     row.candidate.minor != null)
                   row.candidate,
             ];
@@ -154,8 +157,12 @@ class _CapturePageState extends ConsumerState<CapturePage> {
                             if (row.candidate.occurredAt case final date?)
                               ledgerDate(date)
                             else
-                              strings.captureDateUnknown,
+                              [
+                                strings.captureDateUnknown,
+                                ?row.clock,
+                              ].join(' · '),
                             ?row.account,
+                            ?row.target,
                             if (row.uncertain) strings.captureNeedsReview,
                             if (row.similar) strings.captureSimilar,
                           ].join('\n'),
@@ -344,7 +351,46 @@ class _CapturePageState extends ConsumerState<CapturePage> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      await context.push('/capture/review/${item.fingerprint}');
+      var path = '/capture/review/${item.fingerprint}';
+      if (item.kind == TransactionKind.refund) {
+        final strings = context.strings;
+        final catalog = await ref.read(
+          ledgerCatalogProvider(strings.localeName).future,
+        );
+        if (!mounted) return;
+        final rows = await ref
+            .read(ledgerRepositoryProvider)
+            .list(catalog.book.id, limit: 200);
+        if (!mounted) return;
+        final expenses = [
+          for (final row in rows)
+            if (row.kind == TransactionKind.expense &&
+                row.amount?.currency == captureCurrency)
+              (
+                row.cursor.id,
+                [
+                  ledgerDate(row.cursor.occurredAt),
+                  ?row.memo,
+                  row.amount!.toDecimal(),
+                ].join(' · '),
+              ),
+        ];
+        if (expenses.isEmpty) {
+          setState(() => _message = strings.entryMissing);
+          return;
+        }
+        final original = await selectLedgerOption(
+          context,
+          strings.refundOriginal,
+          expenses,
+        );
+        if (!mounted || original == null) return;
+        path = Uri(
+          path: path,
+          queryParameters: {'original': original},
+        ).toString();
+      }
+      await context.push(path);
     } finally {
       if (mounted) {
         ref.invalidate(pendingCaptureProvider(_limit + 1));

@@ -217,8 +217,12 @@ extension LedgerWorkspace on DriftLedgerRepository {
     final inbox = CaptureInbox(_db);
     if (captureKey != null) {
       if (existingId != null ||
-          draft is! CashFlow ||
-          draft.account.amount.currency != captureCurrency ||
+          (draft is CashFlow &&
+              draft.account.amount.currency != captureCurrency) ||
+          (draft is Transfer &&
+              (draft.from.amount.currency != captureCurrency ||
+                  draft.to.amount.currency != captureCurrency)) ||
+          (draft is! CashFlow && draft is! Transfer && draft is! Refund) ||
           await inbox.pending(captureKey) == null) {
         throw const LedgerException(LedgerError.staleVersion);
       }
@@ -254,7 +258,17 @@ extension LedgerWorkspace on DriftLedgerRepository {
         memo: memo,
       );
     }
-    if (captureKey != null) await inbox.finish(captureKey, confirmed: true);
+    if (captureKey != null) {
+      final candidate = await inbox.pending(captureKey);
+      final hints = await inbox.hints(captureKey);
+      final merchant = hints?.merchant;
+      if (candidate?.source == CaptureSource.ocr &&
+          merchant != null &&
+          draft is CashFlow) {
+        await inbox.remember(bookId, merchant, draft, hints?.account);
+      }
+      await inbox.finish(captureKey, confirmed: true);
+    }
     await clearEntryDraft(bookId, scope);
     return saved;
   });

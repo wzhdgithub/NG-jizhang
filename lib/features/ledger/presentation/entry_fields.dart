@@ -119,7 +119,9 @@ class EntryFields {
           : '$caption · ${account.currency.code}',
       glyph: receiving ? LedgerGlyphs.income : LedgerGlyphs.wallet,
       chevron: true,
-      onPressed: !_canEditAmounts || editor.refund
+      onPressed:
+          !_canEditAmounts ||
+              (editor.refund && editor.mode != EditorMode.capture)
           ? null
           : () => _selectAccount(receiving: receiving),
     );

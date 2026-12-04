@@ -5,6 +5,8 @@ import 'package:accounting/features/auto_entry/domain/capture_candidate.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:crypto/crypto.dart';
 
+part 'payment_screenshot.dart';
+
 final _hanSpace = RegExp(r'(?<=[\u3400-\u9fff])[ \t]+(?=[\u3400-\u9fff])');
 final _numberSpace = RegExp(r'(?<=[0-9])[ \t]*([.,])[ \t]*(?=[0-9])');
 final _nonOrdinary = RegExp(r'退款|转账|提现|还款|红包|充值|支付失败|未支付|待支付');
@@ -38,6 +40,9 @@ typedef ReceiptMatch = ({
   String? channel,
   String? order,
   String? status,
+  String? clock,
+  String? targetAccount,
+  String? note,
   bool uncertain,
 });
 
@@ -65,6 +70,26 @@ List<ReceiptMatch> parseReceiptImage({
           !body.contains('QQ钱包')
       ? '微信支付'
       : provider;
+  final paymentCards = _paymentCards(lines);
+  final payments = paymentCards.isNotEmpty ? paymentCards : _paymentList(lines);
+  if (payments.isNotEmpty) {
+    return [
+      for (final (i, payment) in payments.indexed)
+        if (!_failed.hasMatch(payment.lines.join('\n')) &&
+            !_foreignPayment.hasMatch(payment.lines.join('\n')))
+          _fromPayment(
+            payment,
+            fingerprint,
+            i,
+            payments.length,
+            seenAt,
+            screenshotAt,
+            platform,
+            layoutConfidence,
+          ),
+    ];
+  }
+  if (_failed.hasMatch(body) || _foreignPayment.hasMatch(body)) return [];
   final cards = <List<String>>[];
   if (platform != null ||
       lines.where((line) => line.startsWith('使用')).length > 1) {
@@ -99,16 +124,21 @@ List<ReceiptMatch> parseReceiptImage({
     final corrected = amount?[2]
         ?.replaceAll(RegExp('[Oo]'), '0')
         .replaceAll(RegExp('[lI]'), '1');
-    final minor = _minor(corrected) ?? base.minor;
-    if (minor == null) continue;
+    final isDetail = !notification && section.any(_paidDetail.hasMatch);
+    final minor = isDetail ? _total(section) : _minor(corrected) ?? base.minor;
     final sign = amount?[1];
     final kind =
         base.kind ??
+        (isDetail
+            ? _paymentKind(section.where(_paidDetail.hasMatch).first) ??
+                  _paymentKind(section.take(3).join(' '))
+            : null) ??
         (sign == '+'
             ? TransactionKind.income
             : sign == '-' || notification
             ? TransactionKind.expense
             : null);
+    if (minor == null && (!isDetail || kind == null)) continue;
     final accountMatch = _account.firstMatch(card);
     final account = accountMatch == null
         ? null
@@ -172,7 +202,7 @@ List<ReceiptMatch> parseReceiptImage({
         ?.group(1)
         ?.replaceAll(RegExp(r'\s'), '');
     final status = RegExp(r'支付成功|收款成功|已退款|支付失败|待支付|已关闭').stringMatch(card);
-    final date = base.occurredAt ?? _relativeDate(card, screenshotAt);
+    final date = _receiptDate(section, screenshotAt);
     final key = cards.length == 1
         ? fingerprint
         : sha256.convert(utf8.encode('$fingerprint:$index')).toString();
@@ -180,18 +210,27 @@ List<ReceiptMatch> parseReceiptImage({
       candidate: (
         fingerprint: key,
         source: CaptureSource.ocr,
-        kind: _nonOrdinary.hasMatch(card) ? null : kind,
+        kind: kind,
         minor: minor,
         occurredAt: date,
         capturedAt: seenAt,
       ),
-      merchant: merchant,
-      account: account,
+      merchant: merchant ?? _field(section, _merchantField),
+      account:
+          account ?? _field(section, _accountField, accepts: _outgoingAccount),
       channel: platform,
       order: order,
       status: status,
+      clock: _clockText(section),
+      targetAccount: _field(
+        section,
+        _accountField,
+        accepts: (label) => !_outgoingAccount(label),
+      ),
+      note: _field(section, _noteField),
       uncertain:
           kind == null ||
+          minor == null ||
           date == null ||
           (layoutConfidence != null && layoutConfidence < 55) ||
           status == '支付失败' ||
@@ -328,17 +367,19 @@ String _normalize(String text) {
 
 int? _total(List<String> lines) {
   for (final label in [
-    r'实付金额|实付|实际支付|实收金额|实收|支付金额|付款金额|收款金额',
+    r'实付金额|实付|实际支付|实收金额|实收',
+    r'支付金额|付款金额|收款金额|退款金额|提现金额|转账金额',
+    r'交易金额',
     r'价税合计|合计金额|总计金额|总金额|应付金额|应付|合计|总计',
   ]) {
     final amount = RegExp(
       '(?:$label)'
-      r'\s*[:]?\s*(?:人民币\s*)?¥?\s*'
+      r'\s*[:]?\s*(?:人民币\s*)?[+-]?\s*¥?\s*[+-]?\s*'
       '($_baseNumber)(?![0-9.,])',
     );
     final alone = RegExp(
       '^'
-      r'¥?\s*'
+      r'[+-]?\s*¥?\s*[+-]?\s*'
       '($_baseNumber)'
       r'\s*元?$',
     );
@@ -348,6 +389,7 @@ int? _total(List<String> lines) {
     );
     final candidates = <int>{};
     for (final (index, line) in lines.indexed) {
+      if (_ignoredRow.hasMatch(line)) continue;
       for (final match in amount.allMatches(line)) {
         if (_minor(match[1]) case final value?) candidates.add(value);
       }
@@ -360,7 +402,7 @@ int? _total(List<String> lines) {
   }
   final explicit = {
     for (final line in lines)
-      if (!RegExp(r'优惠|找零|余额|折扣|税额').hasMatch(line))
+      if (!_ignoredRow.hasMatch(line))
         for (final hit in _exact.allMatches(line)) ?_minor(hit[1] ?? hit[2]),
   };
   if (explicit.isNotEmpty) return explicit.singleOrNull;

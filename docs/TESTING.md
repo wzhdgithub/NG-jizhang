@@ -666,3 +666,25 @@ Kotlin 的 `:app:testDebugUnitTest --offline` 共 7 项通过，其中 2 项覆�
 | 应用内检查 | 隔离模拟器在缺少可用 DNS 时能提示连接失败。恢复本机 DNS 后，用正式 APK 在关于页访问公开清单，显示「You're up to date」。证据为 `official-apk-update-check.png`。 |
 
 实体 Redmi K20 Pro 仍处于安全锁屏，本轮安装及公开更新检查证据来自 Android 15 模拟器。
+
+## 图片识别记账专项
+
+2026-12-04，基线 `v0.1.1`，候选 `v0.1.2+3`。Flutter 3.50.1 与 Android 15 / API 35 x86_64 模拟器。在飞行模式并关闭 Wi-Fi 和移动数据时通过应用的原生 OCR 通道识图。图片和明文 OCR 中间结果仅用于本机复核，仓库测试使用合成账务。
+
+| 样本和环境 | 账单检出 | 金额准确 | 额外候选 | 单次耗时 |
+| --- | --- | --- | --- | --- |
+| 用户提供的支付宝支付消息，旧版 Android | 0/3 | 无候选。原始 OCR 读出三个主金额 | 0 | 29.15 秒 |
+| 同图，新版 Android | 3/3 | 3/3 | 0 | 9.71 秒 |
+| 同图纵向拼接为 1080×4748，验证跨分片 | 6/6 | 6/6 | 0 | 13.17 秒 |
+
+同图用 Windows CPU 的 RapidOCR 1.2.3 运行参考仓库的 PP-OCRv3 检测、分类、识别模型和字典，4.90 秒取得三笔金额、商户标题和时分。该结果是 OCR 原始字段核对。Android 表格结果包含 OCR 和候选解析。未测量稳定功耗或实体机上的耗时。
+
+新版同图逐笔核对商户、金额、时分和方向。提现候选按转账显示，确认前无账务写入。缺失日期保持空值。抵扣、营销金额和积分候选数为零。合成用例覆盖带符号的账单列表、退款、缺金额的部分候选、商户修正记忆、转账复式分录和重复确认。源代码、模型及参考版本见 [专项调研](OCR_RESEARCH.md)。
+
+- `flutter test --no-pub --reporter expanded` 通过 135 项，跳过两项现有私有账单文件用例。Gradle `:app:testDebugUnitTest` 通过 8 项，Node 发布清单测试通过 1 项。
+- Android 使用 `--no-uninstall --no-enable-impeller --dart-define=ACCOUNTING_SETTINGS_SANDBOX=true`，账务通过独立包和临时 SQLite 验证。首轮迁移用例的 schema 期望值仍为 9，已更新为 10。
+- 复跑原图及拼接长图分别通过 3/3 和 6/6，耗时 10.20 秒及 15.23 秒。[北京师范大学公开说明第 21 页](https://hongwen.bnuzh.edu.cn/docs/2025-03/cf8d8347e23b40868f462bcb5cc67efd.pdf#page=21) 的微信和支付宝详情按截图边界裁切后各检出一笔，金额和支出方向均正确，分别耗时 4.27 和 5.34 秒。支付宝样本只有订单创建时间，交易日期仍待确认。
+- 较早回归使用的两张私有样本未在本次环境找到。云闪付与银行规则用合成文本验证。未复测实体机、更多厂商支付界面、弱光票据、批处理峰值内存和功耗。
+- Android 首轮通过 13 项，包含原图、长图、中文小票入账及账务交互。更新旧的 schema 期望值后，针对正式 OCR 入口、原图、长图、公开详情、隔离账务建库和 v1 迁移复跑 6/6。
+- 改动 Dart 文件格式检查、`flutter analyze --no-pub` 及 Git 差异检查均通过。
+- `flutter build apk --debug --no-pub --target-platform android-arm,android-arm64,android-x64` 通过。产物 `build/ng-ocr/app-debug.apk` 为正式应用 ID 的调试包，SDK 24 起，345,691,125 字节。通过 `zipalign -c -P 16 4`。SHA-256 为 `A84FAA12D0FE72EE69E59FCF60447AB4455417C63EBB3A3060A17C50CCF766AB`。arm64 与 x86_64 的新 OCR ELF LOAD 段对齐为 16384 字节。

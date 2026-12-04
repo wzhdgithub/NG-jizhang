@@ -66,6 +66,137 @@ void main() {
     expect(anchored.last.candidate.occurredAt, DateTime(2025, 12, 31, 13, 58));
   });
 
+  test(
+    'synthetic payment cards keep separate amounts and unresolved clocks',
+    () {
+      final rows = parseReceiptImage(
+        fingerprint: _receiptKey,
+        text:
+            '支付宝 支付消息\n合成商户甲\n09:42\n付款成功\n¥13.25\n'
+            '付款方式 账户余额\n抵扣金额 1.25元\n支付奖励 9积分+19.9元\n'
+            '合成商户乙\n13:25\n支付成功\n¥70.00\n'
+            '合成商户丙\n提现\n08:32\n提现到账成功\n¥88.67\n提现到 合成银行(3456)',
+        seenAt: DateTime(2026, 12, 4),
+      );
+      expect(rows.map((row) => row.candidate.minor), [1325, 7000, 8867]);
+      expect(rows.map((row) => row.candidate.kind), [
+        TransactionKind.expense,
+        TransactionKind.expense,
+        TransactionKind.transfer,
+      ]);
+      expect(rows.map((row) => row.clock), ['09:42', '13:25', '08:32']);
+      expect(rows.every((row) => row.candidate.occurredAt == null), isTrue);
+      expect(rows.first.account, '账户余额');
+      expect(rows.last.targetAccount, '合成银行(3456)');
+      expect(rows.last.account, isNull);
+      expect(
+        rows.map((row) => row.candidate.fingerprint).toSet(),
+        hasLength(3),
+      );
+    },
+  );
+
+  test(
+    'synthetic list recognizes signed rows and ignores account balances',
+    () {
+      final rows = parseReceiptImage(
+        fingerprint: _receiptKey,
+        text:
+            '云闪付 交易明细\n合成超市 -12.30\n2026-12-02 12:10\n'
+            '合成退款 +2.30\n2026-12-03 19:01\n余额 +100.00',
+        seenAt: DateTime(2026, 12, 4),
+      );
+      expect(rows.map((row) => row.candidate.minor), [1230, 230]);
+      expect(rows.map((row) => row.candidate.kind), [
+        TransactionKind.expense,
+        TransactionKind.refund,
+      ]);
+      expect(rows.first.candidate.occurredAt, DateTime(2026, 12, 2, 12, 10));
+      expect(rows.last.candidate.occurredAt, DateTime(2026, 12, 3, 19, 1));
+    },
+  );
+
+  test('explicit status retains a partially recognized card for review', () {
+    final rows = parseReceiptImage(
+      fingerprint: _receiptKey,
+      text:
+          '合成网店甲\n08:32\n支付成功\n优惠 ¥2.30\n'
+          '合成网店乙\n09:11\n退款成功\n¥8.20',
+      seenAt: DateTime(2026, 12, 4),
+    );
+    expect(rows.map((row) => row.candidate.minor), [null, 820]);
+    expect(rows.map((row) => row.clock), ['08:32', '09:11']);
+    expect(rows.last.candidate.kind, TransactionKind.refund);
+  });
+
+  test('confirmed OCR records learn per-book corrections and post withdrawals as transfers', () async {
+    final dir = await Directory.systemTemp.createTemp(
+      'synthetic-receipt-correction-',
+    );
+    final db = LedgerDatabase.open(
+      File.fromUri(dir.uri.resolve('ledger.sqlite')),
+    );
+    try {
+      final fixture = await LedgerFixture.create(db);
+      final inbox = CaptureInbox(db);
+      final matches = parseReceiptImage(
+        fingerprint: _receiptKey,
+        text:
+            '合成超市\n13:52\n付款成功\n¥12.30\n付款方式 合成卡\n'
+            '提现\n14:40\n提现成功\n¥7.65\n提现到 合成银行',
+        seenAt: LedgerFixture.at,
+      );
+      await inbox.stageReceipts(matches);
+      expect(await fixture.repo.list(fixture.book.id), isEmpty);
+      final expense = matches.first.candidate.fingerprint;
+      await fixture.repo.commitEntryDraft(
+        bookId: fixture.book.id,
+        scope: 'capture:$expense',
+        draft: fixture.expense(1230),
+        occurredAt: LedgerFixture.at,
+        attemptId: expense,
+        captureKey: expense,
+      );
+      final learned = await inbox.correction(
+        fixture.book.id,
+        '合成超市',
+        TransactionKind.expense,
+        '合成卡',
+      );
+      expect(learned?.categoryId, fixture.food.id);
+      expect(learned?.accountId, fixture.cash.id);
+      expect(
+        (await inbox.correction(
+          fixture.book.id,
+          '合成超市',
+          TransactionKind.expense,
+          '另一张卡',
+        ))?.accountId,
+        isNull,
+      );
+      final withdrawal = matches.last.candidate.fingerprint;
+      final saved = await fixture.repo.commitEntryDraft(
+        bookId: fixture.book.id,
+        scope: 'capture:$withdrawal',
+        draft: Transfer(
+          from: LedgerFixture.amount(fixture.cash, 765),
+          to: LedgerFixture.amount(fixture.card, 765),
+        ),
+        occurredAt: LedgerFixture.at,
+        attemptId: withdrawal,
+        captureKey: withdrawal,
+      );
+      expect(saved.plan.kind, TransactionKind.transfer);
+      expect(await inbox.pendingCount(), 0);
+      await inbox.stageReceipts(matches);
+      expect(await inbox.pendingCount(), 0);
+      expect(await fixture.repo.checkIntegrity(), isEmpty);
+    } finally {
+      await db.close();
+      await dir.delete(recursive: true);
+    }
+  });
+
   test('Chinese receipt amounts are exact, ranked and date-validated', () {
     final result = receipt(
       '测 试 小 票\n商品 ¥ 19.50\n实 付 金 额 ： ￥ ２９ . ８０\n2026年11月28日 11:32:04',

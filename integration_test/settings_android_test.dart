@@ -54,7 +54,7 @@ void main() {
       final screen = DeviceScreen(tester);
       await screen.see(find.text('About'));
       await screen.see(find.text(sandbox));
-      await screen.see(find.text('0.1.0 (1)'));
+      await screen.see(find.textContaining(RegExp(r'^\d+\.\d+\.\d+ \(\d+\)$')));
       await qaScreenshot(
         tester,
         root,
@@ -63,13 +63,13 @@ void main() {
         enabled: const bool.fromEnvironment('CAPTURE_RELEASE_SETTINGS'),
       );
       await screen.tap(find.text('Open-source licenses'));
-      final tess = find.text('Tesseract4Android');
+      final ocr = find.text('PaddleOCR and PP-OCRv6');
       await tester.scrollUntilVisible(
-        tess,
+        ocr,
         160,
         scrollable: find.byType(Scrollable).last,
       );
-      await screen.tap(tess);
+      await screen.tap(ocr);
       await screen.see(find.textContaining('Apache License'));
     },
   );

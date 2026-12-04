@@ -37,11 +37,12 @@ void main() {
         final bytes = await _syntheticReceipt();
         final result = await androidFeatureChannel
             .invokeMapMethod<String, Object?>('ocr', bytes);
-        final candidate = parseReceipt(
+        final match = parseReceiptImage(
           fingerprint: result!['fingerprint'] as String,
           text: result['text'] as String,
-          capturedAt: DateTime(2026, 12, 1, 12, 10),
-        );
+          seenAt: DateTime(2026, 12, 1, 12, 10),
+        ).single;
+        final candidate = match.candidate;
         expect(
           (result['text'] as String).replaceAll(RegExp(r'\s'), ''),
           contains('合计'),
@@ -49,7 +50,11 @@ void main() {
         expect(candidate.minor, 2980);
         expect(candidate.occurredAt, DateTime(2026, 12, 1, 10, 32));
         final inbox = CaptureInbox(db);
-        await inbox.stage([candidate, candidate], consent: false);
+        await inbox.stageReceipts(
+          [match, match],
+          image: bytes,
+          imageKey: candidate.fingerprint,
+        );
         final surface = GlobalKey();
         await tester.pumpWidget(
           ProviderScope(
@@ -78,6 +83,8 @@ void main() {
           'phase09-review.png',
           enabled: const bool.fromEnvironment('CAPTURE_ANDROID_FEATURES'),
         );
+        await screen.tap(find.text('选择账户'));
+        await screen.tap(find.text('${fixture.cash.name} · CNY'));
         await screen.tap(find.text('保存账单'));
         await screen.see(find.text('暂无待确认账单。'));
         final row = (await fixture.repo.list(fixture.book.id)).single;
