@@ -656,6 +656,13 @@ Kotlin 的 `:app:testDebugUnitTest --offline` 共 7 项通过，其中 2 项覆�
 | `flutter build apk --debug --no-pub`、`flutter build apk --release --no-pub` | 均指定 `android-arm,android-arm64,android-x64` 构建，通过 16 KiB APK 对齐检查。本地 Release 为未签名候选，106,563,892 字节，版本 `0.1.1+2`，包名 `dev.localfinance.accounting`，最低 API 24。产物在 `build/full-audit/`。 |
 
 实体 WebDAV、长期同步运行、真实支付通知、低质量 OCR 样本、不同厂商后台策略与更多刷新率未在本轮覆盖。损坏的远端数据包会按现有协议停止当前同步轮次。Gradle 报告未来版本的弃用提示，当前锁定版本构建通过。
+
+### v0.1.1 正式发行
+
+- `v0.1.1` 指向 `aec73bc`。工作流完成签名、发布和匿名回读，稳定频道已推广。独立匿名下载公开 APK，共 106,571,924 字节。SHA-256 为 `f1c855b9b4f3d6f779261c33326750a2278d0925c35caea012129638007de7dc`。验证正式证书、ZIP 对齐、三个 ABI、包名、版本、最低 API 24 及 GPL 正文。 [Actions](https://github.com/wzhdgithub/NG-jizhang/actions/runs/47263415887)
+- 独立读取并验证 `stable.json` 的 Ed25519 签名，核对 APK 摘要、长度、频道、非强制策略、发行公告及对应源码 ZIP。 [正式发行](https://github.com/wzhdgithub/NG-jizhang/releases/tag/v0.1.1) · [稳定清单](https://raw.githubusercontent.com/wzhdgithub/NG-jizhang/updates/stable.json)
+- Android 15 模拟器 `emulator-5582` 使用独立 AVD。首装公开 `0.1.0+1` 后录入 17.41 元合成支出。稳定源缓存刷新后应用内识别 `0.1.1+2`。实际下载中断后确认留存的前 9,728,218 字节与公开 APK 一致，再以公开 APK 的正确前缀构造距终点 1 MiB 的断点。应用通过真实 HTTPS 继续下载并完成 APK 验证，按 Android 设置授权和安装器确认升级。包管理器报告构建号 2，原合成账单和月支出金额保留。此轮模拟器验证曾短暂读到缓存的旧清单。证据保存在 `build/full-audit/`。
+- `integration_test/import_repair_android_test.dart` 在 Android 15 独立测试包及临时账本通过 1/1，覆盖重复账单覆盖及异常行修正。真机和模拟器的 `flutter test` 均传入 `--no-uninstall`。
 | 应用内检查 | 隔离模拟器在缺少可用 DNS 时能提示连接失败。恢复本机 DNS 后，用正式 APK 在关于页访问公开清单，显示「You're up to date」。证据为 `official-apk-update-check.png`。 |
 
 实体 Redmi K20 Pro 仍处于安全锁屏，本轮安装及公开更新检查证据来自 Android 15 模拟器。
