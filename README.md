@@ -13,7 +13,7 @@ flutter test
 flutter build apk --debug
 ```
 
-开发版可从「我的 → 玻璃实验室」打开 Playground，也可运行 `flutter run -t lib/playground_main.dart`。项目约定和验证见 [AGENTS.md](AGENTS.md)、[进度](docs/PROGRESS.md) 和 [测试](docs/TESTING.md)。
+开发版可从「我的 → 玻璃实验室」打开 Playground，也可运行 `flutter run -t lib/playground_main.dart`。项目验证见 [进度](docs/PROGRESS.md) 和 [测试](docs/TESTING.md)。
 
 ## 许可证与对应源码
 
