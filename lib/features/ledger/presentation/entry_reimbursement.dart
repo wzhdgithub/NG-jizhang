@@ -1,3 +1,6 @@
+import 'package:accounting/app/router/ledger_shared_surface.dart';
+import 'package:accounting/features/ledger/presentation/entry_context_menu.dart';
+import 'package:accounting/features/ledger/presentation/ledger_details_route.dart';
 import 'package:accounting/core/money/money.dart';
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
@@ -15,7 +18,6 @@ import 'package:accounting/features/ledger/presentation/management_components.da
 import 'package:accounting/l10n/generated/app_localizations.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
@@ -105,10 +107,38 @@ class EntryReimbursement extends ConsumerWidget {
               LedgerOption(
                 key: ValueKey(receipt.id),
                 title: strings.reimbursementReceipt,
-                subtitle:
-                    '${ledgerDate(receipt.occurredAt)} · ${money(receipt.plan.postings.first.minor)}',
+                subtitle: ledgerDate(receipt.occurredAt),
                 glyph: LedgerGlyphs.wallet,
-                onPressed: () => context.push('/details/${receipt.id}'),
+                titleFlex: 3,
+                adaptiveTrailing: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: LedgerSharedElement(
+                    LedgerSharedSlot.amount,
+                    child: LedgerMotionAmount(
+                      money(receipt.plan.postings.first.minor),
+                      style: LedgerType.amount(context.tones.ink),
+                      textAlign: TextAlign.end,
+                      animate: false,
+                    ),
+                  ),
+                ),
+                onOpen: (origin) {
+                  final posting = receipt.plan.postings.first;
+                  openLedgerDetails(
+                    context,
+                    receipt.id,
+                    origin,
+                    preview: (
+                      title: strings.reimbursementReceipt,
+                      glyph: LedgerGlyphs.wallet,
+                      tint: null,
+                      amount: Money(posting.currency, posting.minor),
+                      kind: receipt.plan.kind,
+                    ),
+                  );
+                },
+                onContextMenu: (anchor, press) =>
+                    showEntryContextMenu(anchor, receipt.id, press),
               ),
             if (bill.deletedAt == null) ...[
               if (claim.remainingMinor > 0)

@@ -1,5 +1,6 @@
 import 'package:accounting/app/router/ledger_shared_surface.dart';
 import 'package:accounting/features/ledger/presentation/ledger_details_route.dart';
+import 'package:accounting/features/ledger/presentation/entry_context_menu.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/features/auto_entry/application/android_features.dart';
 import 'package:accounting/features/ledger/application/management_view_models.dart';
@@ -604,40 +605,59 @@ class _ActivityDay extends StatelessWidget {
       value,
       strings.localeName,
     );
+    final dateLabel = Semantics(
+      header: true,
+      child: Text(
+        "${ledgerDay(date)} · ${weekdays[date.weekday - 1]}",
+        style: LedgerType.label(colors.ink),
+        textAlign: TextAlign.start,
+      ),
+    );
+    final amounts = total == null
+        ? null
+        : Wrap(
+            alignment: WrapAlignment.end,
+            spacing: LedgerSpace.xs,
+            runSpacing: LedgerSpace.xxs,
+            children: [
+              LedgerMotionAmount(
+                "${strings.income} ${money(total.income)}",
+                style: LedgerType.label(colors.positive),
+                textAlign: TextAlign.end,
+                animate: !AmountPrivacy.hides(context),
+              ),
+              LedgerMotionAmount(
+                "${strings.expense} ${money(total.expense)}",
+                style: LedgerType.label(colors.warm),
+                textAlign: TextAlign.end,
+                animate: !AmountPrivacy.hides(context),
+              ),
+            ],
+          );
     return Padding(
       padding: const EdgeInsets.only(
         top: LedgerSpace.sm,
         bottom: LedgerSpace.xs,
       ),
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        spacing: LedgerSpace.sm,
-        runSpacing: LedgerSpace.xxs,
-        children: [
-          Semantics(
-            header: true,
-            child: Text(
-              "${ledgerDay(date)} · ${weekdays[date.weekday - 1]}",
-              style: LedgerType.label(colors.ink),
-            ),
-          ),
-          if (total != null)
-            Wrap(
-              spacing: LedgerSpace.xs,
-              children: [
-                LedgerMotionAmount(
-                  "${strings.income} ${money(total.income)}",
-                  style: LedgerType.label(colors.positive),
-                  animate: !AmountPrivacy.hides(context),
-                ),
-                LedgerMotionAmount(
-                  "${strings.expense} ${money(total.expense)}",
-                  style: LedgerType.label(colors.warm),
-                  animate: !AmountPrivacy.hides(context),
-                ),
-              ],
-            ),
-        ],
+      child: LayoutBuilder(
+        builder: (context, bounds) {
+          if (amounts == null) return dateLabel;
+          final dateWidth = MediaQuery.textScalerOf(context).scale(112);
+          if (bounds.maxWidth < dateWidth * 2.3) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [dateLabel, amounts],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(width: dateWidth, child: dateLabel),
+              const SizedBox(width: LedgerSpace.xs),
+              Expanded(child: amounts),
+            ],
+          );
+        },
       ),
     );
   }
@@ -677,63 +697,73 @@ class _ActivityRow extends StatelessWidget {
         ? category.name
         : "${parent.name} · ${category.name}";
     final colors = context.tones;
+    final glyph = profile != null
+        ? ledgerSymbol(profile.decoration.symbol)
+        : positive
+        ? LedgerGlyphs.income
+        : expense
+        ? LedgerGlyphs.bag
+        : entry.kind == TransactionKind.transfer
+        ? LedgerGlyphs.transfer
+        : LedgerGlyphs.wallet;
+    final tint = profile == null
+        ? null
+        : ledgerTint(context, profile.decoration.tint);
+    final id = entry.cursor.id;
     return LedgerOption(
-      key: ValueKey(entry.cursor.id),
+      key: ValueKey(id),
       coveredBottom: shared ? LedgerDock.contentInset(context) : 0,
       sharedBackground: colors.surface,
       title: title,
-      subtitle: label.isEmpty ? account?.name : label,
-      subtitleSuffix: label.isEmpty ? null : account?.name,
+      subtitle: [
+        ledgerTime(entry.cursor.occurredAt),
+        if (account != null) account.name,
+      ].join(' · '),
+      subtitleSuffix: label.isEmpty ? null : label,
       chevronWithTrailing: true,
       titleFlex: 3,
       dense: true,
-      glyph: profile != null
-          ? ledgerSymbol(profile.decoration.symbol)
-          : positive
-          ? LedgerGlyphs.income
-          : expense
-          ? LedgerGlyphs.bag
-          : entry.kind == TransactionKind.transfer
-          ? LedgerGlyphs.transfer
-          : LedgerGlyphs.wallet,
-      iconColor: profile == null
+      glyph: glyph,
+      iconColor: tint,
+      adaptiveTrailing: amount == null
           ? null
-          : ledgerTint(context, profile.decoration.tint),
-      trailing: Flexible(
-        flex: 2,
-        child: Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (amount != null)
-                LedgerSharedElement(
-                  LedgerSharedSlot.amount,
-                  child: LedgerMotionAmount(
-                    visibleLedgerMoney(
-                      context,
-                      amount.currency,
-                      BigInt.from(entryDisplayMinor(entry.kind, amount.minor)),
-                      strings.localeName,
-                      positiveSign: positive,
-                    ),
-                    textAlign: TextAlign.end,
-                    animate: !AmountPrivacy.hides(context),
-                    style: LedgerType.amount(
-                      positive
-                          ? colors.positive
-                          : expense
-                          ? colors.warm
-                          : colors.ink,
-                    ),
+          : Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: LedgerSharedElement(
+                LedgerSharedSlot.amount,
+                child: LedgerMotionAmount(
+                  visibleLedgerMoney(
+                    context,
+                    amount.currency,
+                    BigInt.from(entryDisplayMinor(entry.kind, amount.minor)),
+                    strings.localeName,
+                    positiveSign: positive,
+                  ),
+                  textAlign: TextAlign.end,
+                  animate: !AmountPrivacy.hides(context),
+                  style: LedgerType.amount(
+                    positive
+                        ? colors.positive
+                        : expense
+                        ? colors.warm
+                        : colors.ink,
                   ),
                 ),
-            ],
-          ),
+              ),
+            ),
+      onOpen: (origin) => openLedgerDetails(
+        context,
+        id,
+        origin,
+        preview: (
+          title: title,
+          glyph: glyph,
+          tint: tint,
+          amount: amount,
+          kind: entry.kind,
         ),
       ),
-      onOpen: (origin) => openLedgerDetails(context, entry.cursor.id, origin),
+      onContextMenu: (anchor, press) => showEntryContextMenu(anchor, id, press),
     );
   }
 }

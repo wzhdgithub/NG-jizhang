@@ -49,12 +49,16 @@ class EntrySheet extends ConsumerWidget {
     final title = switch (mode) {
       EditorMode.create => strings.quickEntry,
       EditorMode.edit => strings.editEntry,
+      EditorMode.copy => strings.copyEntry,
       EditorMode.refund => strings.refund,
       EditorMode.capture => strings.captureConfirm,
     };
     final state = ref.watch(provider);
     return _SheetFrame(
-      compact: mode == EditorMode.edit || mode == EditorMode.refund,
+      compact:
+          mode == EditorMode.edit ||
+          mode == EditorMode.copy ||
+          mode == EditorMode.refund,
       child: state.when(
         loading: () => _message(context, title, strings.pleaseWait),
         error: (_, _) => _message(

@@ -308,6 +308,8 @@
   "bulkMemo": "批量修改备注",
   "bulkDate": "批量修改时间",
   "bulkCategory": "批量修改分类",
+  "changeEntryCategory": "修改分类",
+  "copyEntry": "复制账单",
   "bulkWallet": "批量修改账户",
   "moveEntries": "迁移账单",
   "moveEntriesPrompt": "选择相同账本币种的目标账本。目标需要有名称、类型和币种匹配的账户。",

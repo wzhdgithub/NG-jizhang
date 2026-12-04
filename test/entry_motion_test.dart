@@ -26,6 +26,119 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/ledger_fixture.dart';
 
 void main() {
+  testWidgets('bill menu consumes a hold and reuses confirmed entry actions', (
+    tester,
+  ) async {
+    final database = LedgerDatabase(NativeDatabase.memory());
+    addTearDown(database.close);
+    final seed = (await tester.runAsync(() async {
+      final fixture = await LedgerFixture.create(database);
+      final entry = await fixture.post(fixture.expense(1250));
+      final catalog = await fixture.repo.catalogForBook(fixture.book.id);
+      return (fixture: fixture, entry: entry, catalog: catalog);
+    }))!;
+    await tester.binding.setSurfaceSize(const Size(390, 860));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ledgerDatabaseProvider.overrideWithValue(database),
+          ledgerRepositoryProvider.overrideWithValue(seed.fixture.repo),
+          ledgerCatalogProvider.overrideWith((_, _) async => seed.catalog),
+          systemMotionScaleProvider.overrideWith((_) => Stream.value(1.0)),
+        ],
+        child: const AccountingApp(locale: Locale('en')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final repo = seed.fixture.repo;
+    final bill = seed.entry.id;
+    final book = seed.fixture.book.id;
+    final copy = find.text('Copy transaction');
+    Finder homeBill(String id) => find.byKey(ValueKey('activity-row-$id'));
+    final browseBill = find.byKey(ValueKey('browse-$bill'));
+    Future<void> hold(Finder row) async {
+      await tester.ensureVisible(row);
+      await tester.pumpAndSettle();
+      await tester.longPress(row.hitTestable());
+      await tester.pumpAndSettle();
+      expect(copy, findsOneWidget);
+      expect(find.text('Entry details'), findsNothing);
+    }
+
+    await hold(homeBill(bill));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(copy, findsNothing);
+    await hold(homeBill(bill));
+    await tester.tapAt(const Offset(5, 90));
+    await tester.pumpAndSettle();
+    expect(copy, findsNothing);
+    await tester.tap(find.bySemanticsLabel('Search activity'));
+    await tester.pumpAndSettle();
+    await hold(browseBill);
+    await tester.tap(find.text('Change category'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('QA travel'));
+    await tester.pumpAndSettle();
+    expect(
+      (await repo.find(bill))!.plan.allocations.single.categoryId,
+      seed.fixture.travel.id,
+    );
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Filters'));
+    await tester.pumpAndSettle();
+    await hold(browseBill);
+    await tester.tap(find.text('Edit entry'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<EntrySheet>(find.byType(EntrySheet)).mode,
+      EditorMode.edit,
+    );
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    await hold(homeBill(bill));
+    await tester.tap(copy);
+    await tester.pumpAndSettle();
+    final sheet = find.byType(EntrySheet);
+    expect(tester.widget<EntrySheet>(sheet).mode, EditorMode.copy);
+    expect(find.text('¥12.50'), findsOneWidget);
+    expect(await repo.list(book), hasLength(1));
+    await tester.tap(find.text('Save entry'));
+    await tester.pumpAndSettle();
+    final entries = await repo.list(book);
+    expect(entries, hasLength(2));
+    final copied = entries.singleWhere((item) => item.cursor.id != bill);
+    expect(
+      copied.amount,
+      entries.singleWhere((item) => item.cursor.id == bill).amount,
+    );
+    expect(copied.categoryId, seed.fixture.travel.id);
+
+    final delete = find.text('Delete entry');
+    await hold(homeBill(copied.cursor.id));
+    await tester.tap(delete);
+    await tester.pumpAndSettle();
+    expect(find.text('Delete this entry?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(await repo.list(book), hasLength(2));
+    await hold(homeBill(copied.cursor.id));
+    await tester.tap(delete);
+    await tester.pumpAndSettle();
+    expect(find.text('Delete this entry?'), findsOneWidget);
+    await tester.tap(delete);
+    await tester.pumpAndSettle();
+    expect((await repo.list(book)).single.cursor.id, bill);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('quick entry keeps header, root grid and keypad anchored', (
     tester,
   ) async {

@@ -7,6 +7,7 @@ import 'package:accounting/design_system/ledger_dialog.dart';
 import 'package:accounting/design_system/ledger_glyphs.dart';
 import 'package:accounting/design_system/motion_section.dart';
 import 'package:accounting/design_system/tokens.dart';
+import 'package:accounting/features/ledger/application/entry_editor.dart';
 import 'package:accounting/features/ledger/application/ledger_view_models.dart';
 import 'package:accounting/features/ledger/application/management_view_models.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
@@ -22,12 +23,14 @@ import 'package:accounting/features/security/presentation/privacy_scope.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:prism_ui/icons/glyph.dart';
 import 'package:prism_ui/icons/glyph_icon.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 class LiveEntryDetailsPage extends ConsumerStatefulWidget {
-  const LiveEntryDetailsPage({super.key, required this.id});
+  const LiveEntryDetailsPage({super.key, required this.id, this.launch});
   final String id;
+  final LedgerDetailsLaunch? launch;
 
   @override
   ConsumerState<LiveEntryDetailsPage> createState() => _LiveEntryDetailsState();
@@ -35,6 +38,7 @@ class LiveEntryDetailsPage extends ConsumerStatefulWidget {
 
 class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
   bool _busy = false;
+  bool _entered = false;
   String? _undoVersion;
   Timer? _undoTimer;
 
@@ -100,7 +104,14 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
             entry.plan.kind == TransactionKind.expense
         ? ref.watch(entryRefundCapacityProvider(entry.id))
         : null;
-    final animation = ModalRoute.of(context)?.animation;
+    final route = ModalRoute.of(context);
+    final launch = widget.launch;
+    if (launch != null) launch.completed = route?.completed;
+    final animation = route?.animation;
+    final data = result.value;
+    final realHeader = data == null
+        ? null
+        : _entryHeader(data.entry, data.catalog, moved: moved);
     return LedgerScroll(
       sharedSurface: true,
       heading: PageHeading(
@@ -110,10 +121,42 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
       children: [
         AnimatedBuilder(
           animation: animation ?? kAlwaysCompleteAnimation,
-          builder: (context, child) =>
-              !result.hasValue && animation?.isCompleted == false
-              ? const SizedBox.shrink()
-              : child!,
+          builder: (context, child) {
+            if (animation?.isCompleted != false) _entered = true;
+            final preview = launch?.preview;
+            // Keep the destination laid out from the first paint, including
+            // when the ledger and its catalog are still being read.
+            final header =
+                preview != null &&
+                    (!_entered || result.isLoading && realHeader == null)
+                ? _EntryHeader(
+                    title: preview.title,
+                    glyph: preview.glyph,
+                    tint: preview.tint ?? context.tones.highlightInk,
+                    amount: preview.amount == null
+                        ? null
+                        : visibleLedgerMoney(
+                            context,
+                            preview.amount!.currency,
+                            BigInt.from(
+                              entryDisplayMinor(
+                                preview.kind,
+                                preview.amount!.minor,
+                              ),
+                            ),
+                            strings.localeName,
+                          ),
+                    shared: true,
+                    account: realHeader?.account,
+                    date: realHeader?.date,
+                    extra: realHeader?.extra,
+                  )
+                : realHeader;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [?header, child!],
+            );
+          },
           child: LedgerResult(
             value: result,
             retainOnRefresh: true,
@@ -141,34 +184,17 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
     );
   }
 
-  Widget _content(
+  _EntryHeader _entryHeader(
     LedgerTransaction entry,
     LedgerCatalog catalog, {
     required bool moved,
-    required AsyncValue<bool>? refundAvailable,
   }) {
     final strings = context.strings;
     final colors = context.tones;
     final kind = entry.plan.kind;
-    final postings = entry.plan.postings
+    final first = entry.plan.postings
         .where((posting) => posting.bucket == PostingBucket.account)
-        .toList();
-    final accountById = {
-      for (final account in catalog.accounts) account.id: account,
-    };
-    final first = postings.firstOrNull;
-    final deleted = entry.deletedAt != null;
-    final canEdit =
-        kind != TransactionKind.opening &&
-        kind != TransactionKind.adjustment &&
-        entry.source?.type != 'reimbursement';
-    String amount(Posting posting) => visibleLedgerMoney(
-      context,
-      posting.currency,
-      BigInt.from(entryDisplayMinor(kind, posting.minor)),
-      strings.localeName,
-    );
-
+        .firstOrNull;
     final allocation = entry.plan.allocations.singleOrNull;
     final category = catalog.categories[allocation?.categoryId];
     final profile = catalog.categoryProfiles[allocation?.categoryId];
@@ -193,123 +219,70 @@ class _LiveEntryDetailsState extends ConsumerState<LiveEntryDetailsPage> {
     final tint = profile == null
         ? colors.accent
         : ledgerTint(context, profile.decoration.tint);
-    final badge = LedgerBadgeStyle(
-      glyph,
-      tint,
-      tint.withValues(alpha: .12),
-      26,
+    return _EntryHeader(
+      title: categoryLabel,
+      glyph: glyph,
+      tint: tint,
+      amount: first == null
+          ? null
+          : visibleLedgerMoney(
+              context,
+              first.currency,
+              BigInt.from(entryDisplayMinor(kind, first.minor)),
+              strings.localeName,
+            ),
+      account: kind == TransactionKind.transfer || first == null
+          ? null
+          : catalog.accounts
+                    .where((account) => account.id == first.accountId)
+                    .firstOrNull
+                    ?.name ??
+                first.currency.code,
+      date: entry.occurredAt,
+      extra: category != null && kind == TransactionKind.refund
+          ? kindLabel
+          : null,
+      shared: entry.deletedAt == null && !moved,
     );
+  }
+
+  Widget _content(
+    LedgerTransaction entry,
+    LedgerCatalog catalog, {
+    required bool moved,
+    required AsyncValue<bool>? refundAvailable,
+  }) {
+    final strings = context.strings;
+    final colors = context.tones;
+    final kind = entry.plan.kind;
+    final postings = entry.plan.postings
+        .where((posting) => posting.bucket == PostingBucket.account)
+        .toList();
+    final accountById = {
+      for (final account in catalog.accounts) account.id: account,
+    };
+    final first = postings.firstOrNull;
+    final deleted = entry.deletedAt != null;
+    final canEdit = entry.canEditEntry;
+    String amount(Posting posting) => visibleLedgerMoney(
+      context,
+      posting.currency,
+      BigInt.from(entryDisplayMinor(kind, posting.minor)),
+      strings.localeName,
+    );
+
     final canRefund = refundAvailable != null;
     final showTools =
         !deleted &&
         (kind == TransactionKind.expense || kind == TransactionKind.income);
-    final account = first == null
-        ? null
-        : accountById[first.accountId]?.name ?? first.currency.code;
     final hasExchange = postings.any(
       (posting) =>
           posting.currency != catalog.book.currency && posting.rate != null,
     );
 
-    Widget anchor(LedgerSharedSlot slot, Widget child) => deleted || moved
-        ? child
-        : LedgerSharedElement(slot, destination: true, child: child);
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            LedgerSpace.sm,
-            LedgerSpace.sm,
-            LedgerSpace.sm,
-            LedgerSpace.md,
-          ),
-          child: Column(
-            children: [
-              LedgerSharedElement(
-                LedgerSharedSlot.badge,
-                destination: !deleted && !moved,
-                badge: badge,
-                radius: 16,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: badge.fill,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: SizedBox.square(
-                    dimension: 52,
-                    child: Center(
-                      child: GlyphIcon(glyph, size: badge.size, color: tint),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: LedgerSpace.xs),
-              Semantics(
-                header: true,
-                child: anchor(
-                  LedgerSharedSlot.category,
-                  Text(
-                    categoryLabel,
-                    textAlign: TextAlign.center,
-                    style: LedgerType.item(colors.ink),
-                  ),
-                ),
-              ),
-              if (first != null) ...[
-                const SizedBox(height: LedgerSpace.xxs),
-                anchor(
-                  LedgerSharedSlot.amount,
-                  LedgerMotionAmount(
-                    amount(first),
-                    style: LedgerType.amount(
-                      colors.ink,
-                      size: 38,
-                      emphasized: true,
-                    ),
-                    animate: !AmountPrivacy.hides(context),
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              ],
-              const SizedBox(height: LedgerSpace.xs),
-              Wrap(
-                spacing: LedgerSpace.xs,
-                runSpacing: LedgerSpace.xxs,
-                alignment: WrapAlignment.center,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  if (category != null && kind == TransactionKind.refund)
-                    Text(kindLabel, style: LedgerType.label(colors.muted)),
-                  if (account != null && kind != TransactionKind.transfer)
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        GlyphIcon(
-                          LedgerGlyphs.wallet,
-                          color: colors.muted,
-                          size: 14,
-                        ),
-                        const SizedBox(width: LedgerSpace.xxs),
-                        Flexible(
-                          child: Text(
-                            account,
-                            style: LedgerType.label(colors.muted),
-                          ),
-                        ),
-                      ],
-                    ),
-                  Text(
-                    ledgerDate(entry.occurredAt),
-                    style: LedgerType.label(colors.muted),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
         if (!moved && !deleted && (canEdit || canRefund)) ...[
           IntrinsicHeight(
             child: Row(
@@ -516,4 +489,131 @@ class _EntryToolsState extends State<_EntryTools> {
       ],
     ),
   );
+}
+
+class _EntryHeader extends StatelessWidget {
+  const _EntryHeader({
+    required this.title,
+    required this.glyph,
+    required this.tint,
+    required this.amount,
+    required this.shared,
+    this.account,
+    this.date,
+    this.extra,
+  });
+
+  final String title;
+  final Glyph glyph;
+  final Color tint;
+  final String? amount;
+  final bool shared;
+  final String? account;
+  final DateTime? date;
+  final String? extra;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.tones;
+    final badge = LedgerBadgeStyle(
+      glyph,
+      tint,
+      tint.withValues(alpha: .12),
+      26,
+    );
+    Widget anchor(LedgerSharedSlot slot, Widget child) => shared
+        ? LedgerSharedElement(slot, destination: true, child: child)
+        : child;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        LedgerSpace.sm,
+        LedgerSpace.sm,
+        LedgerSpace.sm,
+        LedgerSpace.md,
+      ),
+      child: Column(
+        children: [
+          LedgerSharedElement(
+            LedgerSharedSlot.badge,
+            destination: shared,
+            badge: badge,
+            radius: 16,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: badge.fill,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: SizedBox.square(
+                dimension: 52,
+                child: Center(
+                  child: GlyphIcon(glyph, size: badge.size, color: tint),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: LedgerSpace.xs),
+          Semantics(
+            header: true,
+            child: anchor(
+              LedgerSharedSlot.category,
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: LedgerType.item(colors.ink),
+              ),
+            ),
+          ),
+          if (amount case final value?) ...[
+            const SizedBox(height: LedgerSpace.xxs),
+            anchor(
+              LedgerSharedSlot.amount,
+              LedgerMotionAmount(
+                value,
+                style: LedgerType.amount(
+                  colors.ink,
+                  size: 38,
+                  emphasized: true,
+                ),
+                animate: !AmountPrivacy.hides(context),
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ],
+          const SizedBox(height: LedgerSpace.xs),
+          Wrap(
+            spacing: LedgerSpace.xs,
+            runSpacing: LedgerSpace.xxs,
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (extra case final label?)
+                Text(label, style: LedgerType.label(colors.muted)),
+              if (account case final label?)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    GlyphIcon(
+                      LedgerGlyphs.wallet,
+                      color: colors.muted,
+                      size: 14,
+                    ),
+                    const SizedBox(width: LedgerSpace.xxs),
+                    Flexible(
+                      child: Text(label, style: LedgerType.label(colors.muted)),
+                    ),
+                  ],
+                ),
+              if (date case final time?)
+                Text(
+                  ledgerDate(time),
+                  style: LedgerType.label(colors.muted),
+                  textAlign: TextAlign.center,
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }

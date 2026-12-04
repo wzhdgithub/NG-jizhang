@@ -1,5 +1,6 @@
 import 'package:accounting/app/router/ledger_shared_surface.dart';
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -16,15 +17,14 @@ import 'package:accounting/design_system/elastic_card.dart';
 import 'package:accounting/design_system/glass/ledger_dock.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/ledger/application/extension_actions.dart';
-import 'package:accounting/features/ledger/application/ledger_view_models.dart'
-    show defaultCatalog;
+import 'package:accounting/features/ledger/application/ledger_view_models.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/features/ledger/presentation/budget_page.dart';
 import 'package:accounting/features/ledger/presentation/entry_details_page.dart';
-import 'package:accounting/features/ledger/presentation/ledger_details_route.dart';
 import 'package:accounting/features/ledger/presentation/ledger_pages.dart';
 import 'package:accounting/features/ledger/presentation/statistics_page.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -45,6 +45,7 @@ void main() {
     final database = LedgerDatabase.open(
       File.fromUri(temporary.uri.resolve('test.sqlite')),
     );
+    final detailsGate = Completer<void>();
     final surface = GlobalKey();
     final screen = DeviceScreen(tester);
     Future<void> shot(String name, {bool settle = true}) => qaScreenshot(
@@ -59,14 +60,25 @@ void main() {
     try {
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [ledgerDatabaseProvider.overrideWithValue(database)],
+          overrides: [
+            ledgerDatabaseProvider.overrideWithValue(database),
+            ledgerDetailsProvider.overrideWith((ref, id) async {
+              ref.watch(ledgerRevisionProvider);
+              final repo = ref.watch(ledgerRepositoryProvider);
+              await detailsGate.future;
+              return repo.find(id);
+            }),
+          ],
           child: RepaintBoundary(
             key: surface,
             child: const AccountingApp(locale: Locale('zh')),
           ),
         ),
       );
-      await screen.see(find.text('还没有账单'));
+      await screen.see(
+        find.text('还没有账单'),
+        timeout: const Duration(seconds: 45),
+      );
       final dock = find.byType(LedgerDock);
       final context = tester.element(dock);
       final ref = ProviderScope.containerOf(context);
@@ -80,7 +92,7 @@ void main() {
       );
 
       Finder tab(String label) =>
-          find.descendant(of: dock, matching: find.text(label)).first;
+          find.descendant(of: dock, matching: find.text(label));
       final start = tester.getCenter(tab('账单'));
       final end = tester.getCenter(tab('统计'));
       final drag = await tester.startGesture(start);
@@ -168,25 +180,13 @@ void main() {
       expect(find.text('还没有账单'), findsNothing);
       await shot('home');
 
-      final row = find
-          .descendant(
-            of: find.byType(LedgerOption),
-            matching: find.text('−¥12.50'),
-          )
-          .first;
+      final row = find.descendant(
+        of: find.byType(LedgerOption),
+        matching: find.text('−¥12.50'),
+      );
       await screen.see(row);
       await tester.ensureVisible(row);
       await tester.pumpAndSettle();
-      final option = find.ancestor(
-        of: row,
-        matching: find.byType(LedgerOption),
-      );
-      final entryKey =
-          tester.widget<LedgerOption>(option).key! as ValueKey<String>;
-      final detailsData = ledgerDetailDataProvider(entryKey.value);
-      final loaded = ref.listen(detailsData, (_, _) {});
-      addTearDown(loaded.close);
-      await ref.read(detailsData.future);
       final shared = find.byWidgetPredicate(
         (widget) =>
             widget is LedgerSharedSurface &&
@@ -202,8 +202,12 @@ void main() {
       );
       final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
       final framePolicy = binding.framePolicy;
+      final previousDilation = timeDilation;
       binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.onlyPumps;
+      // Leave time to sample a moving frame on a software-rendered emulator.
+      timeDilation = 10;
       try {
+        await tester.tap(row.hitTestable());
         await tester.tap(row.hitTestable());
         final deadline = Stopwatch()..start();
         while (openingFrame.evaluate().isEmpty &&
@@ -215,6 +219,7 @@ void main() {
           }
         }
       } finally {
+        timeDilation = previousDilation;
         binding.framePolicy = framePolicy;
       }
       await screen.see(find.byType(LiveEntryDetailsPage));
@@ -228,11 +233,28 @@ void main() {
           reason:
               'origin available: ${route.origin?.available}, progress: ${route.progress}',
         );
+        final anchors = tester.widgetList<LedgerSharedElement>(
+          find.descendant(
+            of: find.byType(LiveEntryDetailsPage),
+            matching: find.byType(LedgerSharedElement),
+          ),
+        );
+        expect(
+          anchors
+              .where((anchor) => anchor.destination)
+              .map((anchor) => anchor.slot),
+          containsAll([
+            LedgerSharedSlot.badge,
+            LedgerSharedSlot.category,
+            LedgerSharedSlot.amount,
+          ]),
+        );
         expect(find.byType(Hero), findsNothing);
         await shot('container-opening', settle: false);
       }
+      detailsGate.complete();
       await tester.pumpAndSettle();
-      await screen.see(find.text('账单详情'));
+      await screen.see(find.text('编辑账单'));
       await shot('entry-detail');
 
       if (scale > 0) {
@@ -281,6 +303,28 @@ void main() {
       await screen.tap(labeled('返回'));
       await screen.see(find.byKey(ValueKey(id)));
       await screen.tap(labeled('返回'));
+      await screen.see(row);
+
+      final copy = find.text('复制账单');
+      await tester.ensureVisible(row);
+      await tester.pumpAndSettle();
+      final hold = await tester.startGesture(
+        tester.getCenter(row.hitTestable()),
+      );
+      try {
+        await screen.see(copy, timeout: const Duration(seconds: 20));
+      } finally {
+        await hold.up();
+      }
+      await tester.pumpAndSettle();
+      expect(find.byType(LiveEntryDetailsPage), findsNothing);
+      expect(find.text('修改分类'), findsOneWidget);
+      await shot('entry-context-menu');
+      final menu = ModalRoute.of(tester.element(copy))!;
+      expect(await tester.binding.handlePopRoute(), isTrue);
+      await tester.pumpAndSettle();
+      await menu.completed.timeout(const Duration(seconds: 15));
+      expect(copy, findsNothing);
       await screen.see(row);
 
       await ref

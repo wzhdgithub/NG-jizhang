@@ -1,11 +1,20 @@
+import 'dart:async';
+
+import 'package:accounting/app/bootstrap/ledger_storage.dart';
+import 'package:accounting/app/router/ledger_shared_surface.dart';
+import 'package:accounting/core/database/ledger_database.dart';
+import 'package:drift/native.dart';
 import 'package:accounting/app/bootstrap/app.dart';
 import 'package:accounting/app/theme/visual_settings.dart';
+import 'package:accounting/core/money/money.dart';
 import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/ledger/application/insight_view_models.dart';
 import 'package:accounting/features/ledger/application/ledger_view_models.dart';
 import 'package:accounting/features/ledger/data/drift_ledger_repository.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/features/ledger/domain/ledger_management.dart';
+import 'package:accounting/features/ledger/presentation/entry_details_page.dart';
+import 'package:accounting/features/ledger/presentation/ledger_details_route.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +22,133 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/ledger_fixture.dart';
 
 void main() {
+  testWidgets('bill columns align and cold detail has first-frame anchors', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(400, 900);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final db = LedgerDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    const id = 'synthetic-wide-bill';
+    const minor = 98765432101234;
+    const memo = 'Synthetic long memo with multiple words across several lines';
+    final day = DateTime(2026, 12, 1);
+    final totals = (income: BigInt.zero, expense: BigInt.from(minor));
+    final details = Completer<LedgerDetailData?>();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ledgerDatabaseProvider.overrideWithValue(db),
+          systemMotionScaleProvider.overrideWith((_) => Stream.value(1.0)),
+          ledgerDetailDataProvider.overrideWith((_, _) => details.future),
+          deviceAppearanceProvider.overrideWith(
+            (ref) async => (accent: null, lowMemory: true),
+          ),
+          ledgerCatalogProvider.overrideWith(
+            (ref, locale) async => (
+              book: (
+                id: id,
+                name: 'Synthetic ledger',
+                currency: LedgerFixture.cny,
+              ),
+              accounts: const <Account>[],
+              categories: const <String, Category>{},
+              categoryProfiles: const <String, CategoryProfile>{},
+              walletProfiles: const <String, WalletProfile>{},
+            ),
+          ),
+          ledgerMonthProvider.overrideWith((ref, book) async => totals),
+          budgetsProvider.overrideWith((ref, book) async => []),
+          ledgerActivityProvider.overrideWith(
+            (ref, query) async => (
+              entries: [
+                (
+                  cursor: (
+                    id: id,
+                    occurredAt: day.add(const Duration(hours: 11)),
+                  ),
+                  version: 'synthetic-version',
+                  kind: TransactionKind.expense,
+                  memo: memo,
+                  accountId: null,
+                  categoryId: null,
+                  amount: Money(LedgerFixture.cny, -minor),
+                ),
+              ],
+              totals: {day: totals},
+            ),
+          ),
+        ],
+        child: const AccountingApp(locale: Locale('zh')),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final row = find.byKey(const ValueKey('activity-row-$id'));
+    final date = find.textContaining('2026-12-01');
+    final time = find.text('11:00');
+    final note = find.text(memo);
+    final amount = find.descendant(
+      of: row,
+      matching: find.textContaining('987,654,321,012.34'),
+    );
+    for (final (width, scale) in [(400.0, 1.0), (320.0, 1.7)]) {
+      tester.view.physicalSize = Size(width, 900);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(row);
+      await tester.pumpAndSettle();
+      final bounds = tester.getRect(row);
+      final noteBounds = tester.getRect(note);
+      final valueBounds = tester.getRect(amount);
+      expect(tester.getTopLeft(date).dx, closeTo(bounds.left, 1));
+      expect(tester.getTopLeft(time).dx, closeTo(noteBounds.left, 1));
+      expect(valueBounds.right, greaterThan(bounds.center.dx));
+      expect(valueBounds.right, lessThanOrEqualTo(bounds.right));
+      expect(noteBounds.overlaps(valueBounds), isFalse);
+      expect(tester.takeException(), isNull);
+    }
+    tester.view.physicalSize = const Size(400, 900);
+    tester.platformDispatcher.textScaleFactorTestValue = 1;
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    await tester.tap(row.hitTestable());
+    await tester.tap(row.hitTestable());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 45));
+    final surface = tester.widget<LedgerSharedSurface>(
+      find.byType(LedgerSharedSurface),
+    );
+    expect(surface.origin?.available, isTrue);
+    expect(surface.progress, inExclusiveRange(0, 1));
+    final page = find.byType(LiveEntryDetailsPage);
+    final anchors = tester.widgetList<LedgerSharedElement>(
+      find.descendant(of: page, matching: find.byType(LedgerSharedElement)),
+    );
+    expect(
+      anchors
+          .where((anchor) => anchor.destination)
+          .map((anchor) => anchor.slot),
+      containsAll(
+        LedgerSharedSlot.values.where(
+          (slot) => slot != LedgerSharedSlot.attachment,
+        ),
+      ),
+    );
+    expect(details.isCompleted, isFalse);
+    details.complete(null);
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(page, findsNothing);
+    expect(row, findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets(
     'dashboard lazily renders rows and returns to the top on paging',
     (tester) async {

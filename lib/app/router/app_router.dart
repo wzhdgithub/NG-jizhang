@@ -27,6 +27,7 @@ import 'package:accounting/features/ledger/presentation/entry_details_page.dart'
 import 'package:accounting/features/ledger/presentation/entry_sheet.dart';
 import 'package:accounting/features/ledger/presentation/extension_library_page.dart';
 import 'package:accounting/features/ledger/presentation/ledger_pages.dart';
+import 'package:accounting/features/ledger/presentation/ledger_details_route.dart';
 import 'package:accounting/features/prototype/accounts/accounts_page.dart';
 import 'package:accounting/features/prototype/entry/quick_entry_page.dart';
 import 'package:accounting/features/prototype/insights/insights_page.dart';
@@ -155,14 +156,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             return _page(
               context,
               state,
-              LiveEntryDetailsPage(id: state.pathParameters['id']!),
-              origin: launch is LedgerTransitionOrigin ? launch : null,
+              LiveEntryDetailsPage(
+                id: state.pathParameters['id']!,
+                launch: launch is LedgerDetailsLaunch ? launch : null,
+              ),
+              origin: launch is LedgerDetailsLaunch ? launch.origin : null,
               background: (context) => context.tones.background,
             );
           },
         ),
         for (final (path, mode) in [
           ('/edit/:id', EditorMode.edit),
+          ('/copy/:id', EditorMode.copy),
           ('/refund/:id', EditorMode.refund),
           ('/capture/review/:id', EditorMode.capture),
         ])

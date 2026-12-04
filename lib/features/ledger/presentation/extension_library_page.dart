@@ -1,3 +1,6 @@
+import 'package:accounting/core/money/money.dart';
+import 'package:accounting/features/ledger/presentation/entry_context_menu.dart';
+import 'package:accounting/features/ledger/presentation/ledger_details_route.dart';
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/settings_controls.dart';
 import 'package:accounting/design_system/ledger_dialog.dart';
@@ -19,7 +22,6 @@ import 'package:accounting/features/ledger/presentation/management_components.da
 import 'package:accounting/l10n/generated/app_localizations.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 enum ExtensionLibrary { templates, recurring, reimbursements }
 
@@ -207,10 +209,43 @@ class ExtensionLibraryPage extends ConsumerWidget {
             LedgerOption(
               key: ValueKey(item.bill.id),
               title: item.bill.memo ?? ledgerDate(item.bill.occurredAt),
-              subtitle:
-                  '${reimbursementLabel(strings, item)} · ${visibleLedgerMoney(context, item.bill.plan.postings.first.currency, BigInt.from(item.remainingMinor), strings.localeName)}',
+              subtitle: [
+                if (item.bill.memo != null) ledgerDate(item.bill.occurredAt),
+                reimbursementLabel(strings, item),
+              ].join(' · '),
               glyph: LedgerGlyphs.wallet,
-              onPressed: () => context.push('/details/${item.bill.id}'),
+              titleFlex: 3,
+              adaptiveTrailing: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: LedgerMotionAmount(
+                  visibleLedgerMoney(
+                    context,
+                    item.bill.plan.postings.first.currency,
+                    BigInt.from(item.remainingMinor),
+                    strings.localeName,
+                  ),
+                  style: LedgerType.amount(context.tones.ink),
+                  textAlign: TextAlign.end,
+                  animate: false,
+                ),
+              ),
+              onOpen: (origin) {
+                final posting = item.bill.plan.postings.first;
+                openLedgerDetails(
+                  context,
+                  item.bill.id,
+                  origin,
+                  preview: (
+                    title: strings.expense,
+                    glyph: LedgerGlyphs.wallet,
+                    tint: null,
+                    amount: Money(posting.currency, posting.minor),
+                    kind: item.bill.plan.kind,
+                  ),
+                );
+              },
+              onContextMenu: (anchor, press) =>
+                  showEntryContextMenu(anchor, item.bill.id, press),
             ),
         ],
       ),

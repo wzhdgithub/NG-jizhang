@@ -1,5 +1,6 @@
 import 'package:accounting/app/router/ledger_shared_surface.dart';
 import 'package:accounting/features/ledger/presentation/ledger_details_route.dart';
+import 'package:accounting/features/ledger/presentation/entry_context_menu.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/settings_controls.dart';
@@ -404,6 +405,12 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
         amount != null &&
         amount.currency != hit.bookCurrency &&
         (filter.minimum != null || filter.maximum != null || !byDate);
+    final glyph = switch (entry.kind) {
+      TransactionKind.expense => LedgerGlyphs.bag,
+      TransactionKind.income || TransactionKind.refund => LedgerGlyphs.income,
+      TransactionKind.transfer => LedgerGlyphs.transfer,
+      _ => LedgerGlyphs.wallet,
+    };
     return Semantics(
       selected: _bulk ? selected : null,
       child: AnimatedContainer(
@@ -415,65 +422,72 @@ class _BrowseState extends ConsumerState<ActivityBrowsePage> {
         ),
         child: LedgerOption(
           key: ValueKey('browse-$id'),
-          title: memo.isNotEmpty ? memo : category ?? kind,
+          title: category ?? kind,
           subtitle: [
             if (filter.bookId == null) hit.bookName,
-            if (!byDate) ledgerDay(entry.cursor.occurredAt),
+            byDate
+                ? ledgerTime(entry.cursor.occurredAt)
+                : ledgerDate(entry.cursor.occurredAt),
             kind,
-            if (memo.isNotEmpty && category != null) category,
           ].join(' · '),
-          glyph: selected
-              ? LedgerGlyphs.add
-              : switch (entry.kind) {
-                  TransactionKind.expense => LedgerGlyphs.bag,
-                  TransactionKind.income ||
-                  TransactionKind.refund => LedgerGlyphs.income,
-                  TransactionKind.transfer => LedgerGlyphs.transfer,
-                  _ => LedgerGlyphs.wallet,
-                },
+          subtitleSuffix: memo.isEmpty ? null : memo,
+          glyph: selected ? LedgerGlyphs.add : glyph,
           iconColor: selected ? context.tones.accent : null,
-          trailing: Flexible(
-            child: Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  LedgerSharedElement(
-                    LedgerSharedSlot.amount,
-                    child: LedgerMotionAmount(
-                      contribution == null
-                          ? display
-                          : '${strings.billAmount} · $display',
-                      style: LedgerType.amount(context.tones.ink),
-                      animate: !AmountPrivacy.hides(context),
-                      textAlign: TextAlign.end,
-                    ),
+          titleFlex: 3,
+          adaptiveTrailing: Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                LedgerSharedElement(
+                  LedgerSharedSlot.amount,
+                  child: LedgerMotionAmount(
+                    contribution == null
+                        ? display
+                        : '${strings.billAmount} · $display',
+                    style: LedgerType.amount(context.tones.ink),
+                    animate: !AmountPrivacy.hides(context),
+                    textAlign: TextAlign.end,
                   ),
-                  if (contribution != null)
-                    Text(
-                      '${strings.categoryContribution} · ${visibleLedgerMoney(context, hit.bookCurrency, BigInt.from(contribution), strings.localeName)}',
-                      style: LedgerType.label(context.tones.muted),
-                      textAlign: TextAlign.end,
+                ),
+                if (contribution != null)
+                  Text(
+                    '${strings.categoryContribution} · ${visibleLedgerMoney(context, hit.bookCurrency, BigInt.from(contribution), strings.localeName)}',
+                    style: LedgerType.label(context.tones.muted),
+                    textAlign: TextAlign.end,
+                  ),
+                if (showBookValue)
+                  Text(
+                    visibleLedgerMoney(
+                      context,
+                      hit.bookCurrency,
+                      BigInt.from(hit.worth),
+                      strings.localeName,
                     ),
-                  if (showBookValue)
-                    Text(
-                      visibleLedgerMoney(
-                        context,
-                        hit.bookCurrency,
-                        BigInt.from(hit.worth),
-                        strings.localeName,
-                      ),
-                      style: LedgerType.label(context.tones.muted),
-                      textAlign: TextAlign.end,
-                    ),
-                ],
-              ),
+                    style: LedgerType.label(context.tones.muted),
+                    textAlign: TextAlign.end,
+                  ),
+              ],
             ),
           ),
           onOpen: _bulk
               ? null
-              : (origin) => openLedgerDetails(context, id, origin),
+              : (origin) => openLedgerDetails(
+                  context,
+                  id,
+                  origin,
+                  preview: (
+                    title: hit.categoryName ?? kind,
+                    glyph: glyph,
+                    tint: null,
+                    amount: amount,
+                    kind: entry.kind,
+                  ),
+                ),
+          onContextMenu: _bulk
+              ? null
+              : (anchor, press) => showEntryContextMenu(anchor, id, press),
           onPressed: !_bulk
               ? null
               : () {

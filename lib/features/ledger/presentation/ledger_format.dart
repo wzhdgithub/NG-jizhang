@@ -65,6 +65,8 @@ int entryDisplayMinor(TransactionKind kind, int minor) => switch (kind) {
 
 String ledgerDay(DateTime value) => ledgerDate(value).split(' ').first;
 
+String ledgerTime(DateTime value) => ledgerDate(value).split(' ').last;
+
 String ledgerKind(AppLocalizations strings, TransactionKind kind) =>
     switch (kind) {
       TransactionKind.expense => strings.expense,

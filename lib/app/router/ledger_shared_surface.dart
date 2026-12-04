@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:accounting/features/security/presentation/privacy_scope.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/glyph.dart';
@@ -150,6 +151,29 @@ class LedgerTransitionOrigin {
         _contains(_initialBounds, live) &&
         _contains(live, _initialBounds);
   }
+
+  /// A return can use the same row after it has moved or rebuilt its anchors.
+  LedgerTransitionOrigin? currentPosition() {
+    final box = _box.target;
+    if (box == null) return null;
+    final live = _bounds(box);
+    if (live == null ||
+        !_contains(_visibleSpace, live) ||
+        !_insideViewport(box, live)) {
+      return null;
+    }
+    final anchors = _anchorsIn(box, destination: false).toList();
+    if (anchors.isEmpty) return null;
+    return LedgerTransitionOrigin._(
+      _box,
+      anchors.map(WeakReference.new).toList(),
+      viewport,
+      _visibleSpace,
+      live,
+      color,
+      radius,
+    );
+  }
 }
 
 Rect? _bounds(RenderBox box) {
@@ -195,7 +219,8 @@ Iterable<_Anchor> _anchorsIn(
 T? _childOfType<T extends RenderObject>(RenderObject node) {
   if (node is T) return node;
   T? found;
-  node.visitChildren((child) => found ??= _childOfType<T>(child));
+  // AnimatedSwitcher paints outgoing values below the current one.
+  node.visitChildren((child) => found = _childOfType<T>(child) ?? found);
   return found;
 }
 
@@ -219,12 +244,16 @@ class LedgerSharedSurface extends SingleChildRenderObjectWidget {
   final Color? background;
 
   @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _Surface()..update(this, MediaQuery.sizeOf(context));
+  RenderObject createRenderObject(BuildContext context) => _Surface()
+    ..update(this, MediaQuery.sizeOf(context), AmountPrivacy.hides(context));
 
   @override
   void updateRenderObject(BuildContext context, RenderObject renderObject) {
-    (renderObject as _Surface).update(this, MediaQuery.sizeOf(context));
+    (renderObject as _Surface).update(
+      this,
+      MediaQuery.sizeOf(context),
+      AmountPrivacy.hides(context),
+    );
   }
 }
 
@@ -233,14 +262,23 @@ class _Surface extends RenderProxyBox {
   late Size _viewport;
   bool _flightDecided = false;
   bool _fly = false;
+  bool _hideAmounts = false;
+  final _billSources = <LedgerSharedSlot, _Pose>{};
   final _clipLayer = LayerHandle<ClipRRectLayer>();
   final _pageLayer = LayerHandle<OpacityLayer>();
   Set<_Anchor> _suppressed = {};
 
-  void update(LedgerSharedSurface frame, Size viewport) {
+  void update(LedgerSharedSurface frame, Size viewport, bool hideAmounts) {
     _frame = frame;
     _viewport = viewport;
-    if (frame.progress == 1 || frame.origin == null) _flightDecided = false;
+    if (_hideAmounts != hideAmounts) {
+      _billSources.remove(LedgerSharedSlot.amount);
+    }
+    _hideAmounts = hideAmounts;
+    if (frame.progress == 0 || frame.progress == 1 || frame.origin == null) {
+      _flightDecided = false;
+      _billSources.clear();
+    }
     markNeedsPaint();
   }
 
@@ -279,6 +317,9 @@ class _Surface extends RenderProxyBox {
     if (!_flightDecided) {
       _flightDecided = true;
       _fly = pairs.isNotEmpty;
+      for (final pair in pairs) {
+        if (pair.from is! _Photo) _billSources[pair.target.slot] = pair.from;
+      }
     }
     if (!_fly ||
         origin == null ||
@@ -325,7 +366,9 @@ class _Surface extends RenderProxyBox {
     _suppress({for (final pair in pairs) pair.target});
     // The metadata and actions occupy their final layout as the shared
     // elements settle, so neither the clip nor the moving amount crosses them.
-    final content = const Interval(.93, 1).transform(progress);
+    final content = pairs.isEmpty
+        ? progress
+        : const Interval(.93, 1).transform(progress);
     _paintPage(context, offset, content, null);
     for (final pair in pairs) {
       _paintMatch(context.canvas, pair, offset + shift, progress);
@@ -370,21 +413,28 @@ class _Surface extends RenderProxyBox {
   }
 
   List<_Match> _matches(LedgerTransitionOrigin origin, Rect bounds) {
-    if (child == null || !origin.available) return const [];
+    if (child == null) return const [];
     final zero = localToGlobal(Offset.zero);
     final targets = {
       for (final anchor in _anchorsIn(child!, destination: true))
         anchor.slot: anchor,
     };
+    final sources = _billSources.isNotEmpty
+        ? _billSources
+        : {
+            if (origin.available)
+              for (final reference in origin._anchors)
+                if (reference.target case final source?)
+                  source.slot: ?_pose(source, zero),
+          };
     return [
-      for (final reference in origin._anchors)
-        if (reference.target case final source?)
-          if (targets[source.slot] case final target?)
-            if (_pose(source, zero) case final from?)
-              if (_pose(target, zero) case final to?)
-                if (_contains(bounds, from.bounds) &&
-                    _contains(bounds, to.bounds))
-                  (target: target, from: from, to: to),
+      for (final MapEntry(key: slot, value: from) in sources.entries)
+        if (!_hideAmounts || slot != LedgerSharedSlot.amount)
+          if (targets[slot] case final target?)
+            if (_pose(target, zero) case final to?)
+              if (_contains(bounds, from.bounds) &&
+                  _contains(bounds, to.bounds))
+                (target: target, from: from, to: to),
     ];
   }
 
@@ -411,11 +461,24 @@ class _Badge extends _Pose {
 }
 
 class _Text extends _Pose {
-  const _Text(super.bounds, this.span, this.paragraph);
+  _Text(super.bounds, this.span, RenderParagraph paragraph)
+    : scale = bounds.height / paragraph.size.height,
+      textAlign = paragraph.textAlign,
+      textDirection = paragraph.textDirection,
+      textScaler = paragraph.textScaler,
+      maxLines = paragraph.maxLines,
+      ellipsis = paragraph.overflow == TextOverflow.ellipsis ? '…' : null,
+      locale = paragraph.locale,
+      textWidthBasis = paragraph.textWidthBasis;
   final TextSpan span;
-  final RenderParagraph paragraph;
-
-  double get scale => bounds.height / paragraph.size.height;
+  final double scale;
+  final TextAlign textAlign;
+  final TextDirection textDirection;
+  final TextScaler textScaler;
+  final int? maxLines;
+  final String? ellipsis;
+  final Locale? locale;
+  final TextWidthBasis textWidthBasis;
 }
 
 class _Photo extends _Pose {
@@ -526,19 +589,18 @@ void _paintText(
   final color = style.color;
   final alpha = same ? 1.0 : (2 * progress - 1).abs();
   var scale = ui.lerpDouble(a.scale, b.scale, progress)!;
-  final paragraph = pose.paragraph;
   final painter = TextPainter(
     text: TextSpan(
       text: pose.span.text,
       style: style.copyWith(color: color?.withValues(alpha: color.a * alpha)),
     ),
-    textAlign: paragraph.textAlign,
-    textDirection: paragraph.textDirection,
-    textScaler: paragraph.textScaler,
-    maxLines: paragraph.maxLines,
-    ellipsis: paragraph.overflow == TextOverflow.ellipsis ? '…' : null,
-    locale: paragraph.locale,
-    textWidthBasis: paragraph.textWidthBasis,
+    textAlign: pose.textAlign,
+    textDirection: pose.textDirection,
+    textScaler: pose.textScaler,
+    maxLines: pose.maxLines,
+    ellipsis: pose.ellipsis,
+    locale: pose.locale,
+    textWidthBasis: pose.textWidthBasis,
   )..layout(maxWidth: singleLine ? double.infinity : rect.width / scale);
   if (singleLine && painter.width > rect.width / scale) {
     scale = rect.width / painter.width;

@@ -176,9 +176,13 @@ mixin _LedgerBackMotion<T> on ModalRoute<T> {
     return LedgerMotion.enter.transform(value);
   }
 
-  void _resolveOrigin() {
+  void _resolveOrigin({bool returning = false}) {
     final origin = _surfaceOrigin;
-    _activeOrigin = origin?.available == true ? origin : null;
+    _activeOrigin = returning
+        ? origin?.currentPosition()
+        : origin?.available == true
+        ? origin
+        : null;
   }
 
   bool get _draggable => false;
@@ -203,7 +207,7 @@ mixin _LedgerBackMotion<T> on ModalRoute<T> {
       _exitVisual = _progress(value);
       _exitFrom = value;
       // An interrupted entrance must keep its current geometry.
-      if (value == 1) _resolveOrigin();
+      if (value == 1) _resolveOrigin(returning: true);
     }
     return super.didPop(result);
   }
@@ -245,7 +249,7 @@ mixin _LedgerBackMotion<T> on ModalRoute<T> {
     _dragDistance = 0;
     if (!resume) {
       _edge = edge;
-      _resolveOrigin();
+      _resolveOrigin(returning: true);
       _gestureOwner = nav;
       nav.didStartUserGesture();
     }

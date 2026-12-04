@@ -786,5 +786,13 @@ Debug 的多 ABI Flutter 调试引擎占约 109.63 MB，压缩后的 Dart 内核
 
 2026-12-05（北京时间）。正式源码为 `cecd2bf`，稳定频道提交 `31232fa`。Actions 完成四个 APK 的签名、内容对照、匿名下载、摘要复核和签名清单推广。独立读取公开 Release 的四个 SHA-256 文件并与 GitHub 资产摘要对照，应用默认更新地址已返回通过 Ed25519 验证的 `0.1.4+5`。 [Actions](https://github.com/wzhdgithub/NG-jizhang/actions/runs/47382882732) · [正式发行](https://github.com/wzhdgithub/NG-jizhang/releases/tag/v0.1.4)
 
+## 账单交互专项
+
+- 主机执行 `flutter test --no-pub --reporter expanded`，140 项通过，按现有配置跳过 2 项本机样本。新增验证阻塞详情查询时首帧仍有三个共享元素、双击只打开一层详情、320 dp 与 1.7 倍字号下的对齐，以及首页、搜索、筛选中的菜单、编辑、改分类、复制确认和删除确认。
+- `flutter analyze --no-pub`、`dart format --output=none --set-exit-if-changed lib test integration_test tool`、`git diff --check` 和 `node --test test/release_manifest_test.mjs` 通过。
+- Android 15 x86_64 模拟器 `emulator-5574` 以 `--no-uninstall --no-enable-impeller --dart-define=ACCOUNTING_SETTINGS_SANDBOX=true` 运行。使用独立测试包和临时合成账库。`integration_test/motion_android_test.dart` 通过 2 项，覆盖冷读转场、预测性返回取消和提交、附件、长按及系统返回关闭。`integration_test/extensions_android_test.dart` 的报销、模板、拆分及周期规则场景通过 1 项。合成数据截图保存在本地 `build/bill-interaction-v0.1.5/`。
+- `flutter build apk --debug --no-pub --target-platform android-arm,android-arm64,android-x64` 通过。普通产物为 `build/bill-interaction-v0.1.5/app-debug.apk`，343,767,486 字节，包名 `dev.localfinance.accounting`，版本 `0.1.5+6`，最低 API 24。通过 `zipalign -c -P 16 4`，SHA-256 为 `5254dfd73d3ab54d2056f074e2ecefc2754ad00a41767191d9d1e6c5a455ecef`。
+- 模拟器脚本在系统返回关闭菜单后重复注入长按时曾未触发第二次手势。主机测试通过系统返回后重新打开菜单。实体设备的连续长按、触感、厂商系统手势及高刷新率帧时序仍待确认。
+
 - 用正式签名清单对照解码器。`v0.1.3` 选择 237,154,552 字节的通用包，`v0.1.4` 按 ARM64 列表选择 44,765,225 字节的分包。两份结果的版本均为构建号 5。签名清单中各架构的下载地址、文件大小和 SHA-256 均与公开 Release 一致。
 - 全量主机回归 138 项通过，2 项私有样本跳过。Android 15 的 `flutter test --no-pub --no-uninstall --no-enable-impeller --dart-define=ACCOUNTING_SETTINGS_SANDBOX=true --dart-define=ACCOUNTING_TEST_ABI=x86_64 -d emulator-5574 integration_test/update_abi_android_test.dart` 通过 1 项，验证原生 ABI 返回和客户端选包。设备测试使用隔离应用 ID。

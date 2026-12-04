@@ -18,7 +18,23 @@ import 'package:flutter/foundation.dart' show ChangeNotifier;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
-enum EditorMode { create, edit, refund, capture }
+enum EditorMode { create, edit, copy, refund, capture }
+
+extension LedgerEntryEditing on LedgerTransaction {
+  bool get canEditEntry =>
+      deletedAt == null &&
+      plan.kind != TransactionKind.opening &&
+      plan.kind != TransactionKind.adjustment &&
+      source?.type != 'reimbursement';
+
+  bool get canCopyEntry => canEditEntry && plan.kind != TransactionKind.refund;
+
+  bool get canChangeCategory =>
+      canCopyEntry &&
+      (plan.kind == TransactionKind.expense ||
+          plan.kind == TransactionKind.income) &&
+      plan.allocations.length == 1;
+}
 
 enum EditorIssue { amount, selection, rate }
 
@@ -74,6 +90,7 @@ final editorProvider = FutureProvider.autoDispose
           anchor!.plan.kind != TransactionKind.expense) {
         return null;
       }
+      if (request.mode == EditorMode.copy && !anchor!.canCopyEntry) return null;
 
       if (!ref.mounted) return null;
       final catalog = await ref.watch(
@@ -370,7 +387,7 @@ final class EntryEditor extends ChangeNotifier {
   List<Allocation> get splits =>
       input.splits ??
       [
-        if (mode == EditorMode.edit &&
+        if ((mode == EditorMode.edit || mode == EditorMode.copy) &&
             canSplit &&
             anchor!.plan.allocations.length > 1)
           for (final split in anchor!.plan.allocations)
@@ -643,7 +660,9 @@ final class EntryEditor extends ChangeNotifier {
   LedgerDraft _buildDraft() {
     final first = account;
     if (first == null ||
-        ((choosesKind || mode == EditorMode.capture) &&
+        ((choosesKind ||
+                mode == EditorMode.capture ||
+                mode == EditorMode.copy) &&
             catalog.walletProfiles[first.id]?.archived == true)) {
       throw const EditorInputException(EditorIssue.selection);
     }
@@ -708,7 +727,8 @@ final class EntryEditor extends ChangeNotifier {
     final second = target;
     if (second == null ||
         first.id == second.id ||
-        (choosesKind && catalog.walletProfiles[second.id]?.archived == true)) {
+        ((choosesKind || mode == EditorMode.copy) &&
+            catalog.walletProfiles[second.id]?.archived == true)) {
       throw const EditorInputException(EditorIssue.selection);
     }
     final received = mixedTransfer
@@ -850,7 +870,7 @@ final class EntryEditor extends ChangeNotifier {
         : null;
     return EntryInput(
       attempt: attempt,
-      version: entry.version,
+      version: mode == EditorMode.edit ? entry.version : null,
       kind: entry.plan.kind,
       date: entry.occurredAt,
       accountId: first.accountId ?? '',

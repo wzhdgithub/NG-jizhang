@@ -1,5 +1,6 @@
 import 'package:accounting/app/router/ledger_shared_surface.dart';
 import 'package:accounting/features/ledger/presentation/ledger_details_route.dart';
+import 'package:accounting/features/ledger/presentation/entry_context_menu.dart';
 import 'package:accounting/core/money/money.dart';
 import 'package:accounting/design_system/components.dart';
 import 'package:accounting/design_system/glass/ledger_dock.dart';
@@ -298,24 +299,23 @@ class _ReportBodyState extends ConsumerState<_ReportBody> {
                     ? hit.entry.memo!.trim()
                     : strings.expense,
                 subtitle:
-                    "${scope.bookId == null ? '${hit.bookName} · ' : ''}${ledgerDay(hit.entry.cursor.occurredAt)}",
+                    "${scope.bookId == null ? '${hit.bookName} · ' : ''}${ledgerDate(hit.entry.cursor.occurredAt)}",
                 glyph: LedgerGlyphs.bag,
-                trailing: Flexible(
-                  child: Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: LedgerSharedElement(
-                      LedgerSharedSlot.amount,
-                      child: LedgerMotionAmount(
-                        visibleLedgerMoney(
-                          context,
-                          scope.currency,
-                          BigInt.from(hit.worth),
-                          strings.localeName,
-                        ),
-                        style: LedgerType.amount(context.tones.ink),
-                        animate: !AmountPrivacy.hides(context),
-                        textAlign: TextAlign.end,
+                titleFlex: 3,
+                adaptiveTrailing: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: LedgerSharedElement(
+                    LedgerSharedSlot.amount,
+                    child: LedgerMotionAmount(
+                      visibleLedgerMoney(
+                        context,
+                        scope.currency,
+                        BigInt.from(hit.worth),
+                        strings.localeName,
                       ),
+                      style: LedgerType.amount(context.tones.ink),
+                      animate: !AmountPrivacy.hides(context),
+                      textAlign: TextAlign.end,
                     ),
                   ),
                 ),
@@ -325,6 +325,20 @@ class _ReportBodyState extends ConsumerState<_ReportBody> {
                         context,
                         hit.entry.cursor.id,
                         origin,
+                        preview: (
+                          title: hit.categoryName ?? strings.expense,
+                          glyph: LedgerGlyphs.bag,
+                          tint: null,
+                          amount: hit.entry.amount,
+                          kind: hit.entry.kind,
+                        ),
+                      ),
+                onContextMenu: pending
+                    ? null
+                    : (anchor, press) => showEntryContextMenu(
+                        anchor,
+                        hit.entry.cursor.id,
+                        press,
                       ),
               ),
             const SizedBox(height: LedgerSpace.lg),

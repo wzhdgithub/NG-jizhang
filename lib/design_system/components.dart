@@ -552,6 +552,7 @@ class LedgerOption extends StatelessWidget {
     required this.glyph,
     this.iconColor,
     this.onOpen,
+    this.onContextMenu,
     this.coveredBottom = 0,
     this.sharedBackground,
     this.trailing,
@@ -564,6 +565,7 @@ class LedgerOption extends StatelessWidget {
     this.dense = false,
     this.showPressEffect = true,
     this.disabled = false,
+    this.adaptiveTrailing,
   });
 
   final String title;
@@ -572,6 +574,7 @@ class LedgerOption extends StatelessWidget {
   final Glyph glyph;
   final Color? iconColor;
   final ValueChanged<LedgerTransitionOrigin?>? onOpen;
+  final void Function(BuildContext, Offset?)? onContextMenu;
   final double coveredBottom;
   final Color? sharedBackground;
   final Widget? trailing;
@@ -584,6 +587,7 @@ class LedgerOption extends StatelessWidget {
   final bool dense;
   final bool showPressEffect;
   final bool disabled;
+  final Widget? adaptiveTrailing;
 
   @override
   Widget build(BuildContext context) {
@@ -624,90 +628,118 @@ class LedgerOption extends StatelessWidget {
       title,
       style: LedgerType.item(disabled ? colors.muted : colors.ink),
     );
+    assert(trailing == null || adaptiveTrailing == null);
+    final trailingContent = adaptiveTrailing;
+    Widget columns({required bool stackTrailing}) => Row(
+      children: [
+        if (open == null)
+          badge
+        else
+          LedgerSharedElement(
+            LedgerSharedSlot.badge,
+            badge: badgeStyle,
+            radius: LedgerSpace.tile.topLeft.x,
+            child: badge,
+          ),
+        const SizedBox(width: LedgerSpace.sm),
+        Expanded(
+          flex: titleFlex,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (fitTitle)
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    title,
+                    style: LedgerType.item(colors.ink),
+                    maxLines: 1,
+                  ),
+                )
+              else if (open != null)
+                LedgerSharedElement(LedgerSharedSlot.category, child: titleText)
+              else
+                titleText,
+              if (subtitle != null)
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: LedgerSpace.xxs,
+                  children: [
+                    Text(subtitle!, style: LedgerType.label(colors.muted)),
+                    if (subtitleSuffix != null)
+                      Text(
+                        onContextMenu != null || adaptiveTrailing != null
+                            ? subtitleSuffix!
+                            : '· $subtitleSuffix',
+                        style: LedgerType.label(colors.muted),
+                      ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+        if (trailingContent != null && !stackTrailing) ...[
+          const SizedBox(width: LedgerSpace.xs),
+          Flexible(flex: 2, child: trailingContent),
+        ],
+        if (trailing != null) ...[
+          const SizedBox(width: LedgerSpace.xs),
+          trailing!,
+        ],
+        if (pressed != null &&
+            (trailing == null && trailingContent == null ||
+                chevronWithTrailing))
+          TweenAnimationBuilder<double>(
+            tween: Tween(end: expanded == true ? math.pi : 0),
+            duration: LedgerMotion.duration(
+              context,
+              expanded == null ? Duration.zero : LedgerMotion.standard,
+            ),
+            curve: LedgerMotion.enter,
+            builder: (context, angle, child) =>
+                Transform.rotate(angle: angle, child: child),
+            child: GlyphIcon(
+              expanded == null ? Glyphs.chevronForward : Glyphs.chevronDown,
+              size: 17,
+              color: colors.muted,
+            ),
+          ),
+      ],
+    );
     final row = Padding(
       padding: EdgeInsets.symmetric(
         vertical: dense ? 6 : LedgerSpace.xs,
         horizontal: LedgerSpace.xxs,
       ),
-      child: Row(
-        children: [
-          if (open == null)
-            badge
-          else
-            LedgerSharedElement(
-              LedgerSharedSlot.badge,
-              badge: badgeStyle,
-              radius: LedgerSpace.tile.topLeft.x,
-              child: badge,
+      child: trailingContent == null
+          ? columns(stackTrailing: false)
+          : LayoutBuilder(
+              builder: (context, bounds) {
+                final inlineWidth =
+                    240 * MediaQuery.textScalerOf(context).scale(14) / 14;
+                if (bounds.maxWidth >= inlineWidth) {
+                  return columns(stackTrailing: false);
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    columns(stackTrailing: true),
+                    const SizedBox(height: LedgerSpace.xxs),
+                    trailingContent,
+                  ],
+                );
+              },
             ),
-          const SizedBox(width: LedgerSpace.sm),
-          Expanded(
-            flex: titleFlex,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (fitTitle)
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(
-                      title,
-                      style: LedgerType.item(colors.ink),
-                      maxLines: 1,
-                    ),
-                  )
-                else if (open != null)
-                  LedgerSharedElement(
-                    LedgerSharedSlot.category,
-                    child: titleText,
-                  )
-                else
-                  titleText,
-                if (subtitle != null)
-                  Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: LedgerSpace.xxs,
-                    children: [
-                      Text(subtitle!, style: LedgerType.label(colors.muted)),
-                      if (subtitleSuffix != null)
-                        Text(
-                          '· $subtitleSuffix',
-                          style: LedgerType.label(colors.muted),
-                        ),
-                    ],
-                  ),
-              ],
-            ),
-          ),
-          if (trailing != null) ...[
-            const SizedBox(width: LedgerSpace.xs),
-            trailing!,
-          ],
-          if (pressed != null && (trailing == null || chevronWithTrailing))
-            TweenAnimationBuilder<double>(
-              tween: Tween(end: expanded == true ? math.pi : 0),
-              duration: LedgerMotion.duration(
-                context,
-                expanded == null ? Duration.zero : LedgerMotion.standard,
-              ),
-              curve: LedgerMotion.enter,
-              builder: (context, angle, child) =>
-                  Transform.rotate(angle: angle, child: child),
-              child: GlyphIcon(
-                expanded == null ? Glyphs.chevronForward : Glyphs.chevronDown,
-                size: 17,
-                color: colors.muted,
-              ),
-            ),
-        ],
-      ),
     );
     if (disabled) {
       return Semantics(button: true, enabled: false, child: row);
     }
     if (pressed == null) return row;
-    return Semantics(
+    final menu = onContextMenu;
+    final surface = Semantics(
       expanded: expanded,
+      onLongPress: menu == null ? null : () => menu(context, null),
       child: prism.PressSurface(
         fill: const Color(0x00000000),
         shape: RoundedRectangleBorder(borderRadius: LedgerSpace.control),
@@ -716,6 +748,14 @@ class LedgerOption extends StatelessWidget {
         minimum: const BoxConstraints(minHeight: LedgerSpace.controlHeight),
         child: row,
       ),
+    );
+    if (menu == null) return surface;
+    return GestureDetector(
+      excludeFromSemantics: true,
+      behavior: HitTestBehavior.translucent,
+      onLongPressStart: (details) => menu(context, details.globalPosition),
+      onSecondaryTapUp: (details) => menu(context, details.globalPosition),
+      child: LedgerPressFeedback(enabled: true, child: surface),
     );
   }
 }

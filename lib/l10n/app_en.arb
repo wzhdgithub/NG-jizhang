@@ -308,6 +308,8 @@
   "bulkMemo": "Change notes",
   "bulkDate": "Change transaction time",
   "bulkCategory": "Change category",
+  "changeEntryCategory": "Change category",
+  "copyEntry": "Copy transaction",
   "bulkWallet": "Change account",
   "moveEntries": "Move bills",
   "moveEntriesPrompt": "Choose a destination with the same book currency and matching accounts by name, accounting side and currency.",
