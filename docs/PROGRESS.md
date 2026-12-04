@@ -198,3 +198,4 @@
 - 将默认本地 OCR 替换为 PaddleOCR Android SDK 与 PP-OCRv6 tiny。支付消息、带方向的账单列表和详情进入逐笔复核，图片和识别结果只在本机使用。
 - SQLite v10 迁移存量候选。待确认保留时分、转入账户和备注提示，提现复用转账，退款关联原支出。确认后的商户分类与账户按账本学习。研究与许可证见 [源码调研](OCR_RESEARCH.md)。
 - Android 15 断网验证用户提供的截图及相同画面的拼接长图，分别检出 3/3 和 6/6 笔。另核对公开微信和支付宝详情。 [测试记录](TESTING.md#图片识别记账专项)
+- `v0.1.2` 正式发布。GitHub 更新公告、签名通用 APK 与稳定更新清单已上线。 [正式发行](https://github.com/wzhdgithub/NG-jizhang/releases/tag/v0.1.2) · [发行证据](TESTING.md#v012-正式发行)

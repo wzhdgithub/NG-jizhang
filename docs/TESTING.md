@@ -688,3 +688,9 @@ Kotlin 的 `:app:testDebugUnitTest --offline` 共 7 项通过，其中 2 项覆�
 - Android 首轮通过 13 项，包含原图、长图、中文小票入账及账务交互。更新旧的 schema 期望值后，针对正式 OCR 入口、原图、长图、公开详情、隔离账务建库和 v1 迁移复跑 6/6。
 - 改动 Dart 文件格式检查、`flutter analyze --no-pub` 及 Git 差异检查均通过。
 - `flutter build apk --debug --no-pub --target-platform android-arm,android-arm64,android-x64` 通过。产物 `build/ng-ocr/app-debug.apk` 为正式应用 ID 的调试包，SDK 24 起，345,691,125 字节。通过 `zipalign -c -P 16 4`。SHA-256 为 `A84FAA12D0FE72EE69E59FCF60447AB4455417C63EBB3A3060A17C50CCF766AB`。arm64 与 x86_64 的新 OCR ELF LOAD 段对齐为 16384 字节。
+
+### v0.1.2 正式发行
+
+- `main` 的功能检查点为 `482c0b5`。从该提交的标签触发 [Android release 工作流](https://github.com/wzhdgithub/NG-jizhang/actions/runs/47325157387)，构建、正式签名、匿名完整回读和稳定频道清单发布均成功。 [Release 与公告](https://github.com/wzhdgithub/NG-jizhang/releases/tag/v0.1.2)
+- 正式通用 APK 为 238,670,385 字节，SHA-256 为 `9984c387288a29e0d2751c96efc2e92a0088244b2012146e9edab11e8bc459cd`。匿名回读对应源码 ZIP 的 HEAD 为 HTTP 200。用上一版正式 APK 的内置公钥验证 `updates` 分支 `f5ddf06` 的 Ed25519 清单，版本 0.1.2、构建号 3、API 24、发行公告、长度与 APK 摘要一致。
+- Android 设置隔离包补测开源声明 1/1。实际展开「App details」核对包名，进入许可证页打开 PaddleOCR 的 Apache-2.0 文本。

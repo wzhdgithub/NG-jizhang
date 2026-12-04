@@ -53,8 +53,9 @@ void main() {
       );
       final screen = DeviceScreen(tester);
       await screen.see(find.text('About'));
+      await screen.see(find.textContaining(RegExp(r'^\d+\.\d+\.\d+$')));
+      await screen.tap(find.text('App details'));
       await screen.see(find.text(sandbox));
-      await screen.see(find.textContaining(RegExp(r'^\d+\.\d+\.\d+ \(\d+\)$')));
       await qaScreenshot(
         tester,
         root,
