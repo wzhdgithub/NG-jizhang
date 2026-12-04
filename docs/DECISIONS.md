@@ -190,3 +190,4 @@ go_router 间接解析到 `material_ui`、`cupertino_ui`，当前界面由 Flutt
 - 客户端使用既有 Dart HTTPS、crypto、cryptography 和 Riverpod。清单使用独立 Ed25519 签名，包身份及版本取 Android 元数据。更新偏好保存在 Android 私有配置，APK 分段保存在不参与系统备份的私有目录。
 - APK 验证要求同包名、更高 versionCode、符合清单的版本名及最低 API、当前证书集合一致。系统安装会话通过显式非导出接收器回传状态。必要更新允许关闭和访问账单，保留系统确认及未知来源授权。
 - GitHub Actions 先公开并匿名回读 APK，再原子推广已签名清单至独立分支。正式密钥缺失时保留可复核的候选包。 [协议与发布](ANDROID_RELEASE.md)
+- 首版使用新的持久发行证书和独立 Ed25519 清单密钥。发行 Secrets 位于 GitHub `android-release`，公开证书指纹及清单公钥位于仓库级 Variables。已发布 APK 源码对应 `v0.1.0` 固定标签。工作流支持从 `main` 手动选取已有标签重试，保留原源码提交。

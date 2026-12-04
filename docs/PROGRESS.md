@@ -178,3 +178,8 @@
 
 - 确认没有既有正式标签、Release 或更新分支后，建立独立的 Android 发行签名与 Ed25519 清单签名，并验证了 GitHub Secrets 和公开 Variables。私钥材料存放在仓库外。
 - 首发源码按 GPL-3.0-only 授权，APK 内置项目许可证。发布说明提供准确对应 `v0.1.0` 的源码归档及构建说明。 [分发许可](RELEASE_ACCEPTANCE.md#分发许可)
+
+## v0.1.0 正式发行（2026-12-04）
+
+- GitHub Actions 完成签名、发行和稳定频道清单推广。公开 APK、校验文件、对应源码、签名清单均已独立回读。 [正式 Release](https://github.com/wzhdgithub/NG-jizhang/releases/tag/v0.1.0) · [测试证据](TESTING.md#v010-正式发行)
+- 正式下载包在 Android 15 隔离模拟器中覆盖相同证书的本地构建，合成账单成功保留。设备上已有不同签名开发版时，使用应用内备份和恢复迁移。
