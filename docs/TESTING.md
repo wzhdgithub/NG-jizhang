@@ -755,3 +755,9 @@ Debug 的多 ABI Flutter 调试引擎占约 109.63 MB，压缩后的 Dart 内核
 - `flutter test --no-pub --no-uninstall --no-enable-impeller --dart-define-from-file=<本地合成证书设置> -d emulator-5574 integration_test/cloud_settings_android_test.dart` 通过 1 项。在隔离账库和回环 TLS 服务复核了云备份上传校验、恢复、双向同步、权限失败重试及服务断开。首轮加密备份上传在 8 秒的通用测试等待结束时仍在进行，复测为加密备份与恢复单独设定 30 秒测试等待，生产超时沿用原值。
 - Release 更新隔离包使用同一测试证书和回环 HTTPS 签名清单。取消下载后保留 884,736 字节，重试从该偏移返回 HTTP 206。完整 APK 为 123,471,847 字节，校验后目录只有这一个文件。通过 Android 系统确认从构建号 1 覆盖升级到 2，既有 SQLite 文件 SHA-256 一致。
 - 实体 ARM64/ARMv7、截图所示厂商启动器、16 KiB 系统镜像运行、长周期使用与真实 WebDAV 服务仍待复验。16 KiB 结论来自包和 ELF 对齐检查。
+
+## v0.1.3 发行前架构对照（2026-12-05）
+
+- `python tool/verify_release_payloads.py <通用 APK> <ARM64 APK> <ARMv7 APK> <x86_64 APK>` 对现有 Release 候选通过。各独立安装包 47 项功能内容与通用包对应条目一致，包括 DEX、Dart AOT、字体、Flutter 着色器、OCR 模型、SQLite 和各自的 OCR 原生库。ARM64 的 NativeAssetsManifest 仅列出本架构，SQLite 的映射一致。移除 OCR 检测模型的测试包按预期被拒绝。
+- 合并 Manifest 对照一致。ARM64 压缩原生库安装包要求系统解压 JNI，其他属性一致。该项对照和 APK 内容对照均已纳入正式工作流，适用于签名后的实际发行文件。
+- Android 15 已实际覆盖安装并离线识图 x86_64 包和经转译运行的 ARM64 压缩包。当前设备不支持 ARMv7，该版本的结论来自包内容对照。

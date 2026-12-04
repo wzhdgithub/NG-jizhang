@@ -125,6 +125,9 @@ jobs:
           for abi in arm64-v8a armeabi-v7a x86_64; do
             bash tool/verify_release_apk.sh "$abi"
           done
+          python3 tool/verify_release_payloads.py "$RELEASE_DIR/ng-jizhang.apk" \
+            "$RELEASE_DIR/ng-jizhang-arm64-v8a.apk" "$RELEASE_DIR/ng-jizhang-armeabi-v7a.apk" \
+            "$RELEASE_DIR/ng-jizhang-x86_64.apk"
           bash tool/promote_android_release.sh preflight
       - name: Publish APK and release notes
         if: steps.release.outputs.published != 'true'

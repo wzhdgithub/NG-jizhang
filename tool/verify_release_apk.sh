@@ -9,8 +9,12 @@ mapfile -t fingerprints < <(printf '%s\n' "$certs" | sed -nE 's/^Signer #[0-9]+ 
 cmp LICENSE <(unzip -p "$apk" assets/flutter_assets/LICENSE)
 badging="$RELEASE_DIR/badging${abi:+-$abi}.txt"
 aapt dump badging "$apk" > "$badging"
+manifest="$RELEASE_DIR/manifest${abi:+-$abi}.txt"
+# Compressed JNI libraries require extraction. Every other manifest entry must match.
+aapt dump xmltree "$apk" AndroidManifest.xml | sed '/A: android:extractNativeLibs(/d' > "$manifest"
 if [[ -n "$abi" ]]; then
   grep -Ex "native-code: '$abi' *" "$badging" >/dev/null
+  diff -u "$RELEASE_DIR/manifest.txt" "$manifest"
 fi
 node --input-type=module -e '
   import {readFileSync} from "node:fs";
