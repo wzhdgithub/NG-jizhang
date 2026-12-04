@@ -26,6 +26,7 @@ class _UpdateLifecycleState extends ConsumerState<UpdateLifecycle>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.router.routerDelegate.addListener(_routeChanged);
     AndroidUpdate.channel.setMethodCallHandler((call) async {
       if (mounted && call.method == 'installationChanged') {
         ref
@@ -53,15 +54,29 @@ class _UpdateLifecycleState extends ConsumerState<UpdateLifecycle>
     final delegate = widget.router.routerDelegate;
     final navigator = delegate.navigatorKey.currentState;
     if (navigator == null) return;
-    _pending = false;
-    if (delegate.currentConfiguration.uri.path != '/' ||
-        navigator.canPop() ||
-        ref.read(updateControllerProvider).phase != UpdatePhase.available) {
+    if (ref.read(updateControllerProvider).phase != UpdatePhase.available) {
+      _pending = false;
       return;
     }
+    if (delegate.currentConfiguration.uri.path != '/' || navigator.canPop()) {
+      return;
+    }
+    _pending = false;
     unawaited(
       ref.read(updatePromptProvider).show(navigator.context, navigator),
     );
+  }
+
+  void _routeChanged() {
+    if (_pending) WidgetsBinding.instance.addPostFrameCallback((_) => _offer());
+  }
+
+  @override
+  void didUpdateWidget(UpdateLifecycle oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.router == widget.router) return;
+    oldWidget.router.routerDelegate.removeListener(_routeChanged);
+    widget.router.routerDelegate.addListener(_routeChanged);
   }
 
   @override
@@ -81,6 +96,7 @@ class _UpdateLifecycleState extends ConsumerState<UpdateLifecycle>
 
   @override
   void dispose() {
+    widget.router.routerDelegate.removeListener(_routeChanged);
     WidgetsBinding.instance.removeObserver(this);
     AndroidUpdate.channel.setMethodCallHandler(null);
     super.dispose();

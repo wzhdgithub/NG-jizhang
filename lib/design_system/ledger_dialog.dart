@@ -84,6 +84,7 @@ Future<T?> selectLedgerOption<T>(
             vertical: LedgerSpace.xs,
           ),
           onPressed: () {
+            if (ModalRoute.of(dialog)?.isCurrent != true) return;
             LedgerMotion.haptic(dialog);
             Navigator.of(dialog).pop(value);
           },
@@ -114,7 +115,11 @@ Future<bool> confirmLedgerAction(
           Expanded(
             child: LedgerButton(
               label: dialog.strings.cancel,
-              onPressed: () => Navigator.of(dialog).pop(false),
+              onPressed: () {
+                if (ModalRoute.of(dialog)?.isCurrent == true) {
+                  Navigator.of(dialog).pop(false);
+                }
+              },
             ),
           ),
           const SizedBox(width: LedgerSpace.xs),
@@ -123,7 +128,11 @@ Future<bool> confirmLedgerAction(
               label: confirm,
               primary: true,
               danger: danger,
-              onPressed: () => Navigator.of(dialog).pop(true),
+              onPressed: () {
+                if (ModalRoute.of(dialog)?.isCurrent == true) {
+                  Navigator.of(dialog).pop(true);
+                }
+              },
             ),
           ),
         ],

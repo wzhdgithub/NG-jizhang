@@ -55,10 +55,10 @@ class _DataExchangeState extends ConsumerState<DataExchangePage> {
     final catalog = _targetBook == null
         ? ledgerCatalogProvider(strings.localeName)
         : catalogForBookProvider(_targetBook!);
-    return LedgerScroll(
+    final content = LedgerScroll(
       heading: PageHeading(
         title: strings.transferCsv,
-        onBack: () => ledgerBack(context),
+        onBack: _committing ? null : () => ledgerBack(context),
       ),
       footer: _preview == null ? null : _footer(_preview!),
       children: [
@@ -181,6 +181,7 @@ class _DataExchangeState extends ConsumerState<DataExchangePage> {
         ),
       ],
     );
+    return PopScope(canPop: !_committing, child: content);
   }
 
   Widget _option(
