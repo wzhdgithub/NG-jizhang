@@ -409,8 +409,10 @@ class UpdateController extends Notifier<UpdateState> {
 
   Future<void> cancelInstall() async {
     if (state.phase != UpdatePhase.confirmation) return;
+    _set(UpdatePhase.installing, update: state.update);
     try {
       await _platform.abandon();
+      installationChanged('cancelled');
     } catch (_) {
       installationChanged('installer');
     }

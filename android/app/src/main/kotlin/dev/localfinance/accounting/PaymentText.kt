@@ -18,7 +18,7 @@ internal object PaymentText {
     private val excluded = Regex("退款|返现|转账|红包|还款|提现|充值|待支付|支付失败|支付未成功|收款失败|扣款失败|未支付|已取消|已关闭")
     private val spending = Regex("付款成功|支付成功|支付凭证|支付金额|付款金额|消费金额|扣款成功|支出(?:了|金额|人民币|\\s*[¥0-9])")
     private val receipt = Regex("收款成功|收款到账|收款金额|收款通知|到账金额|到账人民币|收到付款|到账\\s*[¥0-9]|收款\\s*[¥0-9]")
-    private val amount = Regex("(?:[¥]\\s*([0-9]+(?:,[0-9]{3})*(?:\\.[0-9]{1,2})?)(?![0-9.])|(?<![0-9.,])([0-9]+(?:,[0-9]{3})*(?:\\.[0-9]{1,2})?)\\s*元)")
+    private val amount = Regex("(?:¥\\s*([-−]?[0-9]+(?:,[0-9]{3})*(?:\\.[0-9]{1,2})?)(?![0-9.]|,[0-9])|(?<![0-9.,])([-−]?[0-9]+(?:,[0-9]{3})*(?:\\.[0-9]{1,2})?)\\s*元)")
     private val order = Regex("(?:交易单号|交易订单号|订单号)\\s*:?\\s*([A-Za-z0-9-]{10,64})(?![A-Za-z0-9-])")
 
     fun parse(pkg: String, title: String, text: String, key: String, time: Long): PaymentCandidate? {
@@ -34,8 +34,10 @@ internal object PaymentText {
         val income = receipt.containsMatchIn(combined)
         val expense = spending.containsMatchIn(combined)
         if (income == expense) return null
-        val amounts = amount.findAll(combined).mapNotNull { hit ->
-            minor(hit.groupValues[1].ifEmpty { hit.groupValues[2] })
+        val amounts = amount.findAll(combined).map { hit ->
+            val preceding = combined.substring(0, hit.range.first).trimEnd().lastOrNull()
+            if (preceding == '-' || preceding == '−') null
+            else minor(hit.groupValues[1].ifEmpty { hit.groupValues[2] })
         }.distinct().take(2).toList()
         val cents = amounts.singleOrNull() ?: return null
         val identity = order.find(content)?.groupValues?.get(1)?.let { "order:$it" } ?: "notice:$key:$time"

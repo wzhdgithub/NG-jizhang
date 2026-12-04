@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:convert';
 
 import 'package:accounting/core/database/ledger_database.dart';
@@ -91,45 +92,65 @@ final class SyncLedger {
         [scope, peer, ordinal, cursor],
       );
 
-  Future<List<SyncOperation>> outgoing(int cursor, String device) =>
-      db.transaction(() async {
-        final rows = await db.rows(
-          '''
-      SELECT o.* FROM sync_outbox o WHERE o.sequence > ?
-      AND (o.device_id = ? OR NOT EXISTS (
+  Future<int> receiveFromPeers(
+    String schedule,
+    Set<String> peers,
+    int limit,
+    Future<bool> Function(String peer) receive,
+  ) async {
+    if (peers.isEmpty) return 0;
+    final ordered = peers.toList()..sort();
+    final start = (await position(schedule)).ordinal % ordered.length;
+    final turns = Queue.of([...ordered.skip(start), ...ordered.take(start)]);
+    var received = 0;
+    while (turns.isNotEmpty && received < limit) {
+      final peer = turns.removeFirst();
+      if (await receive(peer)) {
+        received++;
+        turns.addLast(peer);
+        await savePosition(schedule, ordered.indexOf(peer) + 1, 0);
+      }
+    }
+    return received;
+  }
+
+  Future<List<SyncOperation>> outgoing() => db.transaction(() async {
+    final rows = await db.rows(
+      '''
+      SELECT o.* FROM sync_outbox o WHERE NOT EXISTS (
         SELECT 1 FROM sync_inbox i WHERE i.scope = ? AND i.operation_id = o.operation_id
-      ))
+      )
       ORDER BY o.sequence LIMIT 50
     ''',
-          [cursor, device, scope],
-        );
-        final operations = <SyncOperation>[];
-        var size = 0;
-        for (final row in rows) {
-          final payload = row.read<String>('payload');
-          final directory = await _directory.capture(
-            jsonDecode(payload) as Map<String, Object?>,
-          );
-          size +=
-              utf8.encode(payload).length +
-              utf8.encode(jsonEncode(directory)).length;
-          if (size > 2 * 1024 * 1024) {
-            if (operations.isNotEmpty) break;
-            throw const FormatException('Oversize ledger operation');
-          }
-          operations.add(
-            SyncOperation.fromJson({
-              'id': row.read<String>('operation_id'),
-              'device': row.read<String>('device_id'),
-              'parent': row.readNullable<String>('parent_version_id'),
-              'changed': row.read<int>('created_at'),
-              'snapshot': payload,
-              'directory': directory,
-            }),
-          );
-        }
-        return operations;
-      });
+      [scope],
+    );
+    final operations = <SyncOperation>[];
+    var size = 0;
+    for (final row in rows) {
+      final payload = row.read<String>('payload');
+      final directory = await _directory.capture(
+        jsonDecode(payload) as Map<String, Object?>,
+      );
+      size +=
+          utf8.encode(payload).length +
+          utf8.encode(jsonEncode(directory)).length;
+      if (size > 2 * 1024 * 1024) {
+        if (operations.isNotEmpty) break;
+        throw const FormatException('Oversize ledger operation');
+      }
+      operations.add(
+        SyncOperation.fromJson({
+          'id': row.read<String>('operation_id'),
+          'device': row.read<String>('device_id'),
+          'parent': row.readNullable<String>('parent_version_id'),
+          'changed': row.read<int>('created_at'),
+          'snapshot': payload,
+          'directory': directory,
+        }),
+      );
+    }
+    return operations;
+  });
 
   Future<void> acceptPacket(
     String peer,
@@ -168,8 +189,8 @@ final class SyncLedger {
       }
     }
     await savePosition(peer, ordinal + 1, pos.cursor);
-    await _drain();
     if (own) await _acknowledgeUpload(ordinal, operations);
+    await _drain();
   });
 
   Future<void> _acknowledgeUpload(
@@ -181,20 +202,20 @@ final class SyncLedger {
     if (ordinal != state.ordinal) {
       throw const FormatException('Invalid upload cursor');
     }
-    var cursor = state.cursor;
     for (final item in operations) {
       final row = await db.one(
-        'SELECT sequence, payload FROM sync_outbox WHERE operation_id = ?',
+        'SELECT payload FROM sync_outbox WHERE operation_id = ?',
         [item.id],
       );
-      if (row == null || row.read<String>('payload') != item.snapshotText) {
+      // A restored backup may predate this publication. Replay it from the
+      // inbox without advancing past new, unsent local operations.
+      if (row == null) continue;
+      if (row.read<String>('payload') != item.snapshotText) {
         throw const DavFailure(DavProblem.damaged);
       }
-      final sequence = row.read<int>('sequence');
-      if (sequence > cursor) cursor = sequence;
       await _outbox.markSent(item.id, DateTime.now());
     }
-    await savePosition('write', ordinal + 1, cursor);
+    await savePosition('write', ordinal + 1, 0);
   });
 
   Future<void> _drain() async {

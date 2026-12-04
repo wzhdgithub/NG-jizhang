@@ -40,4 +40,10 @@ class PaymentTextTest {
             convert("fixture-2", 2000, "交易单号 202612010001QA")
         )
     }
+
+    @Test fun rejectedAmountsCannotBecomePositiveOrBeTruncated() {
+        for (amount in listOf("￥1,23", "￥1.234", "-￥12.00", "￥-12.00", "−12.00 元")) {
+            assertNull(PaymentText.parse(PaymentText.ALIPAY, "付款成功", "支付金额 $amount", "fixture", 1))
+        }
+    }
 }

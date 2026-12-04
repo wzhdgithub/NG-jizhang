@@ -283,7 +283,31 @@ void main() {
     },
   );
 
-  test('an older restore resumes the same attachment stream without losing locally queued images', () async {
+  test(
+    'receive turns persist across rounds for busy devices and attachments',
+    () async {
+      final scope = dav.profile().scope;
+      final received = <String>[];
+      for (final schedule in ['pull', 'media-pull']) {
+        received.clear();
+        for (var round = 0; round < 3; round++) {
+          final ledger = SyncLedger(first, scope);
+          expect(
+            await ledger.receiveFromPeers(schedule, {'c', 'b', 'a'}, 2, (
+              peer,
+            ) async {
+              received.add(peer);
+              return true;
+            }),
+            2,
+          );
+        }
+        expect(received, ['a', 'b', 'c', 'a', 'b', 'c']);
+      }
+    },
+  );
+
+  test('an older restore replays published bills and images without skipping new work', () async {
     final source = await LedgerFixture.create(first);
     final bill = await source.post(source.expense(1000));
     final backups = LedgerBackups(firstDir, first);
@@ -320,16 +344,20 @@ void main() {
         .id;
     await source.repo.removeAttachment(bill.id, sentId);
     await attach(3);
+    final published = await source.post(source.expense(200));
     await sender.run();
     await target.run();
 
     await backups.restore(older);
     await attach(4);
-    for (var i = 0; i < 2; i++) {
+    final queued = await source.post(source.expense(300));
+    for (var i = 0; i < 5; i++) {
       await sender.run();
       await target.run();
     }
     for (final repo in [source.repo, receiver]) {
+      expect(await repo.find(published.id), isNotNull);
+      expect(await repo.find(queued.id), isNotNull);
       expect(
         (await repo.attachments(bill.id))
             .map((image) => image.thumbnail.single),
@@ -431,7 +459,7 @@ void main() {
       final sender = SyncLedger(first, profile.scope);
       final target = SyncLedger(second, profile.scope);
       final origin = await sender.device();
-      final operations = await sender.outgoing(0, origin);
+      final operations = await sender.outgoing();
       await target.acceptPacket(origin, 0, [operations.last]);
       expect(await target.waiting(), 1);
       final remote = DriftLedgerRepository(second);

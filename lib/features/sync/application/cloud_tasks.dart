@@ -73,13 +73,16 @@ final class CloudTasks {
     }
   }
 
-  Future<void> backup({bool automatic = false}) => _record(
-    CloudTask.backup,
-    () => connect(
-      (dav) => CloudBackups(dav, LedgerBackups(directory, db)).upload(),
-      automatic: automatic,
-    ),
-  );
+  Future<void> backup({bool automatic = false}) =>
+      SyncLedger(db, '${profile.scope}:backup').withLease(
+        () => _record(
+          CloudTask.backup,
+          () => connect(
+            (dav) => CloudBackups(dav, LedgerBackups(directory, db)).upload(),
+            automatic: automatic,
+          ),
+        ),
+      );
 
   Future<SyncProgress> sync({bool automatic = false}) => _record(
     CloudTask.sync,
@@ -150,6 +153,8 @@ final class CloudTasks {
     } catch (error) {
       final dav = error is DavFailure ? error : null;
       final issue = problemFor(error);
+      // A competing run owns the schedule and will record its own result.
+      if (issue == DavProblem.busy && await hasActiveSync()) rethrow;
       final count = min((await _state(task)).$2 + 1, 8);
       final backoff = switch (issue) {
         DavProblem.authorization ||

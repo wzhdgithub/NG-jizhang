@@ -14,7 +14,8 @@ final class CloudMedia {
   final DavClient dav;
   final SyncLedger ledger;
   final Directory work;
-  static const _limit = 4;
+  static const _receiveLimit = 2;
+  static const _uploadLimit = 2;
   static const _max = 7 * 1024 * 1024;
   static final _suffix = RegExp(r'^[a-f0-9]{64}\.asa$');
   static const _write = 'media-write';
@@ -25,43 +26,15 @@ final class CloudMedia {
   String _prefix(int ordinal) => '${ordinal.toString().padLeft(10, '0')}-';
 
   Future<bool> run(String local, Set<String> peers) async {
-    var remaining = _limit;
-    for (final peer in [local, ...peers]) {
-      var ordinal = (await ledger.position(_key(peer))).ordinal;
-      while (remaining > 0) {
-        final shelf = _folder(peer, ordinal);
-        final prefix = _prefix(ordinal);
-        final candidates = (await dav.list(
-          shelf,
-          missingOk: true,
-        )).where((name) => name.startsWith(prefix)).toList();
-        if (candidates.isEmpty) break;
-        Map<String, Object?>? accepted;
-        String? previous;
-        for (final name in candidates) {
-          final suffix = name.substring(prefix.length);
-          final payload = File.fromUri(work.uri.resolve('media-in'));
-          final decoded = File.fromUri(work.uri.resolve('media-clear'));
-          if (!_suffix.hasMatch(suffix) ||
-              !await dav.download('$shelf/$name', payload, maxBytes: _max) ||
-              '${await sha256.bind(payload.openRead()).first}.asa' != suffix ||
-              await encryptedBackup(payload) != dav.profile.encrypted) {
-            throw const DavFailure(DavProblem.damaged);
-          }
-          await unpackBackup(payload, decoded, password: dav.profile.recovery);
-          final text = await decoded.readAsString();
-          if (previous != null && previous != text) {
-            throw const DavFailure(DavProblem.damaged);
-          }
-          previous = text;
-          accepted ??= jsonDecode(text) as Map<String, Object?>;
-        }
-        await _receive(peer, ordinal, accepted!, own: peer == local);
-        remaining--;
-        ordinal++;
-      }
-      if (remaining == 0) return true;
-    }
+    final recovered = await _download(local, own: true);
+    final peerLimit = _receiveLimit - (recovered ? 1 : 0);
+    final pulled = await ledger.receiveFromPeers(
+      'media-pull',
+      peers,
+      peerLimit,
+      (peer) => _download(peer, own: false),
+    );
+    var remaining = recovered ? 0 : _uploadLimit;
     while (remaining > 0) {
       final pos = await ledger.position(_write);
       final rows = await ledger.db.rows(
@@ -123,7 +96,40 @@ final class CloudMedia {
       remaining--;
     }
     await _drain();
-    return remaining == 0;
+    return pulled == peerLimit || remaining == 0;
+  }
+
+  Future<bool> _download(String peer, {required bool own}) async {
+    final ordinal = (await ledger.position(_key(peer))).ordinal;
+    final shelf = _folder(peer, ordinal);
+    final prefix = _prefix(ordinal);
+    final candidates = (await dav.list(
+      shelf,
+      missingOk: true,
+    )).where((name) => name.startsWith(prefix)).toList();
+    if (candidates.isEmpty) return false;
+    Map<String, Object?>? accepted;
+    String? previous;
+    for (final name in candidates) {
+      final suffix = name.substring(prefix.length);
+      final payload = File.fromUri(work.uri.resolve('media-in'));
+      final decoded = File.fromUri(work.uri.resolve('media-clear'));
+      if (!_suffix.hasMatch(suffix) ||
+          !await dav.download('$shelf/$name', payload, maxBytes: _max) ||
+          '${await sha256.bind(payload.openRead()).first}.asa' != suffix ||
+          await encryptedBackup(payload) != dav.profile.encrypted) {
+        throw const DavFailure(DavProblem.damaged);
+      }
+      await unpackBackup(payload, decoded, password: dav.profile.recovery);
+      final text = await decoded.readAsString();
+      if (previous != null && previous != text) {
+        throw const DavFailure(DavProblem.damaged);
+      }
+      previous = text;
+      accepted ??= jsonDecode(text) as Map<String, Object?>;
+    }
+    await _receive(peer, ordinal, accepted!, own: own);
+    return true;
   }
 
   Future<void> _receive(

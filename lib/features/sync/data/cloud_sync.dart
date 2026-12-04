@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:accounting/core/security/backup_envelope.dart';
 import 'package:accounting/features/sync/data/cloud_media.dart';
@@ -17,7 +16,8 @@ final class CloudSync {
   final DavClient dav;
   final SyncLedger ledger;
   final Directory directory;
-  static const _limit = 8;
+  static const _receiveLimit = 4;
+  static const _uploadLimit = 4;
   static const _maxPacket = 4 * 1024 * 1024;
   static const _shelfLength = 64;
   static final _packet = RegExp(r'^(\d{10})-([a-f0-9]{64})\.asb$');
@@ -27,10 +27,8 @@ final class CloudSync {
       '$_root/$device/${ordinal ~/ _shelfLength}';
   String _prefix(int ordinal) => ordinal.toString().padLeft(10, '0');
 
-  Future<SyncProgress> run() async {
-    final local = await ledger.device();
-    return ledger.withLease(() => _sync(local));
-  }
+  Future<SyncProgress> run() =>
+      ledger.withLease(() async => _sync(await ledger.device()));
 
   Future<SyncProgress> _sync(String local) async {
     final work = await directory.createTemp('dav-sync-');
@@ -40,53 +38,60 @@ final class CloudSync {
       await dav.ensure('$_root/$local');
       final peers = (await dav.list(_root)).where(isSyncUuid).toSet()
         ..remove(local);
-      var available = _limit;
       var received = 0;
       var sent = 0;
-      // Read existing local publications first. This also resumes a round after
-      // a lost acknowledgement or an explicit restore to an older backup.
-      for (final peer in [local, ...peers]) {
-        final pos = await ledger.position(peer);
-        var ordinal = pos.ordinal;
-        while (available > 0) {
-          final shelf = _shelf(peer, ordinal);
-          final files = await dav.list(shelf, missingOk: true);
-          final names = files
-              .where((name) => name.startsWith('${_prefix(ordinal)}-'))
-              .toList();
-          if (names.isEmpty) break;
-          final operations = await _read(
-            shelf,
-            names,
-            peer,
-            ordinal,
-            inbox,
-            clear,
-          );
-          await ledger.acceptPacket(
-            peer,
-            ordinal,
-            operations,
-            own: local == peer,
-          );
-          received += operations.length;
-          ordinal++;
-          available--;
-        }
-        if (available == 0) break;
+
+      Future<bool> receive(String peer) async {
+        final ordinal = (await ledger.position(peer)).ordinal;
+        final shelf = _shelf(peer, ordinal);
+        final names = (await dav.list(
+          shelf,
+          missingOk: true,
+        )).where((name) => name.startsWith('${_prefix(ordinal)}-')).toList();
+        if (names.isEmpty) return false;
+        final operations = await _read(
+          shelf,
+          names,
+          peer,
+          ordinal,
+          inbox,
+          clear,
+        );
+        await ledger.acceptPacket(
+          peer,
+          ordinal,
+          operations,
+          own: local == peer,
+        );
+        received += operations.length;
+        return true;
       }
+
+      // Leave time for other peers while recovering this device's publications.
+      var recovery = 0;
+      while (recovery < _receiveLimit ~/ 2 && await receive(local)) {
+        recovery++;
+      }
+      final recovering = recovery == _receiveLimit ~/ 2;
+      final peerLimit = _receiveLimit - recovery;
+      final pulled = await ledger.receiveFromPeers(
+        'pull',
+        peers,
+        peerLimit,
+        receive,
+      );
 
       final raw = File.fromUri(work.uri.resolve('packet.json'));
       final sealed = File.fromUri(work.uri.resolve('packet.asb'));
       final check = File.fromUri(work.uri.resolve('verify.asb'));
-      var uploads = min(available, 4);
+      var uploads = recovering ? 0 : _uploadLimit;
       while (uploads > 0) {
         final position = await ledger.position('write');
         // A receive pass can stop before the end of this device's existing stream.
         if ((await ledger.position(local)).ordinal != position.ordinal) {
           throw const DavFailure(DavProblem.damaged);
         }
-        final operations = await ledger.outgoing(position.cursor, local);
+        final operations = await ledger.outgoing();
         if (operations.isEmpty) break;
         final shelf = _shelf(local, position.ordinal);
         final prefix = _prefix(position.ordinal);
@@ -122,7 +127,7 @@ final class CloudSync {
         downloaded: received,
         uploaded: sent,
         waiting: await ledger.waiting(),
-        more: available == 0 || uploads == 0 || mediaMore,
+        more: pulled == peerLimit || uploads == 0 || mediaMore,
       );
     } finally {
       await work.delete(recursive: true);

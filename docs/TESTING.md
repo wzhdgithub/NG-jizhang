@@ -639,6 +639,7 @@ Kotlin 的 `:app:testDebugUnitTest --offline` 共 7 项通过，其中 2 项覆�
 ## 全量工程审计
 
 - 数据可靠性。`flutter test --no-pub` 运行金额、仓储、事务注错、管理、统计与预算、账务扩展、数据库迁移、导入导出、备份恢复共 9 个文件，65 项通过。新增断言覆盖退款折算、日期和跨账户报销 XLSX 往返。格式化和 `git diff --check` 通过。
+- 功能稳定性。WebDAV、云配置、识图候选、远程更新、账务扩展 29 项 Dart 测试通过。回环 HTTPS 双库覆盖连接策略、冲突、断点、旧档恢复及待发送账单。`gradlew.bat -p android :app:testDebugUnitTest --offline` 通过，覆盖通知金额、提醒日期和安装包身份校验。真实支付通知和外部 WebDAV 服务待验证。
 | 应用内检查 | 隔离模拟器在缺少可用 DNS 时能提示连接失败。恢复本机 DNS 后，用正式 APK 在关于页访问公开清单，显示「You're up to date」。证据为 `official-apk-update-check.png`。 |
 
 实体 Redmi K20 Pro 仍处于安全锁屏，本轮安装及公开更新检查证据来自 Android 15 模拟器。
