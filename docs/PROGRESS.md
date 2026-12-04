@@ -209,3 +209,7 @@
 ## v0.1.3 正式发行（2026-12-05）
 
 - 已发布四个同功能的正式签名 APK。稳定频道升级至 `0.1.3+4`，可从应用内检查更新。Android 17 的 16 KiB 模拟器补测了通用包启动以及 x86_64、ARM64 转译环境的离线识图。 [GitHub 发行](https://github.com/wzhdgithub/NG-jizhang/releases/tag/v0.1.3) · [发行证据](TESTING.md#v013-正式发行)
+
+## v0.1.4 正式发行（2026-12-05）
+
+- `0.1.4+5` 已发布。应用内更新按 Android 推荐的 ABI 顺序读取签名清单，ARM64 分包为 44,765,225 字节。旧版的通用包入口保持兼容，首轮可用同签名 ARM64 包直接覆盖。 [发行公告](https://github.com/wzhdgithub/NG-jizhang/releases/tag/v0.1.4) · [测试证据](TESTING.md#v014-正式发行)

@@ -781,3 +781,10 @@ Debug 的多 ABI Flutter 调试引擎占约 109.63 MB，压缩后的 Dart 内核
 - 回环 HTTPS 回归验证签名清单按设备 ABI 优先级选包，兼容通用清单并清理不匹配的续传缓存。ARM64 合成下载只保存独立包，冷启动从缓存恢复相同选择。变造清单、修改同一版本的 ABI 包和非 HTTPS 地址均被拒绝。
 - `node --test test/release_manifest_test.mjs` 通过。清单分别签名通用和三个独立安装包的实际摘要、体积和地址。覆盖 ABI 标签不匹配，以及同一构建号替换通用包或独立包被拒绝。
 - 更新专项 Dart 测试、静态分析、Debug APK 构建和 Kotlin 单测通过。`0.1.3` 与更早的客户端仍读取清单中的通用包地址。旧版用户可以通过同签名独立 APK 覆盖安装跨过这一次通用包下载。
+
+## v0.1.4 正式发行
+
+2026-12-05（北京时间）。正式源码为 `cecd2bf`，稳定频道提交 `31232fa`。Actions 完成四个 APK 的签名、内容对照、匿名下载、摘要复核和签名清单推广。独立读取公开 Release 的四个 SHA-256 文件并与 GitHub 资产摘要对照，应用默认更新地址已返回通过 Ed25519 验证的 `0.1.4+5`。 [Actions](https://github.com/wzhdgithub/NG-jizhang/actions/runs/47382882732) · [正式发行](https://github.com/wzhdgithub/NG-jizhang/releases/tag/v0.1.4)
+
+- 用正式签名清单对照解码器。`v0.1.3` 选择 237,154,552 字节的通用包，`v0.1.4` 按 ARM64 列表选择 44,765,225 字节的分包。两份结果的版本均为构建号 5。签名清单中各架构的下载地址、文件大小和 SHA-256 均与公开 Release 一致。
+- 全量主机回归 138 项通过，2 项私有样本跳过。Android 15 的 `flutter test --no-pub --no-uninstall --no-enable-impeller --dart-define=ACCOUNTING_SETTINGS_SANDBOX=true --dart-define=ACCOUNTING_TEST_ABI=x86_64 -d emulator-5574 integration_test/update_abi_android_test.dart` 通过 1 项，验证原生 ABI 返回和客户端选包。设备测试使用隔离应用 ID。
