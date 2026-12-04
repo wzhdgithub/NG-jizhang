@@ -56,6 +56,8 @@ class LedgerDatabase extends GeneratedDatabase {
     beforeOpen: (_) async {
       await customStatement('PRAGMA foreign_keys = ON');
       await customStatement('PRAGMA busy_timeout = 5000');
+      // Keep the reusable WAL small after SQLite checkpoints a transaction.
+      await customStatement('PRAGMA journal_size_limit = 4194304');
     },
   );
 

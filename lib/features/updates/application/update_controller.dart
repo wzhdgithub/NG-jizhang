@@ -69,6 +69,7 @@ class UpdateController extends Notifier<UpdateState> {
   bool _startupDone = false;
   bool _savingAuto = false;
   bool _savingSkip = false;
+  bool _clearing = false;
 
   @override
   UpdateState build() {
@@ -128,6 +129,11 @@ class UpdateController extends Notifier<UpdateState> {
     if (!state.auto) {
       try {
         await _prepareDownload();
+        if ((await _prefs)['envelope'] case final String envelope) {
+          final identity = await ref.read(appIdentityProvider.future);
+          final cached = await _source.verify(envelope, identity.package);
+          await _pruneDownload(cached, identity.build);
+        }
       } catch (_) {
         // Local cache maintenance is best effort.
       }
@@ -156,6 +162,28 @@ class UpdateController extends Notifier<UpdateState> {
     }
   }
 
+  Future<bool> clearCache() async {
+    if (_clearing ||
+        _checking != null ||
+        state.transferActive ||
+        state.installationActive ||
+        state.phase == UpdatePhase.permission) {
+      return false;
+    }
+    _clearing = true;
+    try {
+      await _prepareDownload();
+      _apk = null;
+      if (state.phase == UpdatePhase.ready) {
+        _set(UpdatePhase.available, update: state.update);
+      }
+      await _download!.clean(discard: true);
+      return true;
+    } finally {
+      _clearing = false;
+    }
+  }
+
   Future<void> checkManually() async {
     final inFlight = _checking;
     if (inFlight != null) {
@@ -175,6 +203,7 @@ class UpdateController extends Notifier<UpdateState> {
   bool _usedCache = false;
 
   Future<void> _check({required bool manual}) {
+    if (_clearing) return Future.value();
     if (_checking case final pending?) return pending;
     return _checking = _runCheck(manual).whenComplete(() => _checking = null);
   }
@@ -196,6 +225,9 @@ class UpdateController extends Notifier<UpdateState> {
         } on UpdateException {
           // Expired trust configuration or a bad cache is refreshed from HTTPS.
         }
+      }
+      if (cached != null && cached.versionCode <= identity.build) {
+        await _pruneDownload(cached, identity.build);
       }
       final now = DateTime.now().millisecondsSinceEpoch;
       final lastAttempt = prefs['lastAttempt'] as int?;
@@ -223,6 +255,7 @@ class UpdateController extends Notifier<UpdateState> {
         });
       }
       _apk = null;
+      await _pruneDownload(manifest, identity.build);
       if (manifest.versionCode <= identity.build) {
         _set(UpdatePhase.current);
       } else if (manifest.minimumSdk > identity.sdk) {
@@ -248,6 +281,20 @@ class UpdateController extends Notifier<UpdateState> {
       _set(UpdatePhase.failed, issue: error.issue);
     } catch (_) {
       _set(UpdatePhase.failed, issue: UpdateIssue.unavailable);
+    }
+  }
+
+  Future<void> _pruneDownload(
+    UpdateManifest manifest,
+    int installedBuild,
+  ) async {
+    try {
+      await _download!.clean(
+        keep: manifest.sha256,
+        discard: manifest.versionCode <= installedBuild,
+      );
+    } on FileSystemException {
+      // Local cache maintenance must not prevent checking for updates.
     }
   }
 
@@ -299,7 +346,8 @@ class UpdateController extends Notifier<UpdateState> {
   Future<void> download() async {
     final update = state.update;
     final download = _download;
-    if (update == null ||
+    if (_clearing ||
+        update == null ||
         download == null ||
         (state.phase != UpdatePhase.available &&
             state.phase != UpdatePhase.failed)) {
@@ -330,7 +378,8 @@ class UpdateController extends Notifier<UpdateState> {
   Future<void> install() async {
     final file = _apk;
     final update = state.update;
-    if (update == null ||
+    if (_clearing ||
+        update == null ||
         file == null ||
         state.transferActive ||
         state.installationActive ||

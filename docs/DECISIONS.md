@@ -204,3 +204,9 @@ go_router 间接解析到 `material_ui`、`cupertino_ui`，当前界面由 Flutt
 
 - 同图基线确认支付截图同时存在 OCR 字段漏读和解析未分单的问题。引擎替换为官方 PaddleOCR Android SDK 的 PP-OCRv6 tiny，复用其检测、裁切、识别和排序组件。模型、运行时与分发许可见 [OCR 源码调研](OCR_RESEARCH.md)。
 - 日期未知时按候选存空值，时分单独保留。提现通过双账户转账入账，退款需指向原支出。商户记忆以账本、商户、方向为范围，账户还匹配之前确认的支付方式提示。SQLite v10 同步迁移候选及本地学习表，便携备份继续使用 v8。
+
+## 稳定性与轻量化专项
+
+- 主 Activity 从应用的 Android 包元数据发布最近任务名称和图标，避免 Flutter 本地化标题覆盖原生标识。窗口背景和失焦遮盖共用同一品牌资源。API 33+ 保持最近任务禁止截图，失焦以及用户开启的截图保护继续使用 `FLAG_SECURE`。启动器可根据隐私标记显示自己的占位图。
+- 正式构建保留 Flutter 的 R8、资源收缩和 Android 原生符号分离。ONNX Runtime 1.21.1 按上游规则保留 JNI 反射类。OCR 模型、原生运行时、字体和 ABI 支持沿用现有版本。独立 ABI 包沿用通用包版本号及签名策略，ARM64 提供 Android 官方 JNI 压缩方式的下载包。[ONNX Runtime Android 构建](https://onnxruntime.ai/docs/build/android.html#note-proguard-rules-for-r8-minimization-android-app-builds-to-work)
+- 前台和后台工作引擎在新进程启动时共用一次崩溃遗留清理，范围限已知工作目录、原生文件选择暂存、旧 OCR 模型和 Release 中不再使用的 Flutter 调试快照。实际工作继续在原有 `finally` 回收。WebDAV 回读边传边核对 SHA-256，SQLite 由自身检查点回收 WAL 空间。清理设置只操作更新缓存，备份和账务数据由其原有入口管理。

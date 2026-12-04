@@ -694,3 +694,64 @@ Kotlin 的 `:app:testDebugUnitTest --offline` 共 7 项通过，其中 2 项覆�
 - `main` 的功能检查点为 `482c0b5`。从该提交的标签触发 [Android release 工作流](https://github.com/wzhdgithub/NG-jizhang/actions/runs/47325157387)，构建、正式签名、匿名完整回读和稳定频道清单发布均成功。 [Release 与公告](https://github.com/wzhdgithub/NG-jizhang/releases/tag/v0.1.2)
 - 正式通用 APK 为 238,670,385 字节，SHA-256 为 `9984c387288a29e0d2751c96efc2e92a0088244b2012146e9edab11e8bc459cd`。匿名回读对应源码 ZIP 的 HEAD 为 HTTP 200。用上一版正式 APK 的内置公钥验证 `updates` 分支 `f5ddf06` 的 Ed25519 清单，版本 0.1.2、构建号 3、API 24、发行公告、长度与 APK 摘要一致。
 - Android 设置隔离包补测开源声明 1/1。实际展开「App details」核对包名，进入许可证页打开 PaddleOCR 的 Apache-2.0 文本。
+
+## 稳定性与轻量化专项
+
+2026-12-04。基线从 `2ab44cc` 独立构建。工具链为 Flutter 3.50.1、Android Studio JBR 21、Gradle 9.7.1 和 Build Tools 36.0.0。Android 运行证据取自专用 Android 15 / API 35 模拟器 `emulator-5586`，APK 用本机测试证书签名并覆盖安装。文件对照、屏幕和日志保存在 `build/stability-audit/`。
+
+### APK
+
+| 安装包 | 基线字节 | 候选字节 |
+| --- | ---: | ---: |
+| 通用 Debug | 345,710,145 | 343,743,962 |
+| 通用 Release | 238,676,053 | 237,130,756 |
+| ARM64 压缩 JNI Release | 无 | 44,754,985 |
+| ARM64 直载 JNI Release | 无 | 83,782,305 |
+| ARMv7 Release | 无 | 69,005,503 |
+| x86_64 Release | 无 | 120,967,124 |
+
+以上为构建产物的字节数。使用 ZIP 中央目录统计压缩后组成，用 `aapt dump badging` 和 `zipalign -c -P 16 4` 检查各包。三种独立安装包与通用包均为 `dev.localfinance.accounting`、`0.1.2+3`、minSdk 24，独立包只含对应 ABI。ARM64 和 x86_64 的全部 `.so` 经 `llvm-readelf -lW` 检验，LOAD 段对齐至少 16 KiB。APK 内无 `.dm` 或单独的原生符号压缩包。构建保留 R8 和资源收缩。
+
+| APK 内按模块归并 | 通用基线字节 | ARM64 压缩包字节 |
+| --- | ---: | ---: |
+| OpenCV | 94,918,200 | 9,339,810 |
+| ONNX Runtime 及 JNI 桥 | 52,567,288 | 6,459,883 |
+| Flutter 引擎 | 32,271,844 | 5,405,008 |
+| Dart AOT 应用代码 | 30,231,032 | 3,967,116 |
+| Flutter 资源 | 13,036,061 | 12,106,939 |
+| OCR 模型、字典及许可 | 5,756,911 | 5,756,704 |
+| SQLite | 5,211,800 | 874,145 |
+| C++ 运行库 | 3,417,856 | 406,563 |
+| Android res | 717,266 | 51,328 |
+| DEX | 313,999 | 346,792 |
+
+ARM64 压缩包为 44.75 MB（42.68 MiB），距 40 MB 目标 4.75 MB。OpenCV 和 ONNX Runtime 仍占 15.80 MB，Flutter 与 Dart AOT 占 9.37 MB，字体约 11.76 MB，OCR 资源 5.76 MB。锁定引擎、模型与字体全部保留。通用包节省主要来自去除 Flutter 和 Android 重复装入的原图。稳定更新清单仍指向通用包。
+
+Debug 的多 ABI Flutter 调试引擎占约 109.63 MB，压缩后的 Dart 内核约 34.42 MB，并包含 15.68 MB 的 ARM64 Vulkan 验证层。增量打包曾留下约 34 MB 的 ZIP 空洞。用 `:app:packageDebug --rerun` 重新打包得到表中候选字节数。
+
+### 最近任务与存储
+
+- 基线合并 Manifest 的桌面名称为「NG 记账」，Flutter `Title` 通过系统通道把本地化旧名称写进任务描述。候选合并 Manifest 的应用和启动 Activity 共用同一名称及图标，系统最近任务写盘的标签为「NG 记账」。`dumpsys activity recents` 记录了品牌背景 `#fff4f6ef` 和本包图标资源。Pixel 启动器对受保护任务仍绘制黑色占位。连续 6 轮 Home、最近任务、返回，以及强制停止后冷启，账本界面均可重新进入。
+- Release 基线在选取合成小票后于 `OrtSession.run` 触发 JNI `GetMethodID` 的 `SIGABRT`。加入 ONNX Runtime 上游 R8 规则后，同一合成图在断网的 x86_64 Release 连续识别 3 次，每次读出 29.80 元及 10:32，仅保留一条待确认结果。
+- ARM64 压缩包通过 `adb install -r --abi arm64-v8a` 覆盖同签名 x86_64 包，系统确认 `primaryCpuAbi=arm64-v8a`。模拟器经 ARM64 转译完成离线识图，金额及时间与 x86_64 一致。独立 Android Instrumentation 在此 Release 上调用 `Activity.recreate()`，确认新 Activity 在原任务中恢复，同进程日志记录了销毁与重建。
+- 用 `adb shell du` 读隔离模拟器的实际分配块。缓存合计为 `cache` 与 `code_cache`，持久数据列排除这两个目录。注入场景包含模拟的 Flutter 内核和快照、旧模型、导入及恢复暂存、两代更新下载，以及备份目录保护标记。候选覆盖安装后保留原数据库和保护标记，启动恢复清除遗留文件，设置页再清除剩余一份 8 MiB 更新缓存。
+
+| 模拟器状态 | 安装目录 KiB | 应用数据 KiB | Android 缓存 KiB | 合计 KiB |
+| --- | ---: | ---: | ---: | ---: |
+| 通用 Release 基线 | 233,744 | 572 | 164 | 234,480 |
+| 通用 Release 基线加合成遗留文件 | 233,744 | 132,756 | 164 | 366,664 |
+| x86_64 候选覆盖安装并启动 | 118,888 | 8,792 | 164 | 127,844 |
+| x86_64 候选清理更新缓存后 | 118,888 | 596 | 164 | 119,648 |
+| x86_64 候选重复识图三次后 | 118,888 | 656 | 164 | 119,708 |
+| ARM64 压缩包在转译模拟器识图后 | 108,392 | 660 | 164 | 109,216 |
+
+未测量用户原设备报告的约 500 MB。合成遗留目录用于复核清理边界。
+
+### 回归
+
+- `dart format --output=none --set-exit-if-changed lib test integration_test tool`、`flutter analyze --no-pub`、`git diff --check`、发布工作流 YAML 及 APK 校验脚本 Bash 语法检查通过。
+- `flutter test --no-pub --reporter expanded` 通过 136 项，现有私有样本 2 项跳过。WebDAV 与更新专项 18 项单独复跑通过，覆盖 HTTPS 双库同步、冲突与重试、完整备份与恢复、下载取消、断点续传和缓存边界。`gradlew :app:testDebugUnitTest` 8 项通过，`node --test test/release_manifest_test.mjs` 1 项通过。
+- `flutter test --no-pub --no-uninstall --no-enable-impeller --dart-define=ACCOUNTING_SETTINGS_SANDBOX=true -d emulator-5574 integration_test/release_suite.dart integration_test/import_repair_android_test.dart` 通过 13 项。覆盖识图写账、加密备份恢复、账务交互、设置动效、重复导入覆盖与异常行修正，使用独立测试包和临时账库。
+- `flutter test --no-pub --no-uninstall --no-enable-impeller --dart-define-from-file=<本地合成证书设置> -d emulator-5574 integration_test/cloud_settings_android_test.dart` 通过 1 项。在隔离账库和回环 TLS 服务复核了云备份上传校验、恢复、双向同步、权限失败重试及服务断开。首轮加密备份上传在 8 秒的通用测试等待结束时仍在进行，复测为加密备份与恢复单独设定 30 秒测试等待，生产超时沿用原值。
+- Release 更新隔离包使用同一测试证书和回环 HTTPS 签名清单。取消下载后保留 884,736 字节，重试从该偏移返回 HTTP 206。完整 APK 为 123,471,847 字节，校验后目录只有这一个文件。通过 Android 系统确认从构建号 1 覆盖升级到 2，既有 SQLite 文件 SHA-256 一致。
+- 实体 ARM64/ARMv7、截图所示厂商启动器、16 KiB 系统镜像运行、长周期使用与真实 WebDAV 服务仍待复验。16 KiB 结论来自包和 ELF 对齐检查。

@@ -1,12 +1,17 @@
 package dev.localfinance.accounting
 
 import android.Manifest
+import android.app.ActivityManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.BitmapFactory
 import android.os.Build
+import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.StandardMethodCodec
 
 class MainActivity : FlutterActivity() {
     private var appearanceChannel: MethodChannel? = null
@@ -22,6 +27,37 @@ class MainActivity : FlutterActivity() {
     private var updates: UpdateBridge? = null
     private var pendingNotification: MethodChannel.Result? = null
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        publishTaskIdentity()
+    }
+
+    override fun setTaskDescription(taskDescription: ActivityManager.TaskDescription) {
+        publishTaskIdentity()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        publishTaskIdentity()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun publishTaskIdentity() {
+        if (!isTaskRoot) return
+        val label = applicationInfo.loadLabel(packageManager).toString()
+        val background = getColor(R.color.ledger_task_surface)
+        val description = when {
+            Build.VERSION.SDK_INT >= 33 -> ActivityManager.TaskDescription.Builder()
+                .setLabel(label)
+                .setIcon(applicationInfo.icon)
+                .setBackgroundColor(background)
+                .build()
+            Build.VERSION.SDK_INT >= 28 -> ActivityManager.TaskDescription(label, applicationInfo.icon, background)
+            else -> ActivityManager.TaskDescription(label, BitmapFactory.decodeResource(resources, R.mipmap.ic_launcher), background)
+        }
+        super.setTaskDescription(description)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
@@ -29,12 +65,17 @@ class MainActivity : FlutterActivity() {
         documents = LedgerDocuments(this, messenger)
         updates = UpdateBridge(this, messenger)
 
-        ledgerChannel = MethodChannel(messenger, "dev.localfinance.accounting/ledger-storage").also { channel ->
+        ledgerChannel = MethodChannel(messenger, "dev.localfinance.accounting/ledger-storage",
+            StandardMethodCodec.INSTANCE, messenger.makeBackgroundTaskQueue()).also { channel ->
             channel.setMethodCallHandler { call, result ->
-                if (call.method == "privateDirectory") {
-                    result.success(noBackupFilesDir.absolutePath)
-                } else {
-                    result.notImplemented()
+                when (call.method) {
+                    "privateDirectory" -> {
+                        runCatching { AppStorage.recover(applicationContext) }
+                        result.success(noBackupFilesDir.absolutePath)
+                    }
+                    "stats" -> runCatching { AppStorage.stats(applicationContext) }.fold(
+                        { result.success(it) }, { result.error("storage_unavailable", null, null) })
+                    else -> result.notImplemented()
                 }
             }
         }

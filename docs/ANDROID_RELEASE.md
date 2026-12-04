@@ -28,12 +28,15 @@
 
 1. 完成分发许可和设备验收。在 `pubspec.yaml` 设置实际的 `version: X.Y.Z+N`，将本次发布说明写入 `docs/releases/vX.Y.Z.md`，合入 `main`。后续新 APK 使用严格递增的整数 `N`。
 2. 确认仓库具备匿名 Releases 及 Raw 访问能力，环境已配置。在将要发布的 `main` 提交上创建并推送 `vX.Y.Z`。此操作触发正式发布。
-3. Actions 构建正式签名通用 APK，核对包名、标签版本、证书、APK 对齐和 SHA-256，上传 APK 和校验文件至草稿 Release。公布 Release 后以普通匿名 HTTPS 请求完整下载 APK，并再次核对摘要与签名。若配置 APK 备用源，则逐个核对镜像已可匿名下载且字节一致。
+3. Actions 构建正式签名通用 APK 和 ARM64、ARMv7、x86_64 独立安装包，核对包名、标签版本、证书、APK 对齐和 SHA-256，上传 APK 和校验文件至草稿 Release。公布 Release 后以普通匿名 HTTPS 请求完整下载通用 APK，并再次核对摘要与签名。若配置 APK 备用源，则逐个核对镜像已可匿名下载且字节一致。
 4. 工作流使用 GitHub 记录的 `publishedAt` 和版本说明签署清单。通过 GitHub API 原子更新 `updates/stable.json`，首次发布自动建独立分支。同版本重跑只允许相同 APK，失败时已有清单继续有效。若 Release 已公开而清单推广失败，修复配置后重跑现有作业会复用已发布的 APK。 [GitHub Releases](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
 
 如需使用 `main` 上修复后的工作流恢复发布，可手动选择已有的版本标签。工作流从标签读取并构建源码，校验该标签对应提交属于 `main` 历史。
 
 本地 Debug 构建可使用设备原有的调试签名。没有正式签名变量时，常规 Release 构建输出未签名包。若要求本地构建正式包，使用环境变量 `ACCOUNTING_RELEASE_KEYSTORE`、`ACCOUNTING_STORE_PASSWORD`、`ACCOUNTING_KEY_ALIAS`、`ACCOUNTING_KEY_PASSWORD`、`ACCOUNTING_REQUIRE_RELEASE_SIGNING=true`，并传入与环境一致的 Dart Defines。工作流默认锁定 Flutter 3.50.1、JDK 21、Android API 36、Build Tools 36.0.0 和 NDK 28.2.13676358。依赖来源匹配仓库中的 `pubspec.lock`。
+
+- 手动下载按设备 ABI 选择 `ng-jizhang-arm64-v8a.apk`、`ng-jizhang-armeabi-v7a.apk` 或 `ng-jizhang-x86_64.apk`。`ng-jizhang.apk` 支持三种架构，也是当前稳定更新清单的兼容下载。所有 APK 使用相同应用 ID、版本号和发行证书。
+- 本地生成独立安装包使用 `flutter build apk --release --split-per-abi`。发布用 ARM64 包额外通过 `ORG_GRADLE_PROJECT_ledgerCompactArm64=true` 和 `flutter build apk --release --target-platform android-arm64 --split-per-abi` 构建。它压缩 APK 中的 JNI 库，Android 安装时会解压，因此安装占用大于 ARM64 直载包。通用、ARMv7 和 x86_64 发行件继续直接从 APK 加载 JNI 库。
 
 ## 清单协议 1
 
@@ -60,6 +63,6 @@
 ## 客户端行为
 
 - 冷启动首帧后异步检查，自动请求间隔 12 小时。缓存保留已验证的清单，并拒绝回退到较低发布号。手动检查可以重新联网。普通更新可跳过单个 versionCode。「稍后更新」延后 12 小时提示。必要更新不提供跳过，抽屉可随时返回本地账单。
-- 下载由应用级 Riverpod 控制器持有。关页后继续，在 Android 保留应用进程时可在后台运行。进程被系统终止后，可重新检查并恢复私有目录中保存的分段。范围响应校验 Content-Range。服务忽略 Range 时自动完整重传。取消保留分段。APK 和分段超过 7 天自动清理。下载期间检查容量并为安装暂存预留空间。
+- 下载由应用级 Riverpod 控制器持有。关页后继续，在 Android 保留应用进程时可在后台运行。进程被系统终止后，可重新检查并恢复私有目录中保存的分段。范围响应校验 Content-Range。服务忽略 Range 时自动完整重传。取消保留当前分段。缓存只保留一个安装包或分段，七天过期，已安装版本的缓存随下次验证清单清理。下载期间检查容量并为安装暂存预留空间。「我的 → 存储占用」可清理空闲更新缓存。
 - SHA-256 验证传输字节。独立签名清单验证发布者信任，Android PackageManager 核对包元数据和证书，PackageInstaller 提供系统安装确认与最终签名验证。用户主动进入未知来源授权页，系统确认后才执行覆盖安装。 [Android PackageInstaller SessionParams](https://developer.android.com/reference/android/content/pm/PackageInstaller.SessionParams#setRequireUserAction(int))
 - 仓库已公开，`android-release` 为正式发布环境。每个发行标签保留同版本的工作流、锁文件和构建说明，以便获得与 APK 对应的源码。详见 [发布候选验收](RELEASE_ACCEPTANCE.md)。

@@ -12,10 +12,12 @@ final class DeviceScreen {
   Finder get expression => find.byKey(const ValueKey('entry-expression'));
   String? get amount => tester.widget<Text>(expression).data;
 
-  Future<void> see(Finder match) async {
+  Future<void> see(
+    Finder match, {
+    Duration timeout = const Duration(seconds: 8),
+  }) async {
     final deadline = Stopwatch()..start();
-    while (match.evaluate().isEmpty &&
-        deadline.elapsed < const Duration(seconds: 8)) {
+    while (match.evaluate().isEmpty && deadline.elapsed < timeout) {
       await tester.pump(const Duration(milliseconds: 60));
       await Future<void>.delayed(const Duration(milliseconds: 35));
     }

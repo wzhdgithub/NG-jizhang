@@ -266,15 +266,35 @@ final class DavClient {
     return true;
   }
 
-  Future<void> publishVerified(String path, File payload, File readback) async {
+  Future<Digest?> _remoteDigest(String path, int length) async {
+    final response = await _send('GET', _uri(path));
+    if (response.statusCode != 200) {
+      await _check(response, {404});
+      return null;
+    }
+    var received = 0;
+    final chunks = _checkTransfer(response.timeout(_wait)).map((chunk) {
+      received += chunk.length;
+      if (received > length) throw const DavFailure(DavProblem.limit);
+      return chunk;
+    });
+    final digest = await sha256.bind(chunks).single;
+    if (received != length ||
+        (response.contentLength >= 0 && received != response.contentLength)) {
+      throw const DavFailure(DavProblem.damaged);
+    }
+    return digest;
+  }
+
+  Future<void> publishVerified(String path, File payload) async {
     final expected = await sha256.bind(payload.openRead()).first;
     final length = await payload.length();
-    if (_rejectsConditionals &&
-        await download(path, readback, maxBytes: length)) {
-      if (expected != await sha256.bind(readback.openRead()).first) {
-        throw const DavFailure(DavProblem.damaged);
+    if (_rejectsConditionals) {
+      final existing = await _remoteDigest(path, length);
+      if (existing != null) {
+        if (expected != existing) throw const DavFailure(DavProblem.damaged);
+        return;
       }
-      return;
     }
     final response = await _send(
       'PUT',
@@ -290,12 +310,11 @@ final class DavClient {
       await _check(response, {400, 501});
       _rejectsConditionals = true;
       // A hash-addressed path can only be reused for the exact same content.
-      await publishVerified(path, payload, readback);
+      await publishVerified(path, payload);
       return;
     }
     await _check(response, {200, 201, 204, 412});
-    if (!await download(path, readback, maxBytes: length) ||
-        expected != await sha256.bind(readback.openRead()).first) {
+    if (expected != await _remoteDigest(path, length)) {
       throw const DavFailure(DavProblem.damaged);
     }
   }

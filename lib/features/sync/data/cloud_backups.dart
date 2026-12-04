@@ -48,11 +48,7 @@ final class CloudBackups {
       final stamp = DateTime.now().millisecondsSinceEpoch;
       final name = '$stamp-$mode-${_uuid.v4()}-$hash.afb';
       await dav.ensure(_root);
-      await dav.publishVerified(
-        '$_root/$name',
-        archive,
-        File.fromUri(folder.uri.resolve('verify.afb')),
-      );
+      await dav.publishVerified('$_root/$name', archive);
     } finally {
       await folder.delete(recursive: true);
     }

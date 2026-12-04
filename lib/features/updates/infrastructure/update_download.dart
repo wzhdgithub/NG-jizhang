@@ -21,6 +21,8 @@ class UpdateDownload {
   HttpClient? _client;
   bool _active = false;
   bool _cancelled = false;
+  bool _cleaning = false;
+  static final _cacheName = RegExp(r'^([0-9a-f]{64})\.(apk|part\.apk)$');
 
   void cancel() {
     _cancelled = true;
@@ -35,16 +37,45 @@ class UpdateDownload {
     '${directory.path}${Platform.pathSeparator}${update.sha256}.$extension',
   );
 
-  Future<void> clean() async {
-    if (_active || !await directory.exists()) return;
-    final expire = DateTime.now().subtract(const Duration(days: 7));
-    await for (final entry in directory.list(followLinks: false)) {
-      if (entry is File &&
-          RegExp(r'^[0-9a-f]{64}\.(apk|part\.apk)$')
-              .hasMatch(entry.uri.pathSegments.last) &&
-          (await entry.lastModified()).isBefore(expire)) {
-        await entry.delete();
+  Future<void> clean({String? keep, bool discard = false}) async {
+    if (_active || _cleaning) return;
+    _cleaning = true;
+    try {
+      if (!await directory.exists()) return;
+      final expire = DateTime.now().subtract(const Duration(days: 7));
+      final files =
+          <({File file, String hash, bool complete, FileStat stat})>[];
+      await for (final entry in directory.list(followLinks: false)) {
+        if (entry is! File) continue;
+        final match = _cacheName.firstMatch(entry.uri.pathSegments.last);
+        if (match == null) continue;
+        files.add((
+          file: entry,
+          hash: match[1]!,
+          complete: match[2] == 'apk',
+          stat: await entry.stat(),
+        ));
       }
+      files.sort((a, b) => b.stat.modified.compareTo(a.stat.modified));
+      final eligible = files.where(
+        (item) =>
+            (keep == null || item.hash == keep) &&
+            item.stat.size > 0 &&
+            item.stat.size <= UpdateManifest.maxApkBytes &&
+            item.stat.modified.isAfter(expire),
+      );
+      final newest = discard ? null : eligible.firstOrNull;
+      final retained = newest == null
+          ? null
+          : eligible.firstWhere(
+              (item) => item.hash == newest.hash && item.complete,
+              orElse: () => newest,
+            );
+      for (final item in files) {
+        if (item.file != retained?.file) await item.file.delete();
+      }
+    } finally {
+      _cleaning = false;
     }
   }
 
@@ -54,7 +85,9 @@ class UpdateDownload {
     required void Function() verifying,
     required Future<void> Function(File) verifyPackage,
   }) async {
-    if (_active) throw const UpdateException(UpdateIssue.unavailable);
+    if (_active || _cleaning) {
+      throw const UpdateException(UpdateIssue.unavailable);
+    }
     _active = true;
     _cancelled = false;
     try {

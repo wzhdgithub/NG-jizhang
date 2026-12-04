@@ -58,10 +58,7 @@ android {
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
-        // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
-        // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
-        // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
-        // flag during build.
+        // The version code matches across APKs so either can be updated in place.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
@@ -76,6 +73,17 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+// The standalone ARM64 download can trade extraction at install time for a smaller APK.
+if (providers.gradleProperty("ledgerCompactArm64").orNull == "true") {
+    require(providers.gradleProperty("target-platform").orNull == "android-arm64" &&
+        providers.gradleProperty("split-per-abi").orNull == "true") {
+        "The compact APK requires --target-platform android-arm64 --split-per-abi"
+    }
+    androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { variant ->
+        variant.packaging.jniLibs.useLegacyPackaging.set(true)
+    }
 }
 
 dependencies {

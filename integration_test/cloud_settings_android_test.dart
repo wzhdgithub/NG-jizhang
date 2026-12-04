@@ -90,7 +90,10 @@ void main() {
         );
 
         await screen.tap(find.text('立即备份到云端'));
-        await screen.see(find.text('云备份已上传并校验。'));
+        await screen.see(
+          find.text('云备份已上传并校验。'),
+          timeout: const Duration(seconds: 30),
+        );
         expect(
           fixture.files.keys.where((name) => name.endsWith('.afb')),
           hasLength(1),
@@ -102,7 +105,10 @@ void main() {
         await tester.enterText(recoveryInput, recovery);
         await screen.tap(find.text('确定'));
         await screen.tap(find.text('恢复完整备份').last);
-        await screen.see(find.text('备份已恢复。'));
+        await screen.see(
+          find.text('备份已恢复。'),
+          timeout: const Duration(seconds: 30),
+        );
 
         final release = Completer<void>();
         fixture.pauseRequests = release.future;

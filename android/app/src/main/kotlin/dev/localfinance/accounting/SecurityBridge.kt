@@ -3,15 +3,13 @@ package dev.localfinance.accounting
 import android.app.Activity
 import android.content.ClipboardManager
 import android.content.ClipData
-import android.content.res.Configuration
-import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.os.PersistableBundle
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.hardware.fingerprint.FingerprintManager
 import android.os.Build
 import android.os.CancellationSignal
+import android.view.View
 import android.view.WindowManager
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
@@ -23,8 +21,11 @@ internal class SecurityBridge(private val activity: Activity, messenger: BinaryM
     private val tasks = Executors.newSingleThreadExecutor()
     private var cancellation: CancellationSignal? = null
     private var background = true
-    private val curtain = ColorDrawable()
+    private val curtain = requireNotNull(activity.getDrawable(R.drawable.ledger_task_background)).mutate()
     private var curtainVisible = false
+    private val resizeCurtain = View.OnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+        curtain.setBounds(0, 0, view.width, view.height)
+    }
 
     init {
         if (Build.VERSION.SDK_INT >= 33) activity.setRecentsScreenshotEnabled(false)
@@ -130,12 +131,11 @@ internal class SecurityBridge(private val activity: Activity, messenger: BinaryM
         updateScreenshotPolicy()
         val decor = activity.window.decorView
         if (background && !curtainVisible) {
-            val dark = activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-            curtain.color = if (dark == Configuration.UI_MODE_NIGHT_YES) Color.rgb(21, 30, 26)
-                else Color.rgb(244, 246, 239)
             curtain.setBounds(0, 0, decor.width, decor.height)
             decor.overlay.add(curtain)
+            decor.addOnLayoutChangeListener(resizeCurtain)
         } else if (!background && curtainVisible) {
+            decor.removeOnLayoutChangeListener(resizeCurtain)
             decor.overlay.remove(curtain)
         }
         curtainVisible = background
@@ -149,6 +149,7 @@ internal class SecurityBridge(private val activity: Activity, messenger: BinaryM
 
     fun close() {
         cancellation?.cancel()
+        activity.window.decorView.removeOnLayoutChangeListener(resizeCurtain)
         activity.window.decorView.overlay.remove(curtain)
         channel.setMethodCallHandler(null)
         tasks.shutdown()

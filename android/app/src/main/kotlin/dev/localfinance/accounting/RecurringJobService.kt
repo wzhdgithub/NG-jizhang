@@ -73,57 +73,62 @@ class RecurringJobService : JobService() {
 
     override fun onStartJob(params: JobParameters): Boolean {
         running = params
-        handler.post {
-            if (running !== params) return@post
-            try {
-                val app = applicationContext
-                val loader = FlutterInjector.instance().flutterLoader()
-                loader.startInitialization(app)
-                loader.ensureInitializationComplete(app, null)
-                val worker = FlutterEngine(app)
-                engine = worker
-                val bridge = MethodChannel(worker.dartExecutor.binaryMessenger, RecurringJobs.channel)
-                bridge.setMethodCallHandler { call, result ->
-                    if (call.method == "cloudNetwork" && running === params) {
-                        result.success(cloudNetwork(app))
-                    } else if (call.method == "cloudProfile" && running === params) {
-                        tasks.execute {
-                            val profile = runCatching { SecurityVault(app).cloudProfile() }
-                            handler.post {
-                                profile.fold({ result.success(it) },
-                                    { result.error("security_unavailable", null, null) })
-                            }
-                        }
-                    } else if (call.method == "automaticBackup" && running === params) {
-                        try {
-                            val vault = SecurityVault(app)
-                            result.success(mapOf("enabled" to vault.hasAutomatic, "password" to vault.automaticPassword()))
-                        } catch (_: Exception) {
-                            result.error("security_unavailable", null, null)
-                        }
-                    } else if (call.method != "complete" || running !== params) {
-                        result.notImplemented()
-                    } else {
-                        val retry = call.argument<Boolean>("retry") == true
-                        val next = call.argument<Number>("next")?.toLong()
-                        val notices = call.argument<Number>("notices")?.toInt() ?: 0
-                        val entered = call.argument<Number>("entered")?.toInt() ?: 0
-                        val backedUp = call.argument<Boolean>("backedUp") == true
-                        val synced = call.argument<Boolean>("synced") == true
-                        result.success(null)
-                        handler.post { finish(params, retry, next, notices, entered, backedUp, synced) }
-                    }
-                }
-                worker.dartExecutor.executeDartEntrypoint(
-                    DartExecutor.DartEntrypoint(loader.findAppBundlePath(), "recurringWorker"),
-                    listOf(noBackupFilesDir.absolutePath)
-                )
-                handler.postDelayed(timeout, 240_000)
-            } catch (_: Exception) {
-                finish(params, true, null, 0)
-            }
+        tasks.execute {
+            runCatching { AppStorage.recover(applicationContext) }
+            handler.post { startWorker(params) }
         }
         return true
+    }
+
+    private fun startWorker(params: JobParameters) {
+        if (running !== params) return
+        try {
+            val app = applicationContext
+            val loader = FlutterInjector.instance().flutterLoader()
+            loader.startInitialization(app)
+            loader.ensureInitializationComplete(app, null)
+            val worker = FlutterEngine(app)
+            engine = worker
+            val bridge = MethodChannel(worker.dartExecutor.binaryMessenger, RecurringJobs.channel)
+            bridge.setMethodCallHandler { call, result ->
+                if (call.method == "cloudNetwork" && running === params) {
+                    result.success(cloudNetwork(app))
+                } else if (call.method == "cloudProfile" && running === params) {
+                    tasks.execute {
+                        val profile = runCatching { SecurityVault(app).cloudProfile() }
+                        handler.post {
+                            profile.fold({ result.success(it) },
+                                { result.error("security_unavailable", null, null) })
+                        }
+                    }
+                } else if (call.method == "automaticBackup" && running === params) {
+                    try {
+                        val vault = SecurityVault(app)
+                        result.success(mapOf("enabled" to vault.hasAutomatic, "password" to vault.automaticPassword()))
+                    } catch (_: Exception) {
+                        result.error("security_unavailable", null, null)
+                    }
+                } else if (call.method != "complete" || running !== params) {
+                    result.notImplemented()
+                } else {
+                    val retry = call.argument<Boolean>("retry") == true
+                    val next = call.argument<Number>("next")?.toLong()
+                    val notices = call.argument<Number>("notices")?.toInt() ?: 0
+                    val entered = call.argument<Number>("entered")?.toInt() ?: 0
+                    val backedUp = call.argument<Boolean>("backedUp") == true
+                    val synced = call.argument<Boolean>("synced") == true
+                    result.success(null)
+                    handler.post { finish(params, retry, next, notices, entered, backedUp, synced) }
+                }
+            }
+            worker.dartExecutor.executeDartEntrypoint(
+                DartExecutor.DartEntrypoint(loader.findAppBundlePath(), "recurringWorker"),
+                listOf(noBackupFilesDir.absolutePath)
+            )
+            handler.postDelayed(timeout, 240_000)
+        } catch (_: Exception) {
+            finish(params, true, null, 0)
+        }
     }
 
     override fun onStopJob(params: JobParameters): Boolean {

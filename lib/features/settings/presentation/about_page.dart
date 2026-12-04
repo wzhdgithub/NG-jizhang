@@ -225,7 +225,7 @@ class _Brand extends StatelessWidget {
                 child: Transform.translate(
                   offset: const Offset(0, -.8),
                   child: Image.asset(
-                    'android/app/src/main/res/drawable-nodpi/ng_logo.png',
+                    'assets/ng_logo.png',
                     excludeFromSemantics: true,
                     cacheWidth: 512,
                   ),

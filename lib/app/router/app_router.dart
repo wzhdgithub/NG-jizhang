@@ -5,6 +5,7 @@ import 'package:accounting/features/backup/presentation/backup_page.dart';
 import 'package:accounting/features/import_export/presentation/data_exchange_page.dart';
 import 'package:accounting/features/security/presentation/privacy_page.dart';
 import 'package:accounting/features/settings/presentation/about_page.dart';
+import 'package:accounting/features/settings/presentation/storage_page.dart';
 import 'package:accounting/features/sync/presentation/cloud_page.dart';
 import 'package:accounting/features/sync/presentation/cloud_configuration.dart';
 import 'package:accounting/app/router/ledger_shell.dart';
@@ -95,6 +96,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       if (!preview) ...[
         _route('/about', const AboutPage()),
         _route('/preferences', const AppearanceSettingsPage()),
+        _route('/storage', const StoragePage()),
         _route('/licenses', const AppLicensesPage()),
         _route('/privacy', const PrivacyPage()),
         _route('/android', const AndroidFeaturesPage()),

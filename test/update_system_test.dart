@@ -199,6 +199,8 @@ void main() {
       }
       expect(await partial.length(), greaterThan(0));
       await expectLater(run(), issue(UpdateIssue.unavailable));
+      await download.clean(discard: true);
+      expect(await partial.exists(), isTrue);
       download.cancel();
       await first;
     } finally {
@@ -211,6 +213,36 @@ void main() {
     expect(fixture.ranges.whereType<String>().last, startsWith('bytes='));
     expect(verified, 1);
     expect(await partial.exists(), isFalse);
+  });
+
+  test('keeps one resumable update and clears only managed files', () async {
+    final manifest = (await fixture.source().fetch(package)).manifest;
+    final download = UpdateDownload(directory, () async => 1024 * 1024);
+    Future<File> seed(String name, DateTime modified) async {
+      final file = File.fromUri(directory.uri.resolve(name));
+      await file.writeAsBytes([1, 2, 3]);
+      await file.setLastModified(modified);
+      return file;
+    }
+
+    final now = DateTime.now();
+    final partial = await seed('${manifest.sha256}.part.apk', now);
+    final older = await seed(
+      '${'a' * 64}.apk',
+      now.subtract(const Duration(days: 1)),
+    );
+    final expired = await seed(
+      '${'b' * 64}.apk',
+      now.subtract(const Duration(days: 8)),
+    );
+    final unrelated = await seed('export.apk', now);
+    await download.clean(keep: manifest.sha256);
+    expect(await partial.exists(), isTrue);
+    expect(await older.exists(), isFalse);
+    expect(await expired.exists(), isFalse);
+    await download.clean(discard: true);
+    expect(await partial.exists(), isFalse);
+    expect(await unrelated.exists(), isTrue);
   });
 
   test(

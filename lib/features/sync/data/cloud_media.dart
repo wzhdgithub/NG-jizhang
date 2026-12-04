@@ -77,7 +77,6 @@ final class CloudMedia {
       };
       final source = File.fromUri(work.uri.resolve('media.json'));
       final archive = File.fromUri(work.uri.resolve('media.asa'));
-      final readback = File.fromUri(work.uri.resolve('media-check'));
       final shelf = _folder(local, pos.ordinal);
       await dav.ensure(shelf);
       if ((await dav.list(shelf))
@@ -90,7 +89,6 @@ final class CloudMedia {
       await dav.publishVerified(
         '$shelf/${_prefix(pos.ordinal)}$checksum.asa',
         archive,
-        readback,
       );
       await _receive(local, pos.ordinal, body, own: true);
       remaining--;

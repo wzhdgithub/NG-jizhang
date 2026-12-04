@@ -217,6 +217,12 @@ class LiveProfilePage extends ConsumerWidget {
         LedgerSettingsGroup(strings.appPreferences, [
           _option(
             context,
+            strings.storageTitle,
+            LedgerGlyphs.archive,
+            '/storage',
+          ),
+          _option(
+            context,
             strings.appearance,
             LedgerGlyphs.glass,
             '/preferences',

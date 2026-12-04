@@ -14,9 +14,11 @@
         android:dataExtractionRules="@xml/ledger_data_extraction"
         android:enableOnBackInvokedCallback="true"
         android:name="${applicationName}"
-        android:icon="@drawable/ng_logo">
+        android:icon="@mipmap/ic_launcher">
         <activity
             android:name=".MainActivity"
+            android:label="${ledgerAppLabel}"
+            android:icon="@mipmap/ic_launcher"
             android:exported="true"
             android:launchMode="singleTop"
             android:taskAffinity=""

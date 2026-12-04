@@ -19,6 +19,7 @@ internal class FeatureBridge(
     messenger: BinaryMessenger,
     private val readImage: (Uri) -> Map<String, ByteArray>,
 ) {
+    private companion object { val sharedFileLock = Any() }
     private val channel = MethodChannel(messenger, AndroidFeatures.channel)
     private val tasks = Executors.newSingleThreadExecutor()
     private val share = AtomicFile(File(activity.cacheDir, "shared-ledger-receipt.jpg"))
@@ -32,7 +33,14 @@ internal class FeatureBridge(
 
     init {
         AndroidFeatures.updated = update
-        tasks.execute { if (share.baseFile.isFile && !sharedAvailable()) share.delete() }
+        tasks.execute {
+            synchronized(sharedFileLock) {
+                // Opening recovers AtomicFile's legacy backup and discards an
+                // interrupted replacement when the previous image still exists.
+                runCatching { share.openRead().close() }
+                if (!sharedAvailable()) share.delete()
+            }
+        }
         channel.setMethodCallHandler { call, reply ->
             try {
                 when (call.method) {
@@ -59,17 +67,21 @@ internal class FeatureBridge(
                         else run(reply) { ReceiptOcr.read(activity, image) }
                     }
                     "ocrShared" -> run(reply) {
-                        if (!sharedAvailable()) null else {
-                            val image = share.readFully()
+                        val image = synchronized(sharedFileLock) {
+                            if (sharedAvailable()) share.readFully() else null
+                        }
+                        if (image == null) null else {
                             ReceiptOcr.read(activity, image) + ("image" to image)
                         }
                     }
                     "ackShared" -> run(reply) {
-                        if (sharedAvailable() &&
-                            call.argument<String>("fingerprint") == sha256Hex(share.readFully())) share.delete()
+                        synchronized(sharedFileLock) {
+                            if (sharedAvailable() &&
+                                call.argument<String>("fingerprint") == sha256Hex(share.readFully())) share.delete()
+                        }
                         null
                     }
-                    "dropShared" -> run(reply) { share.delete(); null }
+                    "dropShared" -> run(reply) { synchronized(sharedFileLock) { share.delete() }; null }
                     "pinWidget" -> reply.success(pinWidget())
                     "setDaily" -> {
                         val minutes = call.argument<Number>("minute")?.toInt() ?: -1
@@ -135,13 +147,15 @@ internal class FeatureBridge(
         tasks.execute {
             val ok = runCatching {
                 val image = readImage(uri).getValue("image")
-                val out = share.startWrite()
-                try {
-                    out.write(image)
-                    share.finishWrite(out)
-                } catch (error: Exception) {
-                    share.failWrite(out)
-                    throw error
+                synchronized(sharedFileLock) {
+                    val out = share.startWrite()
+                    try {
+                        out.write(image)
+                        share.finishWrite(out)
+                    } catch (error: Exception) {
+                        share.failWrite(out)
+                        throw error
+                    }
                 }
             }.isSuccess
             activity.runOnUiThread {

@@ -108,7 +108,13 @@ jobs:
           node --test test/release_manifest_test.mjs
           "$sdk/bin/flutter" build apk --release --target-platform android-arm,android-arm64,android-x64 "${args[@]}"
           cp build/app/outputs/flutter-apk/app-release.apk "$RELEASE_DIR/ng-jizhang.apk"
-          (cd "$RELEASE_DIR" && sha256sum ng-jizhang.apk > ng-jizhang.apk.sha256)
+          "$sdk/bin/flutter" build apk --release --split-per-abi "${args[@]}"
+          for abi in armeabi-v7a x86_64; do
+            cp "build/app/outputs/flutter-apk/app-$abi-release.apk" "$RELEASE_DIR/ng-jizhang-$abi.apk"
+          done
+          ORG_GRADLE_PROJECT_ledgerCompactArm64=true "$sdk/bin/flutter" build apk --release --target-platform android-arm64 --split-per-abi "${args[@]}"
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "$RELEASE_DIR/ng-jizhang-arm64-v8a.apk"
+          (cd "$RELEASE_DIR"; for apk in ng-jizhang*.apk; do sha256sum "$apk" > "$apk.sha256"; done)
       - name: Verify APK before drafting release
         if: steps.release.outputs.published != 'true'
         env:
@@ -116,18 +122,22 @@ jobs:
           UPDATE_PRIVATE_KEY: ${{ secrets.UPDATE_MANIFEST_PRIVATE_KEY }}
         run: |
           bash tool/verify_release_apk.sh
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            bash tool/verify_release_apk.sh "$abi"
+          done
           bash tool/promote_android_release.sh preflight
       - name: Publish APK and release notes
         if: steps.release.outputs.published != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          assets=("$RELEASE_DIR"/ng-jizhang*.apk "$RELEASE_DIR"/ng-jizhang*.apk.sha256)
           if gh release view "$TAG" --json isDraft --jq .isDraft | grep -qx true; then
-            gh release upload "$TAG" --clobber "$RELEASE_DIR/ng-jizhang.apk" "$RELEASE_DIR/ng-jizhang.apk.sha256"
+            gh release upload "$TAG" --clobber "${assets[@]}"
             gh release edit "$TAG" --notes-file "docs/releases/$TAG.md"
           else
             gh release create "$TAG" --draft --verify-tag --title "$TAG" \
-              --notes-file "docs/releases/$TAG.md" "$RELEASE_DIR/ng-jizhang.apk" "$RELEASE_DIR/ng-jizhang.apk.sha256"
+              --notes-file "docs/releases/$TAG.md" "${assets[@]}"
           fi
           gh release edit "$TAG" --draft=false --latest=false
       - name: Verify anonymous asset download and promote update metadata

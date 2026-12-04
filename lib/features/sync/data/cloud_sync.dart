@@ -83,7 +83,6 @@ final class CloudSync {
 
       final raw = File.fromUri(work.uri.resolve('packet.json'));
       final sealed = File.fromUri(work.uri.resolve('packet.asb'));
-      final check = File.fromUri(work.uri.resolve('verify.asb'));
       var uploads = recovering ? 0 : _uploadLimit;
       while (uploads > 0) {
         final position = await ledger.position('write');
@@ -110,7 +109,7 @@ final class CloudSync {
         await raw.writeAsString(jsonEncode(body), flush: true);
         await packBackup(raw, sealed, password: dav.profile.recovery);
         final digest = await sha256.bind(sealed.openRead()).first;
-        await dav.publishVerified('$shelf/$prefix-$digest.asb', sealed, check);
+        await dav.publishVerified('$shelf/$prefix-$digest.asb', sealed);
         await ledger.acceptPacket(
           local,
           position.ordinal,
