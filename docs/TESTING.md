@@ -878,3 +878,29 @@ ColorOS / OxygenOS、HyperOS、OriginOS、MagicOS、One UI、第三方 Launcher�
 - Android 15/API 35，Pixel 模拟器 390×844，160 dpi。`flutter test --no-pub --no-uninstall --no-enable-impeller -d emulator-5588 --dart-define=ACCOUNTING_SETTINGS_SANDBOX=true --dart-define=WIDGET_SCREENSHOTS=true --dart-define=WIDGET_QA_LANGUAGE=zh integration_test/widget_render_android_test.dart` 通过 2 项。12 种组件各渲染 6 种主题和 2 组宿主尺寸，合计 144 张原生 PNG。覆盖图片主题未选图、隐藏数据渲染、中文及不同金额长度、商店进入独立编辑器、全尺寸预览、主题切换、分组配置和「我的小组件」。截图来自 Android 执行结果，账务为合成数据。
 - 图集和竖屏截图保存在本地 `build/widget-redesign`。0.2.1 对照由同一模拟器上的正式 x86_64 APK 生成，账务为合成测试记录。
 - Pixel Launcher 在隔离 Debug 包上验证今日支出主动添加。一次系统未回执，经「结束等待」保留未知状态；再次请求显示系统确认并收到真实绑定回调。另从 Launcher 的 Widgets 列表长按拖出最近账单，验证系统已绑定其 Provider。
+- 两个绑定实例独立编辑。今日支出导入一张合成图片、在预览上拖动裁剪并保存，最近账单仍使用极简主题。用同一图像配置比较 164×224 的 Launcher 卡片与编辑器缩放到同尺寸的卡片，内区 RGB 通道平均差异分别为 2.73、2.69、2.65（满量程 255）。图像和前后截图只来自隔离设备。
+- 标签提交的两项 Flutter Android 集成测试在新建 `emulator-5590` 复跑通过。已添加组件的测试包在替换为集成测试入口后曾抢先启动后台入口。该次测试未运行，以无既有组件的隔离测试实例重新执行完整测试。
+- 在 `emulator-5588` 用正式 x86_64 签名 APK 从 0.2.1 覆盖到 0.2.2。签名、包名、应用名和 ABI 一致，versionCode 从 8 到 9。账务 SQLite 散列一致，原桌面 ID 2 与 ¥86.50 合成支出保留。
+- 正式包再添加同类型 ID 6 使用深色主题，原 ID 2 保持极简主题。设备重启后两个 ID 仍绑定。系统字号 1.65 倍时今日支出和金额清晰可见，空间优先用于标题和金额。应用恢复后验证系统深色同步到桌面。对照图为 `compare-gallery.png`、`compare-launcher.png` 和 `preview-launcher-parity.png`。
+
+| 指标 | 0.2.1 | 0.2.2 |
+| --- | ---: | ---: |
+| ARM64 正式 APK | 44,881,721 B | 44,909,965 B |
+| ARMv7 正式 APK | 42,591,775 B | 42,617,807 B |
+| x86_64 正式 APK | 60,275,324 B | 60,301,632 B |
+| 通用正式 APK | 237,713,756 B | 237,902,340 B |
+| 应用私有目录，后台稳定后 | 672 KiB | 684 KiB |
+| 应用缓存目录 | 120 KiB | 132 KiB |
+| x86_64 前台 PSS，3 次中位数 | 118,978 KiB | 114,981 KiB |
+| x86_64 退到桌面 PSS，3 次中位数 | 119,044 KiB | 114,210 KiB |
+
+内存与存储取同一 Android 15、同一正式证书和一笔合成账务。两版均只注册原有的一项组件 Job，取样时未见活动的组件任务。本次未测量实体机电量或长期后台唤醒。
+
+2026-12-06 00:20（北京时间），`v0.2.2` 对应源提交 `2ba6d794fe0b4b1691c82fa0a2928ccf1102e883`。流水线完成编译、分析、测试、Android Release Lint、签名、匿名回读、资产比较及两个稳定入口的提升。本机再次完整匿名回读三个 Gitee 分包并核对 GitHub 摘要。两站稳定清单逐字节相同，SHA-256 `92c5e17db70f950e3127f53715eb90b92525f9e023205098350b0f2e4c31de2a`，已用正式 Ed25519 公钥复验。 [发布流水线](https://github.com/wzhdgithub/NG-jizhang/actions/runs/47533931622) · [GitHub 发行](https://github.com/wzhdgithub/NG-jizhang/releases/tag/v0.2.2) · [Gitee 发行](https://gitee.com/wzhsbwssg/ng-jizhang-release/releases/tag/v0.2.2)
+
+| 正式 APK | SHA-256 |
+| --- | --- |
+| ARM64 | `859c109ff320e9b227d01c59a7ecea7735f01b8b6e6cdac68dc708332f6767fd` |
+| ARMv7 | `8eb89fbf04ddb3092cdeccc16e6f32cc4d4d0913aad7550e6b915e66d7c124b9` |
+| x86_64 | `7ba54663c9c64928e73afb3c84f58fc55dd9c97625184c422ad4dcba60f3a41c` |
+| 通用（GitHub） | `4d8a20a7f984699887152e4c7b9a2afe34a43a9fdd55606d71b650f0b3cba2d2` |
