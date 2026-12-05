@@ -860,3 +860,14 @@ ColorOS / OxygenOS、HyperOS、OriginOS、MagicOS、One UI、第三方 Launcher�
 - 0.2.0 候选的 `:app:lintRelease` 暴露了三处旧代码 API 级别检查和两处本机路径转义错误，已停止该版本的推广。0.2.1 在 API 26 分支中读取 Android 存储统计值，保留更早系统的本地统计逻辑。修正本机属性路径转义后，`:app:lintRelease :app:testDebugUnitTest --offline` 两项通过。正式流水线现在要求 Android Release Lint 通过。
 - 针对实测 Gitee 忽略非零 Range 的行为，0.2.1 先用仍可验证为同一 APK 的备用地址继续原分段，再向不支持 Range 的源重新下载。回归使用合成分段验证已下载字节未被丢弃。
 - `flutter analyze --no-pub` 通过，Flutter 主机回归 146 项通过、2 项按原条件跳过。Node 发布清单测试与 Python 镜像恢复测试均通过。
+- `flutter build apk --debug --no-pub --target-platform android-x64 --dart-define=ACCOUNTING_SETTINGS_SANDBOX=true` 通过。用新建 Android 15 AVD `emulator-5582` 和 GitHub 上的两个正式签名 x86_64 APK 直接从 0.1.5 覆盖到 0.2.1，证书、包名与应用名一致，versionCode 从 6 升到 8。合成账单、月预算和隐藏金额设置保留，覆盖前后 SQLite、WAL 和原生设置散列一致。系统拒绝降级到 6。正式应用沙箱未接触实际用户数据。
+- 首次 0.2.1 发布的分析、测试、正式构建、原生 Lint、签名和双站 APK 校验通过。最终 Gitee 编辑接口因缺少必填的标签、标题和说明而拒绝提升状态。按公开 Swagger 修正并复跑，复用原签名 APK 和已上传的附件，两个稳定入口成功提升。 [初次运行](https://github.com/wzhdgithub/NG-jizhang/actions/runs/47514960334) · [通过的恢复运行](https://github.com/wzhdgithub/NG-jizhang/actions/runs/47522805741)
+- 本机再匿名完整下载三个 Gitee 分包，大小和 SHA-256 与 GitHub 发行资产一致。两站的公开 `stable.json` 逐字节一致，SHA-256 为 `975f994cca8e4c4a11266a81f32cf86e0409612d6b63a01ea0c67735d28b2d42`。用既有发布公钥验签并核对稳定渠道、包名、版本、发布时间与双站 URL。本机共享出口调用 Gitee API 遇到匿名限流，发行成功运行的 API 验证在独立 Actions 执行器通过。
+- 国内运营商弱网、Wi-Fi 与蜂窝间切换、正式 ARM 实体机和不同厂商安装器及桌面启动器仍需设备复测。
+
+| 产物 | 0.2.1 字节数 | 相比 0.1.5 | SHA-256 |
+| --- | ---: | ---: | --- |
+| ARM64 | 44,881,721 | +110,632 | `1575b8b5a423c312c556712a5b92347b4c984544c25540dfc18ec1894406d7ec` |
+| ARMv7 | 42,591,775 | −26,453,912 | `d602eba5ca11a9ef1ffb8e9119de14a1e2d8690db4002b80dd9878c675fc4399` |
+| x86_64 | 60,275,324 | −60,764,752 | `0ac3172fb75553933449256f97dc39fa2b0413ec43b1450a1615bb7056ec3e7f` |
+| 通用（GitHub） | 237,713,756 | +477,280 | `dcbc1af5f028836e55c43c3c22b4deceb299a9f46f6677b41b0051f08e6d7e43` |
