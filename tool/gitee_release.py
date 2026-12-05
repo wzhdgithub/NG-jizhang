@@ -192,7 +192,12 @@ class Mirror:
                 if not current or current["id"] != release_id:
                     raise RuntimeError("Gitee release disappeared during promotion")
                 if current["prerelease"]:
-                    self.api(f"/releases/{release_id}", method="PATCH", form={"prerelease": "false"})
+                    # Gitee's edit endpoint requires the existing release fields even
+                    # when the prerelease flag is the only field being changed.
+                    self.api(f"/releases/{release_id}", method="PATCH", form={
+                        "tag_name": current["tag_name"], "name": current["name"],
+                        "body": current["body"], "prerelease": "false",
+                    })
                 live = self.api("/releases/latest", authenticated=False)
                 if live.get("tag_name") != self.tag or live.get("prerelease") is not False:
                     raise RuntimeError("Anonymous Gitee latest release not yet promoted")

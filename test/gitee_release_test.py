@@ -32,6 +32,9 @@ class MirrorFixture(gitee.Mirror):
                 raise HTTPError("", 404, "", {}, None)
             return self.release_state
         if path == "/releases/34" and method == "PATCH":
+            expected = {key: self.release_state[key] for key in ("tag_name", "name", "body")}
+            if form != {**expected, "prerelease": "false"}:
+                raise HTTPError("", 400, "Missing or changed release fields", {}, None)
             self.release_state["prerelease"] = False
             return self.release_state
         if path == "/releases/latest":
