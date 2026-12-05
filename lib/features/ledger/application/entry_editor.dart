@@ -49,6 +49,8 @@ typedef EditorRequest = ({
   String language,
   String? from,
   String? to,
+  String? book,
+  TransactionKind? initialKind,
 });
 typedef EditorKey = ({String bookId, String scope});
 
@@ -93,10 +95,11 @@ final editorProvider = FutureProvider.autoDispose
       if (request.mode == EditorMode.copy && !anchor!.canCopyEntry) return null;
 
       if (!ref.mounted) return null;
+      final book = anchor?.bookId ?? request.book;
       final catalog = await ref.watch(
-        anchor == null
+        book == null
             ? ledgerCatalogProvider(request.language).future
-            : catalogForBookProvider(anchor.bookId).future,
+            : catalogForBookProvider(book).future,
       );
 
       final originalId = request.mode == EditorMode.refund
@@ -114,7 +117,9 @@ final editorProvider = FutureProvider.autoDispose
             ? '${request.mode.name}:${request.id}'
             : request.from != null || request.to != null
             ? 'transfer:${request.from ?? ''}:${request.to ?? ''}'
-            : 'new',
+            : request.initialKind == null
+            ? 'new'
+            : 'new:${request.initialKind!.name}',
       );
       final correction = suggestion?.source == CaptureSource.ocr
           ? await ref
@@ -142,6 +147,7 @@ final editorProvider = FutureProvider.autoDispose
         saved: saved == null ? null : EntryInput.decode(saved),
         transferFrom: request.from,
         transferTo: request.to,
+        initialKind: request.initialKind,
         suggestion: suggestion,
         captureHints: captureHints,
         correction: correction,
@@ -315,6 +321,7 @@ final class EntryEditor extends ChangeNotifier {
     required EntryInput? saved,
     this.transferFrom,
     this.transferTo,
+    this.initialKind,
     this.suggestion,
     this.captureHints,
     this.correction,
@@ -337,6 +344,7 @@ final class EntryEditor extends ChangeNotifier {
   final DraftPersistence persistence;
   final String? transferFrom;
   final String? transferTo;
+  final TransactionKind? initialKind;
   final CaptureCandidate? suggestion;
   final CaptureHints? captureHints;
   final ({String? categoryId, String? accountId})? correction;
@@ -838,12 +846,15 @@ final class EntryEditor extends ChangeNotifier {
           ?.id;
       final id = outgoing ?? preferred ?? _otherAccount(incoming ?? '');
       final targetId = incoming ?? _otherAccount(id);
+      final kind = shortcut
+          ? TransactionKind.transfer
+          : initialKind ?? TransactionKind.expense;
       return EntryInput(
         attempt: attempt,
-        kind: shortcut ? TransactionKind.transfer : TransactionKind.expense,
+        kind: kind,
         date: DateTime.now(),
         accountId: id,
-        categoryId: _defaultCategory(TransactionKind.expense),
+        categoryId: _defaultCategory(kind),
         targetId: targetId,
         rate: _rateText(catalog.walletProfiles[id]?.valuationRate),
         targetRate: _rateText(catalog.walletProfiles[targetId]?.valuationRate),

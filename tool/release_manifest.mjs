@@ -93,6 +93,14 @@ export async function createManifest({ directory, tag, repository, publishedAt, 
 
   const universal = await readArtifact(directory, releaseUrl, 'ng-jizhang.apk', fallback);
   const apkVariants = {};
+  const mirror = env.VERIFIED_GITEE_RELEASE_URL;
+  if (mirror) {
+    const address = new URL(validateUrl(mirror));
+    if (address.hostname !== 'gitee.com' ||
+        !address.pathname.endsWith('/releases/download/' + tag) || address.search || address.port) {
+      fail('Invalid verified Gitee release address');
+    }
+  }
   for (const abi of releaseAbis) {
     const badging = readFileSync(directory + '/badging-' + abi + '.txt', 'utf8');
     const variant = parseApk(badging, tag);
@@ -100,10 +108,25 @@ export async function createManifest({ directory, tag, repository, publishedAt, 
         /^native-code: *(.*)$/m.exec(badging)?.[1].trim() !== "'" + abi + "'") {
       fail('APK metadata does not match release ABI: ' + abi);
     }
-    apkVariants[abi] = await readArtifact(directory, releaseUrl, 'ng-jizhang-' + abi + '.apk');
+    const name = 'ng-jizhang-' + abi + '.apk';
+    const variantAsset = await readArtifact(directory, releaseUrl, name);
+    if (env.GITEE_OWNER && variantAsset.apkBytes > 100_000_000) {
+      fail('Split APK exceeds Gitee attachment limit: ' + abi);
+    }
+    apkVariants[abi] = mirror ? {
+      ...variantAsset,
+      apkUrl: validateUrl(mirror + '/' + name),
+      fallbackApkUrls: [variantAsset.apkUrl],
+    } : variantAsset;
   }
   if (previous) {
     const old = verifyManifest(previous, env.UPDATE_PUBLIC_KEY);
+    for (const [abi, item] of Object.entries({ universal, ...apkVariants })) {
+      const last = abi === 'universal' ? old.apkBytes : old.apkVariants?.[abi]?.apkBytes;
+      if (Number.isInteger(last) && item.apkBytes - last > Math.max(2 * 1024 * 1024, last * 0.03)) {
+        fail('Release APK exceeds regression budget: ' + abi);
+      }
+    }
     if (old.versionCode > meta.versionCode ||
         (old.versionCode === meta.versionCode && (old.sha256 !== universal.sha256 ||
           old.versionName !== meta.versionName || !sameVariants(old.apkVariants ?? {}, apkVariants)))) {

@@ -36,6 +36,12 @@ published=$(jq -r 'select(.isDraft == false and .isPrerelease == false).publishe
 test -n "$published"
 jq -j '.body // ""' "$RELEASE_DIR/release.json" > "$RELEASE_DIR/notes.md"
 node tool/release_manifest.mjs create "$RELEASE_DIR" "$TAG" "$GITHUB_REPOSITORY" "$published" "${previous[@]}"
+export RELEASE_SOURCE_SHA
+RELEASE_SOURCE_SHA=$(git rev-parse HEAD)
+python3 tool/gitee_release.py prepare
+export VERIFIED_GITEE_RELEASE_URL
+VERIFIED_GITEE_RELEASE_URL=$(cat "$RELEASE_DIR/gitee-download-url")
+node tool/release_manifest.mjs create "$RELEASE_DIR" "$TAG" "$GITHUB_REPOSITORY" "$published" "${previous[@]}"
 # Mirrors are optional. If configured they must already serve the identical APK.
 if [[ -n "${APK_FALLBACK_URLS:-}" ]]; then
     jq -r '.[]' <<< "$APK_FALLBACK_URLS" > "$RELEASE_DIR/mirrors.txt"
@@ -45,7 +51,7 @@ if [[ -n "${APK_FALLBACK_URLS:-}" ]]; then
     done < "$RELEASE_DIR/mirrors.txt"
     rm -f "$RELEASE_DIR/mirror.apk"
 fi
-gh release edit "$TAG" --latest
+python3 tool/gitee_release.py promote
 base64 -w0 "$RELEASE_DIR/stable.json" > "$RELEASE_DIR/stable.b64"
 if [[ -n "$existing" ]]; then
     sha=$(jq -r .sha "$RELEASE_DIR/previous-api.json")
@@ -62,3 +68,7 @@ else
         gh api --method POST "$api/commits" --input - --jq .sha)
     gh api --method POST "$api/refs" -f ref=refs/heads/updates -f sha="$commit" > /dev/null
 fi
+
+download "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/updates/stable.json?release=$TAG" "$RELEASE_DIR/live-stable.json"
+cmp "$RELEASE_DIR/stable.json" "$RELEASE_DIR/live-stable.json"
+gh release edit "$TAG" --latest

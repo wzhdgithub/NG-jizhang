@@ -7,6 +7,7 @@ import 'package:accounting/design_system/tokens.dart';
 import 'package:accounting/features/auto_entry/application/android_features.dart';
 import 'package:accounting/features/auto_entry/domain/capture_candidate.dart';
 import 'package:accounting/features/ledger/application/ledger_view_models.dart';
+import 'package:accounting/features/ledger/application/management_view_models.dart';
 import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/features/ledger/presentation/ledger_format.dart';
 import 'package:accounting/features/ledger/presentation/ledger_pages.dart';
@@ -15,7 +16,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 class CapturePage extends ConsumerStatefulWidget {
-  const CapturePage({super.key});
+  const CapturePage({super.key, this.book});
+
+  final String? book;
 
   @override
   ConsumerState<CapturePage> createState() => _CapturePageState();
@@ -255,7 +258,9 @@ class _CapturePageState extends ConsumerState<CapturePage> {
     setState(() => _busy = true);
     try {
       final catalog = await ref.read(
-        ledgerCatalogProvider(strings.localeName).future,
+        widget.book == null
+            ? ledgerCatalogProvider(strings.localeName).future
+            : catalogForBookProvider(widget.book!).future,
       );
       if (!mounted) return;
       final accounts = catalog.walletProfiles.values
@@ -351,11 +356,16 @@ class _CapturePageState extends ConsumerState<CapturePage> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      var path = '/capture/review/${item.fingerprint}';
+      var path = Uri(
+        path: '/capture/review/${item.fingerprint}',
+        queryParameters: {'book': ?widget.book},
+      ).toString();
       if (item.kind == TransactionKind.refund) {
         final strings = context.strings;
         final catalog = await ref.read(
-          ledgerCatalogProvider(strings.localeName).future,
+          widget.book == null
+              ? ledgerCatalogProvider(strings.localeName).future
+              : catalogForBookProvider(widget.book!).future,
         );
         if (!mounted) return;
         final rows = await ref

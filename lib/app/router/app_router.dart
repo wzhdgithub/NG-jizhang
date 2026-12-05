@@ -1,3 +1,5 @@
+import 'package:accounting/features/desktop_widgets/presentation/widgets_page.dart';
+import 'package:accounting/features/ledger/domain/ledger.dart';
 import 'package:accounting/app/router/ledger_branches.dart';
 import 'package:accounting/features/auto_entry/presentation/android_features_page.dart';
 import 'package:accounting/features/auto_entry/presentation/capture_page.dart';
@@ -85,6 +87,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               : EntrySheet(
                   from: state.uri.queryParameters['from'],
                   to: state.uri.queryParameters['to'],
+                  book: state.uri.queryParameters['book'],
+                  initialKind: switch (state.uri.queryParameters['kind']) {
+                    'expense' => TransactionKind.expense,
+                    'income' => TransactionKind.income,
+                    'transfer' => TransactionKind.transfer,
+                    _ => null,
+                  },
                 ),
           sheet: true,
         ),
@@ -101,7 +110,27 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         _route('/licenses', const AppLicensesPage()),
         _route('/privacy', const PrivacyPage()),
         _route('/android', const AndroidFeaturesPage()),
-        _route('/capture', const CapturePage()),
+        GoRoute(
+          path: '/widgets',
+          pageBuilder: (context, state) => _page(
+            context,
+            state,
+            WidgetsPage(
+              initialId: int.tryParse(
+                state.uri.queryParameters['instance'] ?? '',
+              ),
+              host: state.uri.queryParameters['host'] == 'true',
+            ),
+          ),
+        ),
+        GoRoute(
+          path: '/capture',
+          pageBuilder: (context, state) => _page(
+            context,
+            state,
+            CapturePage(book: state.uri.queryParameters['book']),
+          ),
+        ),
         _route('/backups', const BackupPage()),
         GoRoute(
           path: '/webdav',
@@ -179,6 +208,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               EntrySheet(
                 mode: mode,
                 id: state.pathParameters['id'],
+                book: mode == EditorMode.capture
+                    ? state.uri.queryParameters['book']
+                    : null,
                 from: mode == EditorMode.capture
                     ? state.uri.queryParameters['original']
                     : null,

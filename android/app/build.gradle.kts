@@ -75,15 +75,17 @@ flutter {
     source = "../.."
 }
 
-// The standalone ARM64 download can trade extraction at install time for a smaller APK.
-if (providers.gradleProperty("ledgerCompactArm64").orNull == "true") {
-    require(providers.gradleProperty("target-platform").orNull == "android-arm64" &&
-        providers.gradleProperty("split-per-abi").orNull == "true") {
-        "The compact APK requires --target-platform android-arm64 --split-per-abi"
+// Allow the split release downloads to trade extraction at install time for a smaller APK.
+val legacyCompact = providers.gradleProperty("ledgerCompactArm64").orNull == "true"
+val compactSplits = providers.gradleProperty("ledgerCompactSplits").orNull == "true" ||
+    providers.environmentVariable("ACCOUNTING_COMPACT_SPLIT_APKS").orNull == "true"
+if (legacyCompact || compactSplits) {
+    require(providers.gradleProperty("split-per-abi").orNull == "true" &&
+        (!legacyCompact || providers.gradleProperty("target-platform").orNull == "android-arm64")) {
+        "Compact release APKs require --split-per-abi"
     }
-    androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { variant ->
-        variant.packaging.jniLibs.useLegacyPackaging.set(true)
-    }
+    android.packaging.jniLibs.useLegacyPackaging = true
+    logger.lifecycle("Compressing native libraries for standalone Android split APKs")
 }
 
 dependencies {

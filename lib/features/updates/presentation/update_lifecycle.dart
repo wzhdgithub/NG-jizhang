@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:accounting/features/desktop_widgets/application/widget_data.dart';
 import 'package:accounting/features/security/application/privacy_controller.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -36,13 +38,28 @@ class _UpdateLifecycleState extends ConsumerState<UpdateLifecycle>
     });
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
+      try {
+        // The Launcher editor can use a second Flutter engine in the same app.
+        if (await widgetChannel.invokeMethod<int>('configuration') != null) {
+          return;
+        }
+      } on MissingPluginException {
+        // Non-Android test hosts have no widget configuration Activity.
+      }
+      if (!mounted) return;
       await ref.read(updateControllerProvider.notifier).startup();
       if (!mounted) return;
-      _pending =
-          ref.read(updateControllerProvider).phase == UpdatePhase.available;
+      _pending = _canOffer(ref.read(updateControllerProvider).phase);
       _offer();
     });
   }
+
+  bool _canOffer(UpdatePhase phase) => const <UpdatePhase>{
+    UpdatePhase.available,
+    UpdatePhase.downloading,
+    UpdatePhase.verifying,
+    UpdatePhase.ready,
+  }.contains(phase);
 
   void _offer() {
     if (!_pending ||
@@ -54,7 +71,7 @@ class _UpdateLifecycleState extends ConsumerState<UpdateLifecycle>
     final delegate = widget.router.routerDelegate;
     final navigator = delegate.navigatorKey.currentState;
     if (navigator == null) return;
-    if (ref.read(updateControllerProvider).phase != UpdatePhase.available) {
+    if (!_canOffer(ref.read(updateControllerProvider).phase)) {
       _pending = false;
       return;
     }

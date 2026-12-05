@@ -21,6 +21,7 @@ part 'ledger_management_store.dart';
 part 'ledger_activity_query.dart';
 part 'ledger_batch.dart';
 part 'ledger_reports.dart';
+part 'ledger_widget_stats.dart';
 part 'ledger_budgets.dart';
 part 'ledger_presets.dart';
 part 'ledger_reimbursements.dart';

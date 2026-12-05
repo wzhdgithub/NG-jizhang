@@ -101,6 +101,41 @@ class _AboutPageState extends ConsumerState<AboutPage> {
                 strings.updatePreferenceFailed,
               ),
             ),
+            LedgerOption(
+              title: strings.updateSource,
+              subtitle: updateOriginLabel(strings, state.preferred),
+              glyph: LedgerGlyphs.inbox,
+              onPressed: state.transferActive || state.installationActive
+                  ? null
+                  : () async {
+                      final choice = await selectLedgerOption(
+                        context,
+                        strings.updateSource,
+                        [
+                          for (final source in UpdateOrigin.values)
+                            (source, updateOriginLabel(strings, source)),
+                        ],
+                        isSelected: (source) => state.preferred == source,
+                      );
+                      if (choice != null && mounted) {
+                        await _report(
+                          () => controller.selectSource(choice),
+                          strings.updatePreferenceFailed,
+                        );
+                      }
+                    },
+            ),
+            LedgerSwitch(
+              strings.updateWifiDownload,
+              subtitle: strings.updateWifiDownloadHint,
+              value: state.wifiDownload,
+              onChanged: state.auto
+                  ? (enabled) => _report(
+                      () => controller.setWifiDownload(enabled),
+                      strings.updatePreferenceFailed,
+                    )
+                  : null,
+            ),
           ],
         ),
         const SizedBox(height: LedgerSpace.md),

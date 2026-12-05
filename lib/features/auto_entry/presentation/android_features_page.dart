@@ -113,7 +113,7 @@ class _AndroidFeaturesPageState extends ConsumerState<AndroidFeaturesPage> {
               SectionHeading(strings.desktopTitle),
               LedgerButton(
                 label: strings.pinWidget,
-                onPressed: _busy ? null : () => _act(_pin),
+                onPressed: () => context.push('/widgets'),
               ),
               const SizedBox(height: LedgerSpace.xs),
               Text(strings.shortcutHelp),
@@ -176,19 +176,6 @@ class _AndroidFeaturesPageState extends ConsumerState<AndroidFeaturesPage> {
   Future<void> _open(String name) async {
     if (await androidFeatureChannel.invokeMethod<bool>(name) != true) {
       throw StateError('System settings unavailable');
-    }
-  }
-
-  Future<void> _pin() async {
-    final strings = context.strings;
-    final requested =
-        await androidFeatureChannel.invokeMethod<bool>('pinWidget') == true;
-    if (mounted) {
-      setState(
-        () => _message = requested
-            ? strings.pinRequested
-            : strings.pinUnsupported,
-      );
     }
   }
 

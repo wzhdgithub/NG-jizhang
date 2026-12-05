@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_metric"
+    android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+    android:orientation="vertical" android:paddingEnd="5dp">
+    <TextView android:id="@+id/widget_metric_label" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:textSize="12sp" android:maxLines="2"
+        android:ellipsize="end" android:includeFontPadding="false" />
+    <TextView android:id="@+id/widget_metric_value" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:textSize="20sp"
+        android:fontFamily="sans-serif-medium" android:maxLines="2" android:ellipsize="end"
+        android:includeFontPadding="false" />
+</LinearLayout>

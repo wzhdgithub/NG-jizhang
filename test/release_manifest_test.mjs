@@ -40,6 +40,15 @@ test('release metadata matches the signed APK and rejects rollback, tampering an
     assert.equal(arm64.sha256, await hashFile(join(directory, 'ng-jizhang-arm64-v8a.apk')));
     assert.equal(arm64.apkBytes, 'synthetic APK for arm64-v8a'.length);
     assert.equal(await createManifest({ ...args, previous: envelope }), envelope);
+    const mirrorEnv = { ...env, GITEE_OWNER: 'owner',
+      VERIFIED_GITEE_RELEASE_URL: 'https://gitee.com/owner/mirror/releases/download/v0.2.0' };
+    const mirrored = await createManifest({ ...args, previous: envelope, env: mirrorEnv });
+    const mirroredArm = verifyManifest(mirrored, env.UPDATE_PUBLIC_KEY).apkVariants['arm64-v8a'];
+    assert.equal(mirroredArm.apkUrl, mirrorEnv.VERIFIED_GITEE_RELEASE_URL + '/ng-jizhang-arm64-v8a.apk');
+    assert.deepEqual(mirroredArm.fallbackApkUrls, [arm64.apkUrl]);
+    assert.equal(mirroredArm.sha256, arm64.sha256);
+    assert.equal(await createManifest({ ...args, previous: mirrored, env: mirrorEnv }), mirrored);
+
     assert.throws(() => verifyManifest(JSON.stringify({ ...JSON.parse(envelope), payload: 'YWx0ZXJlZA==' }),
       env.UPDATE_PUBLIC_KEY), /invalid signature/);
     assert.throws(() => parseApk(badging + 'application-debuggable\n', args.tag), /does not match/);
@@ -57,6 +66,8 @@ test('release metadata matches the signed APK and rejects rollback, tampering an
     fixture('ng-jizhang-arm64-v8a.apk', 'synthetic APK for arm64-v8a');
     fixture('ng-jizhang.apk', 'changed APK bytes');
     await assert.rejects(createManifest({ ...args, previous: envelope }), /must increase/);
+    fixture('ng-jizhang.apk', Buffer.alloc(3 * 1024 * 1024, 1));
+    await assert.rejects(createManifest({ ...args, previous: envelope }), /exceeds regression budget/);
   } finally {
     rmSync(directory, { recursive: true });
   }

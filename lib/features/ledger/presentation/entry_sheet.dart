@@ -30,9 +30,13 @@ class EntrySheet extends ConsumerWidget {
     this.id,
     this.from,
     this.to,
+    this.book,
+    this.initialKind,
   });
   final String? from;
   final String? to;
+  final String? book;
+  final TransactionKind? initialKind;
   final EditorMode mode;
   final String? id;
 
@@ -44,6 +48,8 @@ class EntrySheet extends ConsumerWidget {
       id: id,
       from: from,
       to: to,
+      book: book,
+      initialKind: initialKind,
       language: strings.localeName,
     ));
     final title = switch (mode) {

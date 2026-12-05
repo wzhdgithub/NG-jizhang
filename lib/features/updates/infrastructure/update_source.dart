@@ -3,23 +3,55 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:flutter/foundation.dart';
 
 import '../domain/update_manifest.dart';
 import 'update_transport.dart';
 
 const projectHome = 'https://github.com/wzhdgithub/NG-jizhang';
 const projectIssues = '$projectHome/issues';
+const stablePackage = 'dev.localfinance.accounting';
+
+enum UpdateOrigin {
+  automatic,
+  gitee,
+  github;
+
+  static UpdateOrigin of(Uri url) {
+    if (url.host == 'gitee.com' || url.host.endsWith('.gitee.com')) {
+      return gitee;
+    }
+    if (url.host == 'github.com' ||
+        url.host.endsWith('.githubusercontent.com')) {
+      return github;
+    }
+    return automatic;
+  }
+}
+
+typedef UpdateCandidate = ({
+  String envelope,
+  UpdateManifest manifest,
+  Uri endpoint,
+});
 
 class UpdateSource {
   const UpdateSource({
     required this.publicKey,
     required this.sources,
     this.channel = 'stable',
+    this.domestic = '',
     this.transport = const UpdateTransport(),
   });
 
   static const production = UpdateSource(
-    publicKey: String.fromEnvironment('ACCOUNTING_UPDATE_PUBLIC_KEY'),
+    publicKey: kReleaseMode
+        ? String.fromEnvironment('ACCOUNTING_UPDATE_PUBLIC_KEY')
+        : '',
+    domestic: String.fromEnvironment(
+      'ACCOUNTING_UPDATE_GITEE',
+      defaultValue: 'https://gitee.com/api/v5/repos/wzhsbwssg/ng-jizhang-release/releases/latest',
+    ),
     channel: String.fromEnvironment(
       'ACCOUNTING_UPDATE_CHANNEL',
       defaultValue: 'stable',
@@ -36,6 +68,7 @@ class UpdateSource {
   final String publicKey;
   final List<String> sources;
   final String channel;
+  final String domestic;
   final UpdateTransport transport;
   static const envelopeLimit = 128 * 1024;
 
@@ -82,54 +115,149 @@ class UpdateSource {
     return manifest;
   }
 
-  Future<({String envelope, UpdateManifest manifest})> fetch(
+  Future<UpdateCandidate> fetch(
     String applicationId, {
     UpdateManifest? previous,
     List<String> supportedAbis = const [],
+    UpdateOrigin preferred = UpdateOrigin.automatic,
   }) async {
     if (publicKey.isEmpty) {
       throw const UpdateException(UpdateIssue.unconfigured);
     }
+    final endpoints = {
+      if (domestic.isNotEmpty &&
+          applicationId == stablePackage &&
+          channel == 'stable')
+        domestic,
+      ...sources.where((value) => value.isNotEmpty),
+    };
+    final outcomes = await Future.wait(
+      endpoints.map((endpoint) async {
+        try {
+          return (
+            candidate: await _fetchEndpoint(
+              endpoint,
+              applicationId,
+              supportedAbis,
+            ),
+            failure: null as UpdateException?,
+          );
+        } on UpdateException catch (failure) {
+          return (candidate: null as UpdateCandidate?, failure: failure);
+        }
+      }),
+    );
+    UpdateCandidate? best;
     UpdateException? failure;
-    for (final url in sources.where((url) => url.isNotEmpty).toSet()) {
+    for (final outcome in outcomes) {
+      final candidate = outcome.candidate;
+      if (candidate == null) {
+        final issue = outcome.failure!;
+        if (failure == null ||
+            failure.issue == UpdateIssue.network ||
+            failure.issue == UpdateIssue.unavailable) {
+          failure = issue;
+        }
+        continue;
+      }
+      final release = candidate.manifest;
+      if (previous != null &&
+          (release.versionCode < previous.versionCode ||
+              release.versionCode == previous.versionCode &&
+                  !release.samePackages(previous))) {
+        failure = const UpdateException(UpdateIssue.untrusted);
+        continue;
+      }
+      if (best == null || release.versionCode > best.manifest.versionCode) {
+        best = candidate;
+      } else if (release.versionCode == best.manifest.versionCode) {
+        if (!release.samePackages(best.manifest)) {
+          throw const UpdateException(UpdateIssue.untrusted);
+        }
+        if (preferred != UpdateOrigin.automatic &&
+            UpdateOrigin.of(candidate.endpoint) == preferred) {
+          best = candidate;
+        }
+      }
+    }
+    return best ??
+        (throw failure ?? const UpdateException(UpdateIssue.unconfigured));
+  }
+
+  Future<UpdateCandidate> _fetchEndpoint(
+    String endpoint,
+    String applicationId,
+    List<String> supportedAbis,
+  ) async {
+    final uri = updateHttpsUri(endpoint);
+    final discover = endpoint == domestic;
+    UpdateException failure = const UpdateException(UpdateIssue.network);
+    for (var attempt = 0; attempt < 2; attempt++) {
       final client = transport.client();
       try {
-        final response = await transport.get(client, updateHttpsUri(url));
-        if (response.statusCode != HttpStatus.ok) {
-          throw const UpdateException(UpdateIssue.unavailable);
+        final document = await _document(client, uri);
+        var envelope = document;
+        String? tag;
+        if (discover) {
+          final release = jsonDecode(document) as Map<String, dynamic>;
+          tag = release['tag_name'] as String?;
+          if (release['prerelease'] != false ||
+              tag == null ||
+              !RegExp(r'^v[0-9]+\.[0-9]+\.[0-9]+$').hasMatch(tag)) {
+            throw const UpdateException(UpdateIssue.configuration);
+          }
+          final path = uri.pathSegments;
+          if (path.length != 7 ||
+              path[2] != 'repos' ||
+              path[5] != 'releases' ||
+              path[6] != 'latest') {
+            throw const UpdateException(UpdateIssue.configuration);
+          }
+          final attachment = uri.replace(
+            path: '/${path[3]}/${path[4]}/releases/download/$tag/stable.json',
+            queryParameters: const {},
+          );
+          envelope = await _document(client, attachment);
         }
-        transport.requireIdentity(response);
-        final envelope = await _read(response).timeout(transport.timeout);
         final manifest = await verify(
           envelope,
           applicationId,
           supportedAbis: supportedAbis,
         );
-        if (previous != null &&
-            (manifest.versionCode < previous.versionCode ||
-                (manifest.versionCode == previous.versionCode &&
-                    !manifest.samePackages(previous)))) {
+        if (tag != null && tag != 'v${manifest.versionName}') {
           throw const UpdateException(UpdateIssue.untrusted);
         }
-        return (envelope: envelope, manifest: manifest);
-      } on UpdateException catch (error) {
-        if (error.issue == UpdateIssue.unconfigured) rethrow;
-        if (failure == null ||
-            failure.issue == UpdateIssue.network ||
-            failure.issue == UpdateIssue.unavailable) {
-          failure = error;
-        }
+        return (envelope: envelope, manifest: manifest, endpoint: uri);
+      } on _TransientSource {
+        failure = const UpdateException(UpdateIssue.unavailable);
       } on IOException {
-        failure ??= const UpdateException(UpdateIssue.network);
+        failure = const UpdateException(UpdateIssue.network);
       } on TimeoutException {
-        failure ??= const UpdateException(UpdateIssue.network);
+        failure = const UpdateException(UpdateIssue.network);
       } on FormatException {
-        failure = const UpdateException(UpdateIssue.configuration);
+        throw const UpdateException(UpdateIssue.configuration);
+      } on TypeError {
+        throw const UpdateException(UpdateIssue.configuration);
       } finally {
         client.close(force: true);
       }
+      if (attempt == 0) {
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+      }
     }
-    throw failure ?? const UpdateException(UpdateIssue.unconfigured);
+    throw failure;
+  }
+
+  Future<String> _document(HttpClient client, Uri uri) async {
+    final response = await transport.get(client, uri);
+    if (response.statusCode == 429 || response.statusCode >= 500) {
+      throw const _TransientSource();
+    }
+    if (response.statusCode != HttpStatus.ok) {
+      throw const UpdateException(UpdateIssue.unavailable);
+    }
+    transport.requireIdentity(response);
+    return _read(response).timeout(transport.timeout);
   }
 
   Future<String> _read(HttpClientResponse response) async {
@@ -142,4 +270,8 @@ class UpdateSource {
     }
     return utf8.decode(bytes);
   }
+}
+
+class _TransientSource implements Exception {
+  const _TransientSource();
 }

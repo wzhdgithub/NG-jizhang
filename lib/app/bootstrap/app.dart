@@ -7,6 +7,7 @@ import 'package:accounting/app/theme/prism_strings.dart';
 import 'package:accounting/app/theme/visual_settings.dart';
 import 'package:accounting/features/backup/application/backup_actions.dart';
 import 'package:accounting/features/auto_entry/application/android_feature_lifecycle.dart';
+import 'package:accounting/features/desktop_widgets/application/widget_lifecycle.dart';
 import 'package:accounting/features/ledger/application/extension_actions.dart';
 import 'package:accounting/features/security/application/privacy_controller.dart';
 import 'package:accounting/features/security/presentation/privacy_gate.dart';
@@ -91,8 +92,10 @@ class AccountingApp extends ConsumerWidget {
     );
     return initializeStorage
         ? AndroidFeatureLifecycle(
-            child: _RecurringLifecycle(
-              child: UpdateLifecycle(router: router, child: app),
+            child: WidgetLifecycle(
+              child: _RecurringLifecycle(
+                child: UpdateLifecycle(router: router, child: app),
+              ),
             ),
           )
         : app;

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_kind_capture">识图记账</string>
+    <string name="widget_kind_today">今日支出</string>
+    <string name="widget_kind_monthly">月度收支</string>
+    <string name="widget_kind_budget">预算进度</string>
+    <string name="widget_kind_diary">记账日记</string>
+    <string name="widget_kind_trend">消费趋势</string>
+    <string name="widget_kind_assets">资产概览</string>
+    <string name="widget_kind_categories">消费分类</string>
+    <string name="widget_kind_recent">最近账单</string>
+    <string name="widget_kind_tools">快捷记账工具栏</string>
+    <string name="widget_kind_goal">攒钱目标</string>
+    <string name="widget_loading">正在更新小组件</string>
+    <string name="widget_hidden">敏感数据已隐藏</string>
+    <string name="widget_action_expense">记支出</string>
+    <string name="widget_action_income">记收入</string>
+    <string name="widget_action_capture">识图记账</string>
+    <string name="widget_action_transfer">转账</string>
+    <string name="widget_manage">管理小组件</string>
+    <string name="widget_done">完成</string>
+    <string name="widget_choose_image">选择背景图片</string>
+</resources>

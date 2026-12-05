@@ -46,6 +46,8 @@ class AndroidUpdate {
   Future<void> save(Map<String, Object?> values) =>
       channel.invokeMethod('save', values);
 
+  Future<bool> isWifi() async =>
+      (await channel.invokeMethod<bool>('unmeteredWifi')) == true;
   Future<bool> canInstall() async =>
       (await channel.invokeMethod<bool>('canInstall'))!;
   Future<bool> requestPermission() async =>

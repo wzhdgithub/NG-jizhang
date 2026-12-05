@@ -801,3 +801,54 @@ Debug 的多 ABI Flutter 调试引擎占约 109.63 MB，压缩后的 Dart 内核
 
 - 2026-12-05（北京时间）。标签指向 `9f39ebe`，稳定频道提交为 `9a90058`。GitHub Actions 完成通用和三个独立架构 APK 的签名、内容对照、匿名下载及稳定清单推广。 [Actions](https://github.com/wzhdgithub/NG-jizhang/actions/runs/47400757670)
 - 独立匿名回读四份 SHA-256 校验文件并与公开资产摘要对照。默认更新地址返回通过 Ed25519 验证的 `0.1.5+6`，公告、下载地址、字节数及摘要均与公开 Release 一致。ARM64 分包为 44,771,089 字节。 [正式发行](https://github.com/wzhdgithub/NG-jizhang/releases/tag/v0.1.5) · [稳定清单](https://raw.githubusercontent.com/wzhdgithub/NG-jizhang/updates/stable.json)
+
+## 桌面小组件升级
+
+### 主机、构建与渲染
+
+| 命令 | 结果 |
+| --- | --- |
+| `flutter analyze --no-pub` | 通过 |
+| `flutter test --no-pub --reporter expanded` | 143 项通过，2 项按原条件跳过 |
+| `flutter test --no-pub test/widget_data_test.dart test/widget_manifest_test.dart` | 3 项通过。覆盖 12 个入口、退款和删除、预算联动、日期滚动、币种与账本隔离、实例元数据和权限。 |
+| `flutter test --no-pub -d emulator-5574 --no-uninstall --dart-define=ACCOUNTING_SETTINGS_SANDBOX=true integration_test/widget_render_android_test.dart` | 通过。Android 15 x86_64 上原生加载 12 种组件 × 6 种主题 × 2 种尺寸的 144 张预览，验证尺寸比例和隐藏数据前后一致。自定义图片主题在该测试中覆盖未选图时的降级。统计使用内存中的合成账本。 |
+| `flutter build apk --debug --no-pub --target-platform android-x64` | 通过，构建产物 `build/app/outputs/flutter-apk/app-debug.apk` |
+| `flutter build apk --debug --no-pub --target-platform android-arm64 --split-per-abi` | 通过，ARM64 产物 `build/app/outputs/flutter-apk/app-arm64-v8a-debug.apk` |
+| `gradlew :app:testDebugUnitTest --offline` | 8 项通过，Android Studio JBR 21.0.10。 |
+| `dart format --output=none --set-exit-if-changed` | 变更涉及的 16 个 Dart 文件通过。 |
+| `git diff --check` | 通过 |
+
+Release 比较以 `2469401` 为基线。两份使用 Flutter 3.50.1、`--release --no-pub --target-platform android-x64 --dart-define=ACCOUNTING_SETTINGS_SANDBOX=true` 构建。APK 长度按未签名产物统计，设备实测使用同一测试签名覆盖安装，保留独立设置验收包的沙箱。设备为 Android 15 / API 35 的 x86_64 模拟器，Pixel Launcher，390×844，160 dpi。构建包含原有 Material/Cupertino 字体族提示，安装和运行通过。候选 x86_64 APK 的 SHA-256 为 `53bc33accd97646762053525b1023a750feda107ed99d5f532cab949579ad5b5`。ARM64 Debug APK 为 160,654,327 B，SHA-256 为 `438b0ca85ae5944688a3d3067ec0cfe852deca13753bc4f2a33571b7bc1edf47`。
+
+| 指标 | 基线 | 候选 |
+| --- | ---: | ---: |
+| Release APK | 193,447,284 B | 193,600,184 B |
+| 已安装应用占用 | 130.79 MiB | 130.92 MiB |
+| 应用数据 | 3.12 MiB | 3.12 MiB |
+| 系统缓存 | 0.07 MiB | 0.07 MiB |
+| 首页 PSS 三次取中位数 | 119,400 KiB | 120,491 KiB |
+
+已安装占用、应用数据和缓存来自 Android StorageStatsManager。PSS 是同一设备首次启动后连续三次 `adb shell dumpsys meminfo dev.localfinance.accounting.settingsqa` 的短样本。旧版样本为 111,602、119,476 和 119,400 KiB，候选样本为 112,589、120,496 和 120,491 KiB。结果只覆盖空测试账本、单个旧快捷组件阶段，未量化长期待机功耗和大量数据组件同时刷新的峰值。
+
+### 已有实例与创建
+
+- Android 15 Pixel Launcher 从基线创建旧快记实例 ID 3。覆盖候选包后 ID 与 Provider 相同，桌面重新渲染，点击「Add entry」打开原快记编辑器。
+- Android 15 Pixel Launcher 从应用提交今日支出。原生确认页渲染真实预览。取消后显示结果未知，结束等待后可重试。确认后接收器验证绑定，记录 `pin:added`，得到 ID 4。
+- 从 Launcher 长按桌面进入小组件列表，手动添加第二个今日支出 ID 5。两个实例分别保留自定义照片与默认主题。使用系统配置 Activity 打开 ID 4，选取隔离测试图片，设置 156% 缩放和 69% 横向位置，提交后桌面更新。原图移除后私有处理结果继续显示。
+- 从桌面强制系统 JobScheduler 任务 ID 62404，数据组件正常刷新。完成后任务恢复为待调度状态，未见活动的 WidgetRefreshService。日期切换在统计测试中验证。这些结果不提供持续待机功耗的测量。
+- Android 字体 1.65 倍下复核实拍的旧快记和今日支出。今日支出标题正常换行，金额与账本标签仍可读。测试后恢复了设备原字号。
+- 重启 Android 15 模拟器后，确认实例 ID 3、4、5、各自 RemoteViews 和待调度任务恢复。启动过程中 Pixel Launcher 的 TouchInteractionService 超时约 20 秒，消息和电话系统进程也分别报出启动超时。选择等待后 Launcher 恢复。这里记录为模拟器重启异常，现有日志未建立与组件渲染的因果关系。
+- 初版验证发现在 Launcher 重用同一个 RemoteViews 时旧子视图会重复累加。渲染器更新时显式清空动态内容后再构造完整视图。
+- 截图在 `build/widget-evidence`。原生确认、取消、两实例、照片和大字号分别为 `pin-preview.png`、`pin-unknown.png`、`instances.png`、`photo-home.png` 和 `font-165.png`。基线与候选存储页为 `storage-baseline.png` / `storage-candidate.png`，覆盖前后旧实例为 `legacy-before.png` / `legacy-after.png`，重启恢复为 `reboot.png`。
+
+### 待完成的设备矩阵
+
+ColorOS / OxygenOS、HyperOS、OriginOS、MagicOS、One UI、第三方 Launcher、旧 Android、通话或悬浮窗遮挡、长时间省电及实体机功耗仍需实测。当前聊天附件为三张设计参考图，未收到能复现故障的视频及故障设备 Logcat。旧版缺少绑定回调已确认，原黑屏的系统根因仍待复现。需核对备份恢复、跨时区、批量实例峰值、无引用图片文件回收和旧系统手动配置的设备证据。
+
+
+## 国内更新与 0.2.0
+
+- 本地 `flutter analyze --no-pub`、格式及 Git diff 通过，Flutter 主机回归 145 项通过，2 项按原条件跳过。原生 `gradlew :app:testDebugUnitTest --offline` 通过。Node 发布清单测试和 Python Gitee 暂存、上传重试、摘要不一致与提升测试通过。
+- 三个本地未签名 ABI Release 分包经过 JNI 压缩，分别为 ARM64 44,873,013 B、ARMv7 42,581,423 B、x86_64 60,269,236 B。正式签名产物由 Actions 独立生成和验证。
+- Android 15 / API 35 模拟器用隔离 `dev.localfinance.accounting.updateqa` Debug 包从 versionCode 2 覆盖为 7，保留沙箱，覆盖前后账务 SQLite 和更新偏好文件的 SHA-256 一致，更新后能够启动。测试未使用正式应用沙箱内的账本。
+- Gitee 官方 API 匿名读取公开仓库与发行元数据成功，另以公开示例 APK 验证了匿名附件重定向与 ZIP 文件头。正式 Gitee 产物仅以发行流水线和其匿名回读为准。

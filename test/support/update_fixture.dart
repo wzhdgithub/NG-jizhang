@@ -17,6 +17,16 @@ class UpdateFixture {
     server.listen((request) async {
       try {
         switch (request.uri.path) {
+          case '/api/v5/repos/qa/mirror/releases/latest':
+            request.response.write(
+              jsonEncode({'prerelease': giteePrerelease, 'tag_name': 'v0.1.0'}),
+            );
+          case '/qa/mirror/releases/download/v0.1.0/stable.json':
+            if (giteeEnvelope == null) {
+              request.response.statusCode = HttpStatus.notFound;
+            } else {
+              request.response.write(giteeEnvelope);
+            }
           case '/stable':
           case '/alternate':
             manifestRequests++;
@@ -84,6 +94,8 @@ class UpdateFixture {
   final String publicKey;
   String? primary;
   String? alternate;
+  String? giteeEnvelope;
+  bool giteePrerelease = false;
   var apk = List.generate(128 * 1024, (index) => index % 251);
   List<int>? mirror;
   bool supportRange = true;

@@ -89,6 +89,7 @@ internal fun appearanceBridge(activity: MainActivity, messenger: BinaryMessenger
                         require(raw.length <= 65536)
                         val enabled = JSONObject(raw).optBoolean("haptics", true)
                         check(prefs.edit().putString("preferences", raw).commit())
+                        widgetTasks.execute { LedgerWidgets.systemChanged(activity.applicationContext, null) }
                         activity.runOnUiThread {
                             activity.window.decorView.isHapticFeedbackEnabled = enabled
                             result.success(null)

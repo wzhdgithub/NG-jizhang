@@ -36,6 +36,7 @@ internal class SecurityBridge(private val activity: Activity, messenger: BinaryM
                 "privacy" -> {
                     vault.configure(call.argument<Boolean>("hidden"), call.argument<Boolean>("secure"))
                     updateScreenshotPolicy()
+                    widgetTasks.execute { LedgerWidgets.systemChanged(activity.applicationContext, null) }
                     reply.success(null)
                 }
                 "copyRecovery" -> {
@@ -63,6 +64,9 @@ internal class SecurityBridge(private val activity: Activity, messenger: BinaryM
                             else -> vault.setAutomatic(
                                 call.argument<Boolean>("enabled") == true, call.argument<String>("password")
                             )
+                        }
+                        if (call.method == "setPassword" && result == 1) {
+                            widgetTasks.execute { LedgerWidgets.systemChanged(activity.applicationContext, null) }
                         }
                         activity.runOnUiThread { reply.success(if (result is Int || result is String) result else null) }
                     } catch (_: Exception) {

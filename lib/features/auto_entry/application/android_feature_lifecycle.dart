@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:accounting/app/router/app_router.dart';
+import 'package:accounting/features/ledger/domain/ledger_management.dart';
 import 'package:accounting/features/auto_entry/application/android_features.dart';
 import 'package:accounting/features/ledger/application/management_view_models.dart';
 import 'package:accounting/features/security/application/privacy_controller.dart';
@@ -85,6 +86,20 @@ class _AndroidFeatureLifecycleState
               }
             case 'assets':
               router.go('/assets');
+            default:
+              final uri = Uri.tryParse(action);
+              if (action.startsWith('widget-config:')) {
+                final id = int.tryParse(
+                  action.substring('widget-config:'.length),
+                );
+                if (id != null && path != '/widgets') {
+                  unawaited(router.push('/widgets?instance=$id&host=true'));
+                }
+              } else if (uri?.scheme == 'widget' &&
+                  action.startsWith('widget:ledger-widget://')) {
+                final target = Uri.tryParse(action.substring('widget:'.length));
+                if (target != null) _openWidget(target);
+              }
           }
         }
         if (deferred != null) _again = true;
@@ -95,6 +110,66 @@ class _AndroidFeatureLifecycleState
       // Reopening the app can retry an interrupted transfer.
     } finally {
       _reading = false;
+    }
+  }
+
+  void _openWidget(Uri target) {
+    if (target.pathSegments.length != 2) return;
+    final id = int.tryParse(target.pathSegments.first);
+    final action = target.pathSegments.last;
+    final router = ref.read(appRouterProvider);
+    final path = router.state.matchedLocation;
+    final rawBook = target.queryParameters['book'];
+    final book = rawBook != null && rawBook.length <= 120 ? rawBook : null;
+    switch (action) {
+      case 'entry':
+      case 'expense':
+      case 'income':
+      case 'transfer':
+        if (path != '/entry') {
+          unawaited(
+            router.push(
+              Uri(
+                path: '/entry',
+                queryParameters: book == null && action == 'entry'
+                    ? null
+                    : {'book': ?book, if (action != 'entry') 'kind': action},
+              ).toString(),
+            ),
+          );
+        }
+      case 'capture':
+        if (!path.startsWith('/capture')) {
+          unawaited(
+            router.push(
+              Uri(
+                path: '/capture',
+                queryParameters: {'book': ?book},
+              ).toString(),
+            ),
+          );
+        }
+      case 'assets':
+        router.go('/assets');
+      case 'statistics':
+        router.go('/statistics');
+      case 'budget':
+        if (path != '/budget') unawaited(router.push('/budget'));
+      case 'recent':
+        if (path != '/activity') {
+          unawaited(
+            router.push('/activity', extra: ActivityFilter(bookId: book)),
+          );
+        }
+      case 'detail':
+        final bill = target.queryParameters['bill'];
+        if (bill != null && RegExp(r'^[a-zA-Z0-9_-]{1,120}$').hasMatch(bill)) {
+          unawaited(router.push('/details/$bill'));
+        }
+      case 'manage':
+        if (id != null && path != '/widgets') {
+          unawaited(router.push('/widgets?instance=$id'));
+        }
     }
   }
 

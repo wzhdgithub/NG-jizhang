@@ -1,0 +1,45 @@
+name: Android widget check
+
+on:
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'lib/**'
+      - 'test/widget_*'
+      - 'integration_test/widget_*'
+      - 'pubspec.*'
+      - '.github/workflows/widget-check.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      PUB_HOSTED_URL: https://pub.flutter-io.cn
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          cmdline-tools-version: '15859902'
+          log-accepted-android-sdk-licenses: 'false'
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;28.2.13676358'
+      - name: Check widget behavior and Android resources
+        run: |
+          sdk="$RUNNER_TEMP/flutter"
+          git clone --depth 1 --branch 3.50.1 https://github.com/flutter/flutter.git "$sdk"
+          test "$(git -C "$sdk" rev-parse HEAD)" = ae9b586f34a8443573f82ef57c3bf914a908cbf7
+          "$sdk/bin/flutter" pub get --enforce-lockfile
+          "$sdk/bin/dart" format --output=none --set-exit-if-changed lib/features/desktop_widgets lib/features/ledger/data/ledger_widget_stats.dart test/widget_data_test.dart test/widget_manifest_test.dart integration_test/widget_render_android_test.dart
+          "$sdk/bin/flutter" analyze --no-pub
+          "$sdk/bin/flutter" test --no-pub test/widget_data_test.dart test/widget_manifest_test.dart
+          "$sdk/bin/flutter" build apk --debug --no-pub --target-platform android-x64

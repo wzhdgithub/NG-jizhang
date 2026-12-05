@@ -6,6 +6,7 @@ import 'package:accounting/features/updates/application/update_controller.dart';
 import 'package:accounting/features/updates/domain/update_manifest.dart';
 import 'package:accounting/features/updates/infrastructure/android_update.dart';
 import 'package:accounting/features/updates/infrastructure/update_download.dart';
+import 'package:accounting/features/updates/infrastructure/update_source.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -104,6 +105,33 @@ void main() {
     },
   );
 
+  test('anonymous Gitee discovery ignores prereleases and reconciles signed mirrors', () async {
+    final domestic = fixture.url('api/v5/repos/qa/mirror/releases/latest');
+    final source = UpdateSource(
+      publicKey: fixture.publicKey,
+      domestic: domestic,
+      sources: [fixture.url('stable')],
+      transport: fixture.transport,
+    );
+    Future<String> envelope(int code) =>
+        fixture.sign(fixture.payload(code: code, package: stablePackage));
+    fixture.giteeEnvelope = await envelope(3);
+    fixture.primary = await envelope(2);
+    expect((await source.fetch(stablePackage)).endpoint.toString(), domestic);
+    fixture.primary = await envelope(4);
+    expect((await source.fetch(stablePackage)).manifest.versionCode, 4);
+    fixture.primary = null;
+    expect((await source.fetch(stablePackage)).manifest.versionCode, 3);
+    fixture.giteePrerelease = true;
+    fixture.primary = await envelope(2);
+    expect((await source.fetch(stablePackage)).manifest.versionCode, 2);
+    fixture.primary = null;
+    await expectLater(
+      source.fetch(stablePackage),
+      issue(UpdateIssue.configuration),
+    );
+  });
+
   test(
     'downloads the preferred ABI and removes a stale universal partial',
     () async {
@@ -164,7 +192,7 @@ void main() {
       addTearDown(cached.dispose);
       await cached.read(updateControllerProvider.notifier).startup();
       expect(cached.read(updateControllerProvider).update!.sha256, digest);
-      expect(fixture.manifestRequests, 1);
+      expect(fixture.manifestRequests, 2);
     },
   );
 
@@ -231,7 +259,7 @@ void main() {
     final controller = first.read(updateControllerProvider.notifier);
     await controller.startup();
     await controller.startup();
-    expect(fixture.manifestRequests, 1);
+    expect(fixture.manifestRequests, 2);
     final update = first.read(updateControllerProvider).update!;
     await controller.skip(update);
     expect(first.read(updateControllerProvider).phase, UpdatePhase.idle);
@@ -241,10 +269,10 @@ void main() {
     final next = second.read(updateControllerProvider.notifier);
     await next.startup();
     expect(second.read(updateControllerProvider).phase, UpdatePhase.idle);
-    expect(fixture.manifestRequests, 1);
+    expect(fixture.manifestRequests, 2);
     fixture.primary = await fixture.sign(fixture.payload(force: true));
     await next.checkManually();
-    expect(fixture.manifestRequests, 2);
+    expect(fixture.manifestRequests, 4);
     final forced = second.read(updateControllerProvider).update!;
     expect(forced.requiresUpdate(1), isTrue);
     await next.skip(forced);
@@ -260,7 +288,7 @@ void main() {
     third.dispose();
     final fourth = _container(fixture, platform);
     await fourth.read(updateControllerProvider.notifier).startup();
-    expect(fixture.manifestRequests, 2);
+    expect(fixture.manifestRequests, 4);
     expect(fourth.read(updateControllerProvider).auto, isFalse);
     fourth.dispose();
     expect(
@@ -315,6 +343,27 @@ void main() {
     expect(fixture.ranges.whereType<String>().last, startsWith('bytes='));
     expect(verified, 1);
     expect(await partial.exists(), isFalse);
+  });
+
+  test('a denied automatic transfer opens no HTTP download', () async {
+    final update = (await fixture.source().fetch(package)).manifest;
+    final downloader = UpdateDownload(
+      directory,
+      () async => 1024 * 1024 * 1024,
+      transport: fixture.transport,
+    );
+    await expectLater(
+      downloader.run(
+        update,
+        permitted: () async => false,
+        progress: (_) {},
+        verifying: () {},
+        verifyPackage: (_) async {},
+      ),
+      issue(UpdateIssue.cancelled),
+    );
+    expect(fixture.ranges, isEmpty);
+    expect(await directory.list().isEmpty, isTrue);
   });
 
   test('keeps one resumable update and clears only managed files', () async {

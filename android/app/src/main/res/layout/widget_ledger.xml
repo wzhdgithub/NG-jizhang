@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <ImageView android:id="@+id/widget_background"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="fitXY" android:importantForAccessibility="no" />
+    <LinearLayout android:id="@+id/widget_body" android:orientation="vertical"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:padding="12dp">
+        <TextView android:id="@+id/widget_heading" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="@string/widget_loading"
+            android:fontFamily="sans-serif-medium" android:textSize="14sp" android:maxLines="2"
+            android:ellipsize="end" android:includeFontPadding="false" />
+        <LinearLayout android:id="@+id/widget_content" android:orientation="vertical"
+            android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            android:gravity="center_vertical" />
+        <LinearLayout android:id="@+id/widget_footer" android:orientation="horizontal"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center_vertical" android:visibility="gone">
+            <TextView android:id="@+id/widget_scope" android:layout_width="0dp"
+                android:layout_weight="1" android:layout_height="wrap_content"
+                android:textSize="11sp" android:maxLines="2" android:ellipsize="end"
+                android:includeFontPadding="false" />
+            <TextView android:id="@+id/widget_add" android:layout_width="48dp"
+                android:layout_height="48dp" android:gravity="center" android:textSize="26sp"
+                android:text="+" android:background="@drawable/widget_action"
+                android:contentDescription="@string/widget_action_expense" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

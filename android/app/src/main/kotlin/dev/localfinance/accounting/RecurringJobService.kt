@@ -147,7 +147,10 @@ class RecurringJobService : JobService() {
             handler.post {
                 runCatching { RecurringJobs.schedule(this, next) }
                 runCatching { RecurringJobs.notifications(this, notices) }
-                if (entered > 0 || synced) RecurringJobs.foregroundChannel?.invokeMethod("refreshLedger", null)
+                if (entered > 0 || synced) {
+                    RecurringJobs.foregroundChannel?.invokeMethod("refreshLedger", null)
+                    widgetTasks.execute { LedgerWidgets.markDirty(applicationContext) }
+                }
                 if (backedUp) RecurringJobs.foregroundChannel?.invokeMethod("refreshBackups", null)
             }
         }

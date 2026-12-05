@@ -13,7 +13,9 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.StandardMethodCodec
 
-class MainActivity : FlutterActivity() {
+open class MainActivity : FlutterActivity() {
+    private var widgets: WidgetBridge? = null
+    internal val widgetPinForeground get() = resumed && hasWindowFocus()
     private var appearanceChannel: MethodChannel? = null
     private var motionScale: MotionScaleBridge? = null
     private var ledgerChannel: MethodChannel? = null
@@ -39,6 +41,7 @@ class MainActivity : FlutterActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         publishTaskIdentity()
+        widgets?.onAppearanceChanged()
     }
 
     @Suppress("DEPRECATION")
@@ -64,6 +67,7 @@ class MainActivity : FlutterActivity() {
         security = SecurityBridge(this, messenger)
         documents = LedgerDocuments(this, messenger)
         updates = UpdateBridge(this, messenger)
+        widgets = WidgetBridge(this, messenger)
 
         ledgerChannel = MethodChannel(messenger, "dev.localfinance.accounting/ledger-storage",
             StandardMethodCodec.INSTANCE, messenger.makeBackgroundTaskQueue()).also { channel ->
@@ -138,6 +142,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == WidgetBridge.imageRequest) widgets?.picture(resultCode, data)
         if (requestCode == UpdateBridge.permissionCode) updates?.permissionReturned()
         if (requestCode == ReceiptPicker.request) receiptPicker?.handle(resultCode, data?.data, data?.clipData)
         if (requestCode == LedgerDocuments.request) documents?.handle(resultCode, data?.data)
@@ -155,6 +160,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onPause() {
         resumed = false
+        LedgerWidgets.foregroundChanged(this, false)
         security?.applyWindowPrivacy(true)
         super.onPause()
     }
@@ -162,6 +168,9 @@ class MainActivity : FlutterActivity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        RecurringJobs.foregroundChannel = recurringChannel
+        features?.activate()
+        LedgerWidgets.foregroundChanged(this, true)
         security?.applyWindowPrivacy(!hasWindowFocus())
         features?.changed()
     }
@@ -177,6 +186,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        widgets?.close()
+        widgets = null
         updates?.close()
         updates = null
         documents?.close()

@@ -9,6 +9,8 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.StatFs
 import android.provider.Settings
@@ -20,6 +22,7 @@ import java.io.File
 import java.io.IOException
 import java.security.DigestInputStream
 import java.security.MessageDigest
+import java.util.zip.ZipFile
 
 internal class UpdateBridge(private val activity: Activity, messenger: BinaryMessenger) {
     private val directory get() = File(activity.noBackupFilesDir, "updates")
@@ -40,6 +43,7 @@ internal class UpdateBridge(private val activity: Activity, messenger: BinaryMes
             try {
                 when (call.method) {
                     "directory" -> result.success(directory.absolutePath)
+                    "unmeteredWifi" -> result.success(unmeteredWifi())
                     "space" -> result.success(StatFs(activity.noBackupFilesDir.absolutePath).availableBytes)
                     "settings" -> result.success(preferences.all.filterKeys { it in preferenceKeys })
                     "save" -> save(call, result)
@@ -77,9 +81,14 @@ internal class UpdateBridge(private val activity: Activity, messenger: BinaryMes
         for ((rawKey, value) in values) {
             val key = rawKey as String
             when (key) {
-                "auto", "lastSuccess" -> editor.putBoolean(key, value as Boolean)
+                "auto", "lastSuccess", "wifiDownload" -> editor.putBoolean(key, value as Boolean)
                 "lastAttempt", "skipped", "snoozedCode", "snoozedUntil" ->
                     editor.putLong(key, (value as Number).toLong())
+                "preferred", "sourceOrigin" -> {
+                    val origin = value as String
+                    require(origin in setOf("automatic", "gitee", "github"))
+                    editor.putString(key, origin)
+                }
                 "envelope" -> {
                     val text = value as String
                     require(text.length <= 128 * 1024)
@@ -90,6 +99,15 @@ internal class UpdateBridge(private val activity: Activity, messenger: BinaryMes
         }
         if (!editor.commit()) throw IOException()
         result.success(null)
+    }
+
+    private fun unmeteredWifi(): Boolean {
+        val network = activity.getSystemService(ConnectivityManager::class.java)
+        val active = network.activeNetwork ?: return false
+        val capabilities = network.getNetworkCapabilities(active) ?: return false
+        return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
     private fun canInstall() = Build.VERSION.SDK_INT < 26 || manager.canRequestPackageInstalls()
@@ -158,6 +176,15 @@ internal class UpdateBridge(private val activity: Activity, messenger: BinaryMes
         identity(archive).rejection(installedIdentity, expected, Build.VERSION.SDK_INT)?.let {
             throw UpdateFailure(it)
         }
+        ZipFile(file).use { zip ->
+            val supported = Build.SUPPORTED_ABIS.toSet()
+            val compatible = zip.entries().asSequence().any { entry ->
+                val path = entry.name.split('/', limit = 3)
+                path.size == 3 && path[0] == "lib" &&
+                    path[1] in supported && path[2].endsWith(".so")
+            }
+            if (!compatible) throw UpdateFailure("incompatible")
+        }
         return file
     }
 
@@ -205,6 +232,11 @@ internal class UpdateBridge(private val activity: Activity, messenger: BinaryMes
                     .setAction(UpdateInstallReceiver.action).putExtra("session", sessionId)
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                     (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+                if (!preferences.edit()
+                        .putLong("stagedCode", requireNotNull(call.argument<Number>("code")).toLong())
+                        .putString("stagedHash", call.argument<String>("sha256")).commit()) {
+                    throw UpdateFailure("storage")
+                }
                 session.commit(PendingIntent.getBroadcast(activity, sessionId, callback, flags).intentSender)
             }
         } catch (error: Exception) {
@@ -251,13 +283,17 @@ internal class UpdateBridge(private val activity: Activity, messenger: BinaryMes
         const val permissionCode = 6212
         private const val projectHome = "https://github.com/wzhdgithub/NG-jizhang"
         private val preferenceKeys = setOf(
-            "auto", "lastSuccess", "lastAttempt", "skipped", "envelope", "snoozedCode", "snoozedUntil",
+            "auto", "wifiDownload", "preferred", "sourceOrigin", "lastSuccess", "lastAttempt", "skipped", "envelope", "snoozedCode", "snoozedUntil",
         )
     }
 }
 
 class UpdateInstallReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            cleanInstalledPackage(context)
+            return
+        }
         if (intent.action != action) return
         val session = intent.getIntExtra("session", -1)
         if (session != currentSession) return
@@ -281,6 +317,23 @@ class UpdateInstallReceiver : BroadcastReceiver() {
             PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> "incompatible"
             else -> "installer"
         })
+    }
+
+    @Suppress("DEPRECATION")
+    private fun cleanInstalledPackage(context: Context) {
+        val prefs = context.getSharedPreferences("app_updates", Context.MODE_PRIVATE)
+        val code = prefs.getLong("stagedCode", Long.MAX_VALUE)
+        val hash = prefs.getString("stagedHash", null) ?: return
+        if (!Regex("^[0-9a-f]{64}$").matches(hash)) return
+        val installed = context.packageManager.getPackageInfo(context.packageName, 0)
+        val installedCode = if (Build.VERSION.SDK_INT >= 28) installed.longVersionCode else installed.versionCode.toLong()
+        if (installedCode < code) return
+        val directory = File(context.noBackupFilesDir, "updates")
+        val cleared = listOf("$hash.apk", "$hash.part.apk").all { name ->
+            val file = File(directory, name)
+            !file.exists() || file.delete()
+        }
+        if (cleared) prefs.edit().remove("stagedCode").remove("stagedHash").apply()
     }
 
     companion object {

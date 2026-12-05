@@ -7,6 +7,8 @@
     android:minHeight="54dp"
     android:targetCellWidth="3"
     android:targetCellHeight="1"
+    android:configure="dev.localfinance.accounting.WidgetConfigurationActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional"
     android:resizeMode="horizontal"
     android:updatePeriodMillis="0"
     android:widgetCategory="home_screen" />

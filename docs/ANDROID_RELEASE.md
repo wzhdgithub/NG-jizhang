@@ -10,6 +10,8 @@
 
 | 类型 | 名称 | 值 |
 | --- | --- | --- |
+| Secret | `GITEE_TOKEN` | 公开分发仓库的发行版写权限，保存在 android-release 环境。 |
+| Variable | `GITEE_OWNER`、`GITEE_REPO` | Gitee 分发仓库路径，仓库公开且已初始化 main。 |
 | Secret | `RELEASE_KEYSTORE_BASE64` | 已有发行 keystore 的 Base64。 |
 | Secret | `RELEASE_STORE_PASSWORD` | keystore 密码。 |
 | Secret | `RELEASE_KEY_ALIAS` | 已有发行私钥的别名。 |
@@ -65,6 +67,20 @@
 
 - 冷启动首帧后异步检查，自动请求间隔 12 小时。缓存保留已验证的清单，并拒绝回退到较低发布号。手动检查可以重新联网。普通更新可跳过单个 versionCode。「稍后更新」延后 12 小时提示。必要更新不提供跳过，抽屉可随时返回本地账单。
 - 从 `0.1.4` 起，按 Android `SUPPORTED_ABIS` 的优先顺序选择清单中匹配的独立安装包。旧清单或无匹配时使用通用包。下载、续传和校验均使用所选包的摘要及长度。同一发布号不能更换任意架构包。`0.1.3` 及更早版本只读取通用包字段，用户也可用对应架构的签名 APK 覆盖升级一次。
-- 下载由应用级 Riverpod 控制器持有。关页后继续，在 Android 保留应用进程时可在后台运行。进程被系统终止后，可重新检查并恢复私有目录中保存的分段。范围响应校验 Content-Range。服务忽略 Range 时自动完整重传。取消保留当前分段。缓存只保留一个安装包或分段，七天过期，已安装版本的缓存随下次验证清单清理。下载期间检查容量并为安装暂存预留空间。「我的 → 存储占用」可清理空闲更新缓存。
+- 下载由应用级 Riverpod 控制器持有。关页后继续，在 Android 保留应用进程时可在后台运行。进程被系统终止后，可重新检查并恢复私有目录中保存的分段。范围响应校验 Content-Range。服务忽略 Range 时自动完整重传。取消保留当前分段。缓存只保留一个安装包或分段，七天过期，已安装版本的缓存随包替换时清理，验证清单仍会兜底清理。下载期间检查容量并为安装暂存预留空间。「我的 → 存储占用」可清理空闲更新缓存。
 - SHA-256 验证传输字节。独立签名清单验证发布者信任，Android PackageManager 核对包元数据和证书，PackageInstaller 提供系统安装确认与最终签名验证。用户主动进入未知来源授权页，系统确认后才执行覆盖安装。 [Android PackageInstaller SessionParams](https://developer.android.com/reference/android/content/pm/PackageInstaller.SessionParams#setRequireUserAction(int))
 - 仓库已公开，`android-release` 为正式发布环境。每个发行标签保留同版本的工作流、锁文件和构建说明，以便获得与 APK 对应的源码。详见 [发布候选验收](RELEASE_ACCEPTANCE.md)。
+
+
+## Gitee 双源发布
+
+Gitee 分发地址为 [wzhsbwssg/ng-jizhang-release](https://gitee.com/wzhsbwssg/ng-jizhang-release/releases)。GitHub 仍保存项目源码和历史。Gitee 官方给出普通仓库单附件 100 MB 与累计 1 GB 限额。0.1.5 通用包与 x86_64 直载包超过单文件限制。0.2.0 起在三种独立 Release APK 中压缩原有 JNI 库，保留相同 OCR、Flutter 及业务产物。通用包由 GitHub 发布，Gitee 分发全部可选 ABI。 [附件限制](https://help.gitee.com/repository/release/create) · [Gitee Swagger](https://gitee.com/api/v5/swagger)
+
+1. 流水线验证签名、清单与 ABI，将正式产物上传 GitHub 草稿。重跑优先复用完整草稿的签名产物。
+2. 复用或创建 Gitee 预览发行版，上传完全相同的三个分包及其校验文件，逐一匿名回读并核对长度和 SHA-256。Gitee 分包验证完成后公开 GitHub 版本页，再从匿名 GitHub 下载并重新核对全部文件。稳定入口暂时沿用上次成功发布。
+3. 验证完成后，使用已有 Ed25519 私钥签署带双源 URL 的稳定信封。Gitee 上传、匿名回读信封并结束预览。GitHub 对 `updates/stable.json` 执行带旧对象 SHA 的更新，再匿名验签比对。
+4. 任何镜像失败均使工作流失败。按原标签重跑已公开的 GitHub 发行时直接下载原有签名 APK。Gitee 已存在附件将验证并复用，内容不同的同名附件作为发布阻塞保留。附件配额耗尽也会阻止稳定入口晋升，由发布者决定容量处置。
+
+应用将 Gitee 公开 latest API 和 GitHub 签名入口合并检查。Gitee 的发版标签与清单版本名必须一致。相同 versionCode 下优先同一分包内容，默认优先 Gitee；手动偏好也用于下载地址排序。两个可信源有时间差时选择较高的 versionCode。服务端忽略 Range 时允许重新完整下载，仍核对总长度及散列。Wi-Fi 自动下载属于用户主动开启的选项，只在 Android 确认为非计量 Wi-Fi 时自动传输。降低稳定发行代码或跨正式/测试包安装均被拒绝。
+
+发布回归包含镜像部分失败重试、匿名验证、签名及 ABI、恢复下载和同版本内容不变检查。体积预算为每种产物最多增加 2 MiB 或 3%（取较大者），Gitee 另检每个附件上限。 [GitHub Actions](https://docs.github.com/actions)

@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 
 import '../domain/update_manifest.dart';
 import 'update_transport.dart';
+import 'update_source.dart';
 
 typedef DownloadProgress = ({int received, int? total, double bytesPerSecond});
 
@@ -84,6 +85,9 @@ class UpdateDownload {
     required void Function(DownloadProgress) progress,
     required void Function() verifying,
     required Future<void> Function(File) verifyPackage,
+    Future<bool> Function()? permitted,
+    UpdateOrigin preferred = UpdateOrigin.automatic,
+    void Function(Uri)? onSource,
   }) async {
     if (_active || _cleaning) {
       throw const UpdateException(UpdateIssue.unavailable);
@@ -114,13 +118,27 @@ class UpdateDownload {
       }
 
       UpdateException? failure;
-      for (final url in update.urls) {
+      final urls = preferred == UpdateOrigin.automatic
+          ? update.urls
+          : [
+              ...update.urls.where((url) => UpdateOrigin.of(url) == preferred),
+              ...update.urls.where((url) => UpdateOrigin.of(url) != preferred),
+            ];
+      for (final url in urls) {
+        onSource?.call(url);
         // A corrupt retained prefix gets one clean attempt from this source.
         final hasPrefix = await partial.exists() && await partial.length() > 0;
         for (var attempt = 0; attempt < (hasPrefix ? 2 : 1); attempt++) {
           final client = _client = transport.client();
           try {
-            await _transfer(client, url, partial, update.bytes, progress);
+            await _transfer(
+              client,
+              url,
+              partial,
+              update.bytes,
+              progress,
+              permitted,
+            );
             await _verify(partial, update, verifying, verifyPackage);
             return await partial.rename(target.path);
           } on UpdateException catch (error) {
@@ -207,8 +225,16 @@ class UpdateDownload {
     File partial,
     int? expectedSize,
     void Function(DownloadProgress) progress,
+    Future<bool> Function()? permitted,
   ) async {
+    Future<void> checkNetwork() async {
+      if (permitted != null && !await permitted()) {
+        throw const UpdateException(UpdateIssue.cancelled);
+      }
+    }
+
     _checkCancellation();
+    await checkNetwork();
     var received = await partial.exists() ? await partial.length() : 0;
     if (received >= UpdateManifest.maxApkBytes ||
         (expectedSize != null && received > expectedSize)) {
@@ -280,9 +306,13 @@ class UpdateDownload {
           nextSpaceCheck = received + 8 * 1024 * 1024;
         }
         await output.writeFrom(chunk);
-        if (timer.elapsedMilliseconds - last >= 240) report();
+        if (timer.elapsedMilliseconds - last >= 240) {
+          await checkNetwork();
+          report();
+        }
       }
       _checkCancellation();
+      await checkNetwork();
       await output.flush();
       report();
       if (total != null && received != total) {

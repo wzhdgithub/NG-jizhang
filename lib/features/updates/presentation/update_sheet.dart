@@ -14,6 +14,7 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 import '../application/update_controller.dart';
 import '../domain/update_manifest.dart';
 import '../infrastructure/update_download.dart';
+import '../infrastructure/update_source.dart';
 
 final updatePromptProvider = Provider((ref) => UpdatePrompt());
 
@@ -44,6 +45,13 @@ class UpdatePrompt {
     }
   }
 }
+
+String updateOriginLabel(AppLocalizations strings, UpdateOrigin origin) =>
+    switch (origin) {
+      UpdateOrigin.automatic => strings.updateSourceAuto,
+      UpdateOrigin.gitee => 'Gitee',
+      UpdateOrigin.github => 'GitHub',
+    };
 
 String updatePhaseLabel(AppLocalizations s, UpdatePhase phase) =>
     switch (phase) {
@@ -240,6 +248,8 @@ class _UpdateSheetState extends ConsumerState<_UpdateSheet> {
                                     _size(size, locale)
                                   else
                                     strings.updateUnknownSize,
+                                  if (state.origin != UpdateOrigin.automatic)
+                                    updateOriginLabel(strings, state.origin),
                                 ].join(' · '),
                                 textAlign: TextAlign.center,
                                 style: LedgerType.label(colors.muted),

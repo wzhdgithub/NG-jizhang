@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_kind_capture">Scan receipt</string>
+    <string name="widget_kind_today">Today\'s expenses</string>
+    <string name="widget_kind_monthly">Monthly cash flow</string>
+    <string name="widget_kind_budget">Budget progress</string>
+    <string name="widget_kind_diary">Bookkeeping diary</string>
+    <string name="widget_kind_trend">Spending trend</string>
+    <string name="widget_kind_assets">Net assets</string>
+    <string name="widget_kind_categories">Spending categories</string>
+    <string name="widget_kind_recent">Recent bills</string>
+    <string name="widget_kind_tools">Quick entry toolbar</string>
+    <string name="widget_kind_goal">Savings goal</string>
+    <string name="widget_loading">Updating widget</string>
+    <string name="widget_hidden">Private data hidden</string>
+    <string name="widget_action_expense">Expense</string>
+    <string name="widget_action_income">Income</string>
+    <string name="widget_action_capture">Scan receipt</string>
+    <string name="widget_action_transfer">Transfer</string>
+    <string name="widget_manage">Manage widgets</string>
+    <string name="widget_done">Done</string>
+    <string name="widget_choose_image">Choose background image</string>
+</resources>

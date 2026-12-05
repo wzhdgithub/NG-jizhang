@@ -37,24 +37,37 @@ class UpdateState {
     this.issue,
     this.progress,
     this.auto = true,
+    this.wifiDownload = false,
+    this.preferred = UpdateOrigin.automatic,
+    this.origin = UpdateOrigin.automatic,
   });
   final UpdatePhase phase;
   final UpdateManifest? update;
   final UpdateIssue? issue;
   final DownloadProgress? progress;
   final bool auto;
+  final bool wifiDownload;
+  final UpdateOrigin preferred;
+  final UpdateOrigin origin;
 
   bool get transferActive =>
       phase == UpdatePhase.downloading || phase == UpdatePhase.verifying;
   bool get installationActive =>
       phase == UpdatePhase.installing || phase == UpdatePhase.confirmation;
 
-  UpdateState withAuto(bool value) => UpdateState(
+  UpdateState withSettings({
+    bool? auto,
+    bool? wifiDownload,
+    UpdateOrigin? preferred,
+  }) => UpdateState(
     phase,
     update: update,
     issue: issue,
     progress: progress,
-    auto: value,
+    auto: auto ?? this.auto,
+    wifiDownload: wifiDownload ?? this.wifiDownload,
+    preferred: preferred ?? this.preferred,
+    origin: origin,
   );
 }
 
@@ -70,6 +83,7 @@ class UpdateController extends Notifier<UpdateState> {
   bool _savingAuto = false;
   bool _savingSkip = false;
   bool _clearing = false;
+  UpdateOrigin _origin = UpdateOrigin.automatic;
 
   @override
   UpdateState build() {
@@ -87,7 +101,18 @@ class UpdateController extends Notifier<UpdateState> {
     } catch (_) {
       values = {};
     }
-    if (ref.mounted) state = state.withAuto(values['auto'] != false);
+    _origin =
+        UpdateOrigin.values.asNameMap()[values['sourceOrigin']] ??
+        UpdateOrigin.automatic;
+    if (ref.mounted) {
+      state = state.withSettings(
+        auto: values['auto'] != false,
+        wifiDownload: values['wifiDownload'] == true,
+        preferred:
+            UpdateOrigin.values.asNameMap()[values['preferred']] ??
+            UpdateOrigin.automatic,
+      );
+    }
     return values;
   }
 
@@ -104,6 +129,9 @@ class UpdateController extends Notifier<UpdateState> {
         issue: issue,
         progress: progress,
         auto: state.auto,
+        wifiDownload: state.wifiDownload,
+        preferred: state.preferred,
+        origin: _origin,
       );
     }
   }
@@ -115,9 +143,26 @@ class UpdateController extends Notifier<UpdateState> {
       final prefs = await _prefs;
       await _platform.save({'auto': enabled});
       prefs['auto'] = enabled;
-      if (ref.mounted) state = state.withAuto(enabled);
+      if (ref.mounted) state = state.withSettings(auto: enabled);
     } finally {
       _savingAuto = false;
+    }
+  }
+
+  Future<void> setWifiDownload(bool enabled) async {
+    final prefs = await _prefs;
+    await _platform.save({'wifiDownload': enabled});
+    prefs['wifiDownload'] = enabled;
+    if (ref.mounted) state = state.withSettings(wifiDownload: enabled);
+  }
+
+  Future<void> selectSource(UpdateOrigin preferred) async {
+    final prefs = await _prefs;
+    await _platform.save({'preferred': preferred.name});
+    prefs['preferred'] = preferred.name;
+    if (ref.mounted) {
+      state = state.withSettings(preferred: preferred);
+      await checkManually();
     }
   }
 
@@ -144,6 +189,11 @@ class UpdateController extends Notifier<UpdateState> {
       return;
     }
     await _check(manual: false);
+    if (ref.mounted &&
+        state.wifiDownload &&
+        state.phase == UpdatePhase.available) {
+      unawaited(download(automatic: true));
+    }
   }
 
   Future<void> _prepareDownload() async {
@@ -259,10 +309,13 @@ class UpdateController extends Notifier<UpdateState> {
           identity.package,
           previous: cached,
           supportedAbis: identity.supportedAbis,
+          preferred: state.preferred,
         );
         manifest = result.manifest;
+        _origin = UpdateOrigin.of(result.endpoint);
         await _saveCache(prefs, {
           'envelope': result.envelope,
+          'sourceOrigin': _origin.name,
           'lastSuccess': true,
         });
       }
@@ -290,9 +343,13 @@ class UpdateController extends Notifier<UpdateState> {
         );
       }
     } on UpdateException catch (error) {
-      _set(UpdatePhase.failed, issue: error.issue);
+      _set(UpdatePhase.failed, issue: error.issue, update: previousManifest);
     } catch (_) {
-      _set(UpdatePhase.failed, issue: UpdateIssue.unavailable);
+      _set(
+        UpdatePhase.failed,
+        issue: UpdateIssue.unavailable,
+        update: previousManifest,
+      );
     }
   }
 
@@ -355,7 +412,7 @@ class UpdateController extends Notifier<UpdateState> {
     prefs.addAll(values);
   }
 
-  Future<void> download() async {
+  Future<void> download({bool automatic = false}) async {
     final update = state.update;
     final download = _download;
     if (_clearing ||
@@ -365,11 +422,29 @@ class UpdateController extends Notifier<UpdateState> {
             state.phase != UpdatePhase.failed)) {
       return;
     }
+    if (automatic) {
+      try {
+        if (!await _platform.isWifi() ||
+            !ref.mounted ||
+            state.phase != UpdatePhase.available ||
+            state.update != update) {
+          return;
+        }
+      } catch (_) {
+        return;
+      }
+    }
     _apk = null;
     _set(UpdatePhase.downloading, update: update);
     try {
       _apk = await download.run(
         update,
+        permitted: automatic ? _platform.isWifi : null,
+        preferred: state.preferred,
+        onSource: (url) {
+          _origin = UpdateOrigin.of(url);
+          _set(UpdatePhase.downloading, update: update);
+        },
         progress: (value) =>
             _set(UpdatePhase.downloading, update: update, progress: value),
         verifying: () => _set(UpdatePhase.verifying, update: update),

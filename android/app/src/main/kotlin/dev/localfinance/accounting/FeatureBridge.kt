@@ -82,7 +82,6 @@ internal class FeatureBridge(
                         null
                     }
                     "dropShared" -> run(reply) { synchronized(sharedFileLock) { share.delete() }; null }
-                    "pinWidget" -> reply.success(pinWidget())
                     "setDaily" -> {
                         val minutes = call.argument<Number>("minute")?.toInt() ?: -1
                         LocalReminders.setDaily(activity, minutes)
@@ -117,6 +116,18 @@ internal class FeatureBridge(
     fun accept(intent: Intent?) {
         if (intent == null) return
         val action = when (intent.action) {
+            WidgetRender.openAction -> {
+                val target = intent.data ?: return
+                val id = target.pathSegments.getOrNull(0)?.toIntOrNull() ?: return
+                if (target.scheme != "ledger-widget" || target.authority != "open" ||
+                    LedgerWidgets.owner(activity, id) == null) return
+                "widget:$target"
+            }
+            AppWidgetManager.ACTION_APPWIDGET_CONFIGURE -> {
+                val configuration = activity as? WidgetConfigurationActivity ?: return
+                if (LedgerWidgets.owner(activity, configuration.widgetId) == null) return
+                "widget-config:${configuration.widgetId}"
+            }
             AndroidFeatures.quickAction -> "entry"
             AndroidFeatures.assetsAction -> "assets"
             AndroidFeatures.captureAction -> "capture"
@@ -136,7 +147,7 @@ internal class FeatureBridge(
             else -> return
         }
         launch = action
-        intent.action = Intent.ACTION_MAIN
+        if (activity !is WidgetConfigurationActivity) intent.action = Intent.ACTION_MAIN
         changed()
     }
 
@@ -183,12 +194,7 @@ internal class FeatureBridge(
         }
     }
 
-    private fun pinWidget(): Boolean {
-        if (Build.VERSION.SDK_INT < 26) return false
-        val manager = AppWidgetManager.getInstance(activity)
-        return manager.isRequestPinAppWidgetSupported &&
-            manager.requestPinAppWidget(ComponentName(activity, QuickEntryWidget::class.java), null, null)
-    }
+
 
     private fun openSystemSettings(action: String): Boolean = try {
         val intent = if (action == Settings.ACTION_APP_NOTIFICATION_SETTINGS && Build.VERSION.SDK_INT < 26)
@@ -198,6 +204,10 @@ internal class FeatureBridge(
         true
     } catch (_: ActivityNotFoundException) {
         false
+    }
+
+    fun activate() {
+        AndroidFeatures.updated = update
     }
 
     fun changed() {
