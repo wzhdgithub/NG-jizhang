@@ -22,6 +22,7 @@ jobs:
   stable:
     if: github.repository == 'wzhdgithub/NG-jizhang' && (github.event_name == 'push' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
+    timeout-minutes: 240
     environment: android-release
     permissions:
       contents: write

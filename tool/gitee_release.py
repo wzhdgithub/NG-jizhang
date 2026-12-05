@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlsplit
@@ -62,13 +63,16 @@ class Mirror:
     def send_attachment(self, path, file):
         # Supply the documented form credential via stdin, outside argv and logs.
         config = "form-string = " + json.dumps(f"access_token={self.token}") + "\n"
+        # Hosted runners can sustain low throughput to the regional upload endpoint.
+        # Allow that transfer to finish while bounding connections with no useful progress.
+        deadline = max(120, min(7200, 120 + file.stat().st_size // 8500))
         result = subprocess.run(
             ["curl", "--config", "-", "--silent", "--connect-timeout", "15",
-             "--max-time", "120", "--speed-time", "25", "--speed-limit", "16384",
+             "--max-time", str(deadline), "--speed-time", "120", "--speed-limit", "4096",
              "--write-out", "\n%{http_code} %{size_upload}", "--output", "-",
              "--form", f"file=@{file}", self.base + path],
             input=config, text=True, encoding="utf8", errors="replace", capture_output=True,
-            timeout=135, check=False,
+            timeout=deadline + 15, check=False,
         )
         response, _, stats = result.stdout.rpartition("\n")
         fields = stats.split()
@@ -170,9 +174,14 @@ class Mirror:
         if info.get("private") is not False:
             raise RuntimeError("Gitee distribution repository must allow anonymous access")
         release = self.release(source, notes)
-        for abi in ABIS:
+        def publish_variant(abi):
             for suffix in (".apk", ".apk.sha256"):
                 self.upload(release["id"], self.directory / f"ng-jizhang-{abi}{suffix}")
+
+        # Separate filenames make retries independent. Wait for all three verified
+        # variants before making any stable discovery data public.
+        with ThreadPoolExecutor(max_workers=len(ABIS)) as workers:
+            list(workers.map(publish_variant, ABIS))
         return release
 
     def promote(self, release_id):
