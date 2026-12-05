@@ -3,4 +3,4 @@
     android:layout_width="match_parent" android:layout_height="wrap_content"
     android:fontFamily="sans-serif-medium" android:textSize="29sp"
     android:maxLines="2" android:ellipsize="end" android:includeFontPadding="false"
-    android:breakStrategy="simple" android:hyphenationFrequency="none" />
+    android:fontFeatureSettings="tnum,lnum" android:breakStrategy="simple" android:hyphenationFrequency="none" />

@@ -57,7 +57,7 @@ internal class WidgetBridge(private val activity: MainActivity, messenger: Binar
                     (activity as? WidgetConfigurationActivity)?.finish()
                     reply.success(null)
                 }
-                else -> widgetTasks.execute {
+                else -> (if (call.method == "preview") previews else widgetTasks).execute {
                     try {
                         if (closed) return@execute
                         val result = work(call)
@@ -96,13 +96,14 @@ internal class WidgetBridge(private val activity: MainActivity, messenger: Binar
         }
         "preview" -> {
             val kind = requireNotNull(WidgetKind.from(call.argument("kind")))
-            val width = call.argument<Int>("width")!!.coerceIn(72, 416)
-            val height = call.argument<Int>("height")!!.coerceIn(48, 416)
+            val width = call.argument<Int>("width")!!.coerceIn(56, 640)
+            val height = call.argument<Int>("height")!!.coerceIn(40, 640)
             val cfg = LedgerWidgets.normalized(kind, call.argument("config"))
             val data = LedgerWidgets.read(call.argument("data"))
-            val ctx = WidgetRender.localized(activity)
+            val language = call.argument<String>("language")?.takeIf { it in listOf("zh", "en") }
+            val ctx = WidgetRender.localized(activity, language ?: LedgerWidgets.language(activity))
             val views = WidgetRender.build(ctx, kind, AppWidgetManager.INVALID_APPWIDGET_ID, width, height, cfg, data)
-            WidgetRender.preview(ctx, views, width, height)
+            WidgetRender.preview(ctx, views, width, height, thumbnail = call.argument<Boolean>("thumbnail") == true)
         }
         else -> Unhandled
     }
@@ -181,6 +182,7 @@ internal class WidgetBridge(private val activity: MainActivity, messenger: Binar
     }
 
     companion object {
+        private val previews = java.util.concurrent.Executors.newSingleThreadExecutor()
         const val imageRequest = 6240
     }
 }

@@ -233,3 +233,7 @@
 - 小组件升级并入 0.2.1。应用内更新接入 Gitee、GitHub 及 Wi-Fi 自动下载，保留原签名、版本与覆盖安装校验。正式版本从 0.1.5 升级。0.2.0 候选保留草稿，因原生 Lint 检查未通过，停止继续发布。
 - 发行使用统一签名元数据和 ABI 产物。匿名回读、主机、构建和设备证据见 [发布流程](ANDROID_RELEASE.md) 与 [测试记录](TESTING.md)。
 - `0.2.1+8` 由原正式证书签名。两站稳定入口均已更新，三个 ABI 分包在两站匿名回读一致。GitHub 另供通用包。 [GitHub 发行](https://github.com/wzhdgithub/NG-jizhang/releases/tag/v0.2.1) · [Gitee 发行](https://gitee.com/wzhsbwssg/ng-jizhang-release/releases/tag/v0.2.1) · [成功的发布任务](https://github.com/wzhdgithub/NG-jizhang/actions/runs/47522805741)
+
+## 小组件视觉重设计 · 0.2.2
+
+- 商店、编辑器和实例管理分离。十二种卡片沿用原生 RemoteViews，预览及主题缩略图由同一渲染器产生。保留已发布的 Provider、账务口径和配置格式。 [设计与源码对照](WIDGETS.md#视觉与流程重设计)

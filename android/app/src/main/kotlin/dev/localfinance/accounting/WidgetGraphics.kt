@@ -7,6 +7,9 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ImageDecoder
+import android.graphics.LinearGradient
+import android.graphics.Shader
+import android.graphics.Typeface
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -91,7 +94,8 @@ internal object WidgetImages {
 }
 
 internal data class WidgetPalette(
-    val panel: Int, val ink: Int, val muted: Int, val accent: Int, val line: Int, val theme: String
+    val panel: Int, val ink: Int, val muted: Int, val accent: Int, val line: Int,
+    val positive: Int, val expense: Int, val surface: Int, val theme: String, val dark: Boolean
 )
 
 internal object WidgetGraphics {
@@ -113,45 +117,52 @@ internal object WidgetGraphics {
                 Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         }
         val defaultAccent = when (kind) {
-            WidgetKind.TREND, WidgetKind.BUDGET -> 0xff5075a2.toInt()
-            WidgetKind.DIARY, WidgetKind.RECENT -> 0xff8464a2.toInt()
-            WidgetKind.CATEGORIES -> 0xffaa6553.toInt()
-            else -> 0xff387c62.toInt()
+            WidgetKind.BUDGET -> 0xff4777a0.toInt()
+            WidgetKind.TREND -> 0xff585eac.toInt()
+            WidgetKind.DIARY, WidgetKind.RECENT -> 0xff79579a.toInt()
+            WidgetKind.CATEGORIES -> 0xffa85f4c.toInt()
+            WidgetKind.MONTHLY -> 0xff8a6e48.toInt()
+            else -> 0xff30775e.toInt()
         }
         val seed = when {
             config.has("tint") -> config.optLong("tint").toInt() or Color.BLACK
-            theme == "dynamic" && Build.VERSION.SDK_INT >= 31 ->
-                context.getColor(android.R.color.system_accent1_500)
+            theme == "dynamic" && Build.VERSION.SDK_INT >= 31 -> context.getColor(android.R.color.system_accent1_500)
             else -> defaultAccent
         }
-        val image = theme == "image" && WidgetImages.valid(config.optString("image"))
-        val dim = dark || image
-        val background = when {
-            image -> 0xff111419.toInt()
-            dark -> mix(0xff161c24.toInt(), seed, .11f)
-            theme == "plain" -> mix(0xfffafbf9.toInt(), seed, .06f)
-            theme == "dark" -> mix(0xffe9edf4.toInt(), seed, .10f)
-            else -> mix(0xfffcfdfb.toInt(), seed, .16f)
+        val photo = theme == "image" && WidgetImages.valid(config.optString("image"))
+        val dim = dark || photo
+        val panel = when {
+            photo -> 0xff172022.toInt()
+            dim -> mix(0xff141a20.toInt(), seed, if (theme == "dark") .16f else .10f)
+            theme == "plain" -> mix(0xfffbfbf8.toInt(), seed, .075f)
+            theme == "soft" -> mix(0xfffaf9ff.toInt(), seed, .19f)
+            theme == "glass" -> mix(0xffeef5ff.toInt(), seed, .13f)
+            theme == "image" -> mix(0xffe9edf5.toInt(), seed, .11f)
+            else -> mix(0xfffcfdfb.toInt(), seed, .15f)
         }
-        val ink = if (dim) 0xfff9fafb.toInt() else mix(0xff17211d.toInt(), seed, .12f)
-        val muted = if (dim) 0xffe0e3eb.toInt() else mix(0xff414947.toInt(), seed, .18f)
-        val accent = if (dim) mix(seed, Color.WHITE, .59f) else mix(seed, Color.BLACK, .20f)
-        return WidgetPalette(background, ink, muted, accent, mix(background, accent, .30f), theme)
+        val foreground = if (dim) 0xfff6f8fb.toInt() else mix(0xff121d19.toInt(), seed, .12f)
+        val muted = if (dim) 0xffd8dde6.toInt() else mix(0xff424c49.toInt(), seed, .20f)
+        val accent = if (dim) mix(seed, Color.WHITE, .62f) else mix(seed, Color.BLACK, .24f)
+        val surface = mix(panel, foreground, if (dim) .11f else .06f)
+        return WidgetPalette(panel, foreground, muted, accent, mix(panel, accent, .22f),
+            if (dim) 0xffa4ddbc.toInt() else 0xff226144.toInt(),
+            if (dim) 0xffffca9a.toInt() else 0xff874a28.toInt(), surface, theme, dim)
     }
 
     fun background(context: Context, width: Int, height: Int, cfg: JSONObject, p: WidgetPalette): Bitmap {
-        val scale = min(1f, 240f / max(width, height))
+        val scale = min(1f, 224f / max(width, height))
         val bitmap = Bitmap.createBitmap(max(1, (width * scale).toInt()), max(1, (height * scale).toInt()), Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val w = bitmap.width.toFloat()
         val h = bitmap.height.toFloat()
-        val r = min(24f * scale, h / 3f)
+        val r = min(25f * scale, h / 3f)
         val frame = RectF(0f, 0f, w, h)
         val edge = Path().apply { addRoundRect(frame, r, r, Path.Direction.CW) }
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         val opacity = (cfg.optInt("opacity", 100).coerceIn(72, 100) * 2.55f).roundToInt()
+        val fill = if (p.theme == "glass") min(211, opacity) else opacity
         paint.color = p.panel
-        paint.alpha = if (p.theme == "glass") min(220, opacity) else opacity
+        paint.alpha = fill
         canvas.drawPath(edge, paint)
         canvas.save()
         canvas.clipPath(edge)
@@ -168,36 +179,66 @@ internal object WidgetGraphics {
             paint.alpha = opacity
             canvas.drawBitmap(photo, null, RectF(left, top, left + pw, top + ph), paint)
             photo.recycle()
-            // A fixed dark scrim bounds contrast even for pure-white photos.
-            paint.color = 0xb5000000.toInt()
+            // Keep the entire range dark enough for white native text.
+            paint.alpha = 255
+            paint.shader = LinearGradient(0f, 0f, w, h, 0xb4000000.toInt(), 0x9c000000.toInt(), Shader.TileMode.CLAMP)
             canvas.drawRect(frame, paint)
-        } else if (p.theme in setOf("soft", "glass", "dark", "dynamic")) {
+            paint.shader = null
+        } else {
             paint.color = p.accent
-            paint.alpha = if (p.theme == "glass") 36 else 23
-            val wave = Path().apply {
-                moveTo(0f, h * .88f)
-                cubicTo(w * .30f, h * .63f, w * .44f, h * 1.08f, w, h * .65f)
-                lineTo(w, h)
-                lineTo(0f, h)
-                close()
-            }
-            canvas.drawPath(wave, paint)
-            if (p.theme != "dark") {
-                paint.alpha = 16
-                canvas.drawOval(w * .71f, -h * .40f, w * 1.24f, h * .40f, paint)
+            when (p.theme) {
+                "dynamic" -> {
+                    paint.alpha = 25
+                    canvas.drawOval(w * .73f, -h * .32f, w * 1.18f, h * .48f, paint)
+                }
+                "dark" -> {
+                    paint.alpha = if (p.dark) 31 else 17
+                    canvas.drawOval(w * .28f, h * .76f, w * 1.7f, h * 1.68f, paint)
+                    paint.alpha = 14
+                    canvas.drawOval(w * .63f, h * .28f, w * 1.64f, h * 1.46f, paint)
+                }
+                "soft" -> {
+                    paint.alpha = 18
+                    val contour = Path().apply {
+                        moveTo(0f, h * .95f)
+                        cubicTo(w * .30f, h * .70f, w * .53f, h * 1.0f, w, h * .63f)
+                        lineTo(w, h)
+                        lineTo(0f, h)
+                        close()
+                    }
+                    canvas.drawPath(contour, paint)
+                }
+                "glass" -> {
+                    paint.color = if (p.dark) p.accent else Color.WHITE
+                    paint.alpha = 60
+                    canvas.drawOval(w * .52f, -h * .65f, w * 1.42f, h * .63f, paint)
+                    paint.alpha = 25
+                    canvas.drawOval(-w * .30f, h * .76f, w * .68f, h * 1.82f, paint)
+                }
+                "image" -> {
+                    // The same photo slot is used on an unconfigured widget and in the theme strip.
+                    paint.alpha = 21
+                    canvas.drawOval(w * .63f, -h * .30f, w * 1.12f, h * .61f, paint)
+                    canvas.drawOval(-w * .22f, h * .77f, w * 1.17f, h * 1.65f, paint)
+                }
             }
         }
         canvas.restore()
-        paint.color = mix(p.panel, Color.WHITE, .55f)
-        paint.alpha = if (p.theme == "glass") 156 else 78
+        paint.color = if (p.theme == "glass") Color.WHITE else p.ink
+        paint.alpha = if (p.theme == "glass") 119 else if (p.dark) 31 else 19
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 1f
         canvas.drawRoundRect(RectF(.5f, .5f, w - .5f, h - .5f), r, r, paint)
         return bitmap
     }
 
+    fun chip(color: Int, radius: Float = 9f): Bitmap = graph(42, 42) { canvas, w, h, paint ->
+        paint.color = color
+        canvas.drawRoundRect(0f, 0f, w, h, radius, radius, paint)
+    }
+
     fun progress(width: Int, value: Double, p: WidgetPalette): Bitmap =
-        graph(width, 9) { canvas, w, h, paint ->
+        graph(width, 7) { canvas, w, h, paint ->
             paint.color = p.line
             canvas.drawRoundRect(0f, 0f, w, h, h / 2, h / 2, paint)
             paint.color = p.accent
@@ -212,7 +253,7 @@ internal object WidgetGraphics {
         else -> mix(p.accent, p.muted, .50f)
     }
 
-    fun ring(size: Int, shares: List<Double>, p: WidgetPalette, goal: Boolean = false): Bitmap =
+    fun ring(size: Int, shares: List<Double>, p: WidgetPalette, center: String? = null, goal: Boolean = false): Bitmap =
         graph(size, size) { canvas, w, h, paint ->
             paint.strokeWidth = w * .13f
             paint.style = Paint.Style.STROKE
@@ -221,18 +262,20 @@ internal object WidgetGraphics {
             paint.color = p.line
             canvas.drawOval(rect, paint)
             var offset = -90f
+            if (goal) paint.strokeCap = Paint.Cap.ROUND
             for ((index, value) in shares.withIndex()) {
                 val sweep = (360 * value.coerceIn(0.0, 1.0)).toFloat()
                 paint.color = sliceColor(p, index)
-                canvas.drawArc(rect, offset, sweep, false, paint)
+                if (sweep > 0) canvas.drawArc(rect, offset, sweep, false, paint)
                 offset += sweep
             }
-            if (goal && shares.isNotEmpty()) {
+            if (!center.isNullOrBlank()) {
                 paint.style = Paint.Style.FILL
                 paint.color = p.ink
                 paint.textAlign = Paint.Align.CENTER
-                paint.textSize = w * .20f
-                canvas.drawText("${(shares.first() * 100).roundToInt()}%", w / 2,
+                paint.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                paint.textSize = w * .21f
+                canvas.drawText(center, w / 2,
                     h / 2 - (paint.ascent() + paint.descent()) / 2, paint)
             }
         }
@@ -252,11 +295,18 @@ internal object WidgetGraphics {
                         val x = 2 + (w - 4) * index / (values.size - 1).coerceAtLeast(1)
                         if (index == 0) points.moveTo(x, y(value)) else points.lineTo(x, y(value))
                     }
+                    val area = Path(points).apply { lineTo(w - 2, h); lineTo(2f, h); close() }
+                    paint.shader = LinearGradient(0f, 0f, 0f, h, p.accent and 0x00ffffff or 0x46000000,
+                        p.accent and 0x00ffffff, Shader.TileMode.CLAMP)
+                    canvas.drawPath(area, paint)
+                    paint.shader = null
                     paint.style = Paint.Style.STROKE
-                    paint.strokeWidth = 2.5f
+                    paint.strokeWidth = 2f
+                    paint.strokeJoin = Paint.Join.ROUND
+                    paint.strokeCap = Paint.Cap.ROUND
                     canvas.drawPath(points, paint)
                     paint.style = Paint.Style.FILL
-                    canvas.drawCircle(w - 3, y(values.last()), 2.7f, paint)
+                    canvas.drawCircle(w - 2, y(values.last()), 2.7f, paint)
                 } else {
                     val step = w / values.size
                     val zero = y(0.0)

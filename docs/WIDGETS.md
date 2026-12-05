@@ -29,6 +29,19 @@
 
 本次沿用 RemoteViews。Glance 最终也派发 RemoteViews，仍受宿主布局、启动器和位图传输约束。本项目已有原生提供器与 Flutter 管理界面，Glance 会增加 Compose 和组件状态集成成本。折线、柱状、环图、波形与背景由有界原生画布绘制，文字和操作保留 Android 视图与辅助功能语义。未新增 Dart 或 Gradle 运行时依赖。
 
+### 视觉与流程重设计
+
+| 参考及检查版本 | 实际检查的实现 | 本项目采用的做法 |
+| --- | --- | --- |
+| [Tessera](https://github.com/MalicKAbdullah/tessera/tree/2dbdd0ce29) · MIT | `Engine.kt` 的实例与宿主尺寸分发、`Renderer.kt` 的 Canvas 位图预算、`Fonts.kt` 字体回退、`BatteryHistoryChart.kt` 的图文主次、Flutter `native_preview.dart`、商店和编辑器以及宽版历史图截图 | 共用原生渲染入口和真实宿主尺寸。保留 Android 原生标题、金额和快捷操作来支持字号及辅助功能。图库和编辑器用同一张原生视图的不同像素上限。 |
+| [Material Photo Widget](https://github.com/fibelatti/photo-widget/tree/07ffbacd62) · Apache-2.0 | `PhotoWidgetConfigureScreen.kt` 的预览、独立操作区和分组页签，`PhotoCropScreen.kt` 的交互，`PhotoWidgetPinningCache.kt` 的系统回执边界，及其应用商店编辑截图 | 让实时预览先于设置。选图、缩放及拖动放在原预览中，保留可用键盘和读屏操作的数值控制。 |
+| [Smartspacer](https://github.com/KieronQuinn/Smartspacer/tree/895c048bfc) · 应用 GPL-3.0，SDK Apache-2.0 | `SmartspacerAppWidgetProvider.kt` 的尺寸与删除回调，`AppWidgetRepository.kt` 的宿主能力检查与尺寸选择，`WidgetRepository.kt` 的实例渲染，以及官方设置截图 | 继续由已发布的 Provider 处理启动器回执，保持配置按实例和受限桥接任务隔离。 |
+| [Glanceboard](https://github.com/Nielk74/glanceboard/tree/e8d1423) · MIT | `BentoGridLayout.java` 的跨列、`MainActivity.java` 里选择器的原生预览外观、`DashboardPreferences.java` 与 `docs/glanceboard.png` | 按内容比例在商店安排双列或通栏，保留自然尺寸差异，让实际组件成为主要点按区域。 |
+
+[Widgetsmith](https://widgetsmith.app/widgetsmith-faq) 的主题、组件和实例分开，[Color Widgets](https://colorwidgets.app/) 使用可扫描的主题图像，[ColorOS 手册](https://s3.ap-southeast-1.amazonaws.com/sgp-sow-cms-oppo-com/cms/userManual/manual/f888f4f6-4f81-4759-8aaa-115f25e31bb4/ColorOS_14.0_User_Manual_V1.0_20231227.pdf#page=22) 展示启动器独立的选择与添加，[Realbyte Money Manager](https://realbyteapps.com/xe/) 和 [Monefy](https://play.google.com/store/apps/details?id=com.monefy.app.lite) 提供了快速录入与收支信息优先级参考。没有将上游代码、字体、图像或专有界面带入应用。
+
+当前原生规范以 25 dp 外圆角为基准，条形布局保留 8 dp 内距，紧凑和宽版使用 13／16 dp。标题、金额、说明分别采用系统 sans-serif medium、带等宽数字特性的 medium 和 regular。金额按实际字形与列宽选择字号，系统文字放大时优先保留必要信息。收入、支出和结余分别使用语义色与默认高对比文字；预算和目标上限只用于图形填充，文本仍保留真实比例。纯色主题采用低饱和底色，动态、柔和、深色、玻璃和图片各有独立的材质处理。主题缩略图调用同一预览桥，省略大量内置背景。服务端和启动器未参与应用内图片裁剪。
+
 参考 Android 官方 [添加和配置](https://developer.android.com/develop/ui/views/appwidgets/configuration)、[尺寸适配](https://developer.android.com/develop/ui/views/appwidgets/layouts)、[AppWidgetManager](https://developer.android.com/reference/android/appwidget/AppWidgetManager#requestPinAppWidget(android.content.ComponentName,%20android.os.Bundle,%20android.app.PendingIntent))、[Glance](https://developer.android.com/develop/ui/compose/glance) 及 [官方 RemoteViews 示例](https://github.com/android/user-interface-samples/blob/main/AppWidget/README.md)。调研 [My Expenses](https://github.com/mtotschnig/MyExpenses)（GPL-3.0）提供的账务桌面入口和 [Breezy Weather](https://github.com/breezy-weather/breezy-weather)（LGPL-3.0）按需刷新、多个尺寸的原生信息卡。对照 My Expenses 按实例加载配置及观察数据变化，以及 Breezy Weather 的宿主尺寸解析和配置 Activity。实现未引入第三方代码或资源。 [My Expenses Provider](https://github.com/mtotschnig/MyExpenses/blob/master/myExpenses/src/main/java/org/totschnig/myexpenses/widget/BaseWidget.kt) · [My Expenses 数据观察](https://github.com/mtotschnig/MyExpenses/blob/master/myExpenses/src/main/java/org/totschnig/myexpenses/widget/WidgetObserver.kt) · [Breezy Weather 尺寸解析](https://github.com/breezy-weather/breezy-weather/blob/main/app/src/main/kotlin/org/breezyweather/remoteviews/common/WidgetSizeUtils.kt) · [Breezy Weather 配置](https://github.com/breezy-weather/breezy-weather/blob/main/app/src/main/kotlin/org/breezyweather/remoteviews/config/AbstractWidgetConfigActivity.kt)
 
 ## 添加结果与诊断

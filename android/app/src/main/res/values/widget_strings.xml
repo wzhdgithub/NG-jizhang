@@ -20,4 +20,6 @@
     <string name="widget_manage">Manage widgets</string>
     <string name="widget_done">Done</string>
     <string name="widget_choose_image">Choose background image</string>
+    <string name="widget_diary_checked">%1$s · recorded</string>
+    <string name="widget_diary_unchecked">%1$s · no entry</string>
 </resources>

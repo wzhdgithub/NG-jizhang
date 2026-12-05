@@ -119,6 +119,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               initialId: int.tryParse(
                 state.uri.queryParameters['instance'] ?? '',
               ),
+              initialKind: state.uri.queryParameters['kind'],
               host: state.uri.queryParameters['host'] == 'true',
             ),
           ),

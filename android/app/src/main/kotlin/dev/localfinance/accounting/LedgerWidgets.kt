@@ -179,7 +179,11 @@ internal object LedgerWidgets {
         read(prefs(context).getString("config_$id", null)).put("kind", kind.key)
 
     fun instances(context: Context): String = JSONObject().apply {
-        for ((id, kind) in ids(context)) put(id.toString(), config(context, kind, id))
+        val manager = manager(context)
+        for ((id, kind) in ids(context)) {
+            val (width, height) = WidgetRender.currentSize(context, kind, manager.getAppWidgetOptions(id))
+            put(id.toString(), config(context, kind, id).put("width", width).put("height", height))
+        }
     }.toString()
 
     fun supportsPin(context: Context): Boolean =

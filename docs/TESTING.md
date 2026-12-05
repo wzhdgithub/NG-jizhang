@@ -871,3 +871,10 @@ ColorOS / OxygenOS、HyperOS、OriginOS、MagicOS、One UI、第三方 Launcher�
 | ARMv7 | 42,591,775 | −26,453,912 | `d602eba5ca11a9ef1ffb8e9119de14a1e2d8690db4002b80dd9878c675fc4399` |
 | x86_64 | 60,275,324 | −60,764,752 | `0ac3172fb75553933449256f97dc39fa2b0413ec43b1450a1615bb7056ec3e7f` |
 | 通用（GitHub） | 237,713,756 | +477,280 | `dcbc1af5f028836e55c43c3c22b4deceb299a9f46f6677b41b0051f08e6d7e43` |
+
+## 小组件视觉重设计 0.2.2
+
+- `flutter analyze --no-pub` 无问题。`flutter test --no-pub` 通过 146 项，2 项按原条件跳过。`gradlew :app:lintRelease :app:testDebugUnitTest --offline` 通过。
+- Android 15/API 35，Pixel 模拟器 390×844，160 dpi。`flutter test --no-pub --no-uninstall --no-enable-impeller -d emulator-5588 --dart-define=ACCOUNTING_SETTINGS_SANDBOX=true --dart-define=WIDGET_SCREENSHOTS=true --dart-define=WIDGET_QA_LANGUAGE=zh integration_test/widget_render_android_test.dart` 通过 2 项。12 种组件各渲染 6 种主题和 2 组宿主尺寸，合计 144 张原生 PNG。覆盖图片主题未选图、隐藏数据渲染、中文及不同金额长度、商店进入独立编辑器、全尺寸预览、主题切换、分组配置和「我的小组件」。截图来自 Android 执行结果，账务为合成数据。
+- 图集和竖屏截图保存在本地 `build/widget-redesign`。0.2.1 对照由同一模拟器上的正式 x86_64 APK 生成，账务为合成测试记录。
+- Pixel Launcher 在隔离 Debug 包上验证今日支出主动添加。一次系统未回执，经「结束等待」保留未知状态；再次请求显示系统确认并收到真实绑定回调。另从 Launcher 的 Widgets 列表长按拖出最近账单，验证系统已绑定其 Provider。

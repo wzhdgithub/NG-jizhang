@@ -20,4 +20,6 @@
     <string name="widget_manage">管理小组件</string>
     <string name="widget_done">完成</string>
     <string name="widget_choose_image">选择背景图片</string>
+    <string name="widget_diary_checked">%1$s · 已打卡</string>
+    <string name="widget_diary_unchecked">%1$s · 未打卡</string>
 </resources>

@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_tool"
     android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-    android:orientation="vertical" android:minHeight="48dp" android:gravity="center"
-    android:paddingHorizontal="2dp" android:background="@drawable/widget_action">
-    <ImageView android:id="@+id/widget_tool_icon" android:layout_width="22dp"
-        android:layout_height="22dp" android:importantForAccessibility="no" />
+    android:orientation="vertical" android:minHeight="48dp" android:gravity="center" android:paddingHorizontal="2dp">
+    <FrameLayout android:layout_width="28dp" android:layout_height="28dp">
+        <ImageView android:id="@+id/widget_tool_surface" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:scaleType="fitXY" android:importantForAccessibility="no" />
+        <ImageView android:id="@+id/widget_tool_icon" android:layout_width="19dp" android:layout_height="19dp"
+            android:layout_gravity="center" android:importantForAccessibility="no" />
+    </FrameLayout>
     <TextView android:id="@+id/widget_tool_name" android:layout_width="match_parent"
-        android:layout_height="wrap_content" android:gravity="center"
-        android:textSize="11sp" android:maxLines="2" android:ellipsize="end"
-        android:includeFontPadding="false" />
+        android:layout_height="wrap_content" android:layout_marginTop="3dp" android:gravity="center"
+        android:fontFamily="sans-serif-medium" android:textSize="11sp" android:maxLines="2"
+        android:ellipsize="end" android:includeFontPadding="false" />
 </LinearLayout>
