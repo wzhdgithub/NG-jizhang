@@ -170,6 +170,10 @@ jobs:
             gh release create "$TAG" --draft --verify-tag --title "$TAG" \
               --notes-file "docs/releases/$TAG.md" "${assets[@]}"
           fi
+      - name: Load mirror tooling from the workflow revision
+        run: |
+          git show "$GITHUB_WORKFLOW_SHA:tool/gitee_release.py" > "$RELEASE_DIR/gitee_release.py"
+          cp "$RELEASE_DIR/gitee_release.py" tool/gitee_release.py
       - name: Stage verified Gitee packages before making the GitHub draft public
         if: steps.release.outputs.published != 'true'
         env:

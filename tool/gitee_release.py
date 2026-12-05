@@ -5,13 +5,13 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
-from uuid import uuid4
 
 ABIS = ("arm64-v8a", "armeabi-v7a", "x86_64")
 MAX_ASSET = 100_000_000
@@ -46,22 +46,8 @@ class Mirror:
             headers["Authorization"] = f"Bearer {self.token}"
         data = None
         if file:
-            boundary = uuid4().hex
-            start = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; "
-                     f"filename=\"{file.name}\"\r\nContent-Type: application/octet-stream\r\n\r\n").encode()
-            end = f"\r\n--{boundary}--\r\n".encode()
-            headers["Content-Type"] = f"multipart/form-data; boundary={boundary}"
-            headers["Content-Length"] = str(len(start) + file.stat().st_size + len(end))
-
-            def upload():
-                yield start
-                with file.open("rb") as payload:
-                    while chunk := payload.read(1024 * 1024):
-                        yield chunk
-                yield end
-
-            data = upload()
-        elif form is not None:
+            return self.send_attachment(path, file)
+        if form is not None:
             headers["Content-Type"] = "application/x-www-form-urlencoded"
             data = urlencode(form).encode()
         request = Request(self.base + path, headers=headers, method=method, data=data)
@@ -72,6 +58,29 @@ class Mirror:
 
         with build_opener(Direct()).open(request, timeout=90) as response:
             return json.load(response)
+
+    def send_attachment(self, path, file):
+        # Supply the documented form credential via stdin, outside argv and logs.
+        config = "form-string = " + json.dumps(f"access_token={self.token}") + "\n"
+        result = subprocess.run(
+            ["curl", "--config", "-", "--silent", "--connect-timeout", "15",
+             "--max-time", "120", "--speed-time", "25", "--speed-limit", "16384",
+             "--write-out", "\n%{http_code} %{size_upload}", "--output", "-",
+             "--form", f"file=@{file}", self.base + path],
+            input=config, text=True, encoding="utf8", errors="replace", capture_output=True,
+            timeout=135, check=False,
+        )
+        response, _, stats = result.stdout.rpartition("\n")
+        fields = stats.split()
+        code = int(fields[0]) if len(fields) == 2 and fields[0].isdigit() else 0
+        sent = fields[1] if len(fields) == 2 and fields[1].isdigit() else "unknown"
+        if result.returncode or not code:
+            print(f"Gitee upload transport code {result.returncode}, sent {sent} bytes", flush=True)
+            raise URLError("Upload transport unavailable")
+        if not 200 <= code < 300:
+            print(f"Gitee upload HTTP {code}, sent {sent} bytes", flush=True)
+            raise HTTPError(self.base + path, code, "Upload refused", {}, None)
+        return json.loads(response)
 
     def get_release(self):
         try:
@@ -148,6 +157,7 @@ class Mirror:
                 if len(matches) > 1:
                     raise RuntimeError(f"Duplicate Gitee attachment {artifact.name}")
                 if not matches:
+                    print(f"Uploading Gitee attachment {artifact.name} ({artifact.stat().st_size} bytes)", flush=True)
                     self.api(path, method="POST", file=artifact)
                 break
             except (HTTPError, URLError, TimeoutError) as error:
