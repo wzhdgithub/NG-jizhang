@@ -851,4 +851,12 @@ ColorOS / OxygenOS、HyperOS、OriginOS、MagicOS、One UI、第三方 Launcher�
 - 本地 `flutter analyze --no-pub`、格式及 Git diff 通过，Flutter 主机回归 145 项通过，2 项按原条件跳过。原生 `gradlew :app:testDebugUnitTest --offline` 通过。Node 发布清单测试和 Python Gitee 暂存、上传重试、摘要不一致与提升测试通过。
 - 三个本地未签名 ABI Release 分包经过 JNI 压缩，分别为 ARM64 44,873,013 B、ARMv7 42,581,423 B、x86_64 60,269,236 B。正式签名产物由 Actions 独立生成和验证。
 - Android 15 / API 35 模拟器用隔离 `dev.localfinance.accounting.updateqa` Debug 包从 versionCode 2 覆盖为 7，保留沙箱，覆盖前后账务 SQLite 和更新偏好文件的 SHA-256 一致，更新后能够启动。测试未使用正式应用沙箱内的账本。
+- Android 15 x86_64 上用 `--no-uninstall` 运行 `integration_test/update_abi_android_test.dart`，1 项通过。在另一个全新 AVD `emulator-5580` 从 GitHub 读取 0.1.5 和 0.2.0 正式签名分包，核对 SHA-256、应用 ID、ABI、版本号及证书一致性。通过 0.1.5 界面建立合成餐饮账单、月预算和隐藏金额设置。`adb install -r` 从 versionCode 6 升到 7 后，SQLite、WAL 和原生偏好文件散列一致，重启后逐项核对界面保留；Android 拒绝从 7 降级到 6。
 - Gitee 官方 API 匿名读取公开仓库与发行元数据成功，另以公开示例 APK 验证了匿名附件重定向与 ZIP 文件头。正式 Gitee 产物仅以发行流水线和其匿名回读为准。
+- 匿名完整下载 Gitee 的 0.2.0 ARMv7 APK，回读 42,590,747 B，SHA-256 与 GitHub 签名产物一致。该 Gitee 下载链路实测忽略非零 Range 请求，返回完整文件的 HTTP 200。客户端在此情况下重新下载；回归测试覆盖服务器返回 HTTP 206 时的续传校验。
+
+## 国内更新与 0.2.1
+
+- 0.2.0 候选的 `:app:lintRelease` 暴露了三处旧代码 API 级别检查和两处本机路径转义错误，已停止该版本的推广。0.2.1 在 API 26 分支中读取 Android 存储统计值，保留更早系统的本地统计逻辑。修正本机属性路径转义后，`:app:lintRelease :app:testDebugUnitTest --offline` 两项通过。正式流水线现在要求 Android Release Lint 通过。
+- 针对实测 Gitee 忽略非零 Range 的行为，0.2.1 先用仍可验证为同一 APK 的备用地址继续原分段，再向不支持 Range 的源重新下载。回归使用合成分段验证已下载字节未被丢弃。
+- `flutter analyze --no-pub` 通过，Flutter 主机回归 146 项通过、2 项按原条件跳过。Node 发布清单测试与 Python 镜像恢复测试均通过。

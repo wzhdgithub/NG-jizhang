@@ -49,7 +49,10 @@ class UpdateFixture {
           case '/mirror':
             final range = request.headers.value(HttpHeaders.rangeHeader);
             ranges.add(range);
-            final offset = !supportRange || range == null
+            final rangeSupported =
+                supportRange &&
+                (request.uri.path == '/mirror' || primarySupportsRange);
+            final offset = !rangeSupported || range == null
                 ? 0
                 : int.parse(range.split(RegExp(r'[=-]'))[1]);
             final response = request.response;
@@ -99,6 +102,7 @@ class UpdateFixture {
   var apk = List.generate(128 * 1024, (index) => index % 251);
   List<int>? mirror;
   bool supportRange = true;
+  bool primarySupportsRange = true;
   bool rejectPrimaryApk = false;
   bool unknownLength = false;
   int manifestRequests = 0;

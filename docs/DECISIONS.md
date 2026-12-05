@@ -226,3 +226,4 @@ go_router 间接解析到 `material_ui`、`cupertino_ui`，当前界面由 Flutt
 
 - Gitee Releases 用于三种 ABI 产物与稳定签名清单，GitHub 同发相同 ABI 文件并保留通用包。可信清单并行读取，按 versionCode 选新版本，同版出现不同包时拒绝，用户可更改同版的源优先顺序。
 - 发布流水线复用原流水线和签名。Gitee 先以预览发行作为暂存，验证匿名回读后同步 Ed25519 信封，再提升两站稳定入口。Gitee 的公开目标独立于 GitHub 的开发分支。 [发布流程](ANDROID_RELEASE.md)
+- Gitee 实测可匿名完整下载 APK，部分下载链路忽略 Range。已下载分段先交给清单内其他同散列地址尝试续传。正式暂存前增加 Android Release Lint，保留未发布候选的标签和产物记录。

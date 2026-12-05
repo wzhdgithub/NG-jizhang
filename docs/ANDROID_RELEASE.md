@@ -83,4 +83,4 @@ Gitee 分发地址为 [wzhsbwssg/ng-jizhang-release](https://gitee.com/wzhsbwssg
 
 应用将 Gitee 公开 latest API 和 GitHub 签名入口合并检查。Gitee 的发版标签与清单版本名必须一致。相同 versionCode 下优先同一分包内容，默认优先 Gitee；手动偏好也用于下载地址排序。两个可信源有时间差时选择较高的 versionCode。服务端忽略 Range 时允许重新完整下载，仍核对总长度及散列。Wi-Fi 自动下载属于用户主动开启的选项，只在 Android 确认为非计量 Wi-Fi 时自动传输。降低稳定发行代码或跨正式/测试包安装均被拒绝。
 
-发布回归包含镜像部分失败重试、匿名验证、签名及 ABI、恢复下载和同版本内容不变检查。体积预算为每种产物最多增加 2 MiB 或 3%（取较大者），Gitee 另检每个附件上限。 [GitHub Actions](https://docs.github.com/actions)
+发布回归包含镜像部分失败重试、匿名验证、签名及 ABI、恢复下载和同版本内容不变检查。服务忽略 Range 时保留分段并先尝试备用地址续传。建包后通过 `:app:lintRelease` 才可创建签名草稿。体积预算为每种产物最多增加 2 MiB 或 3%（取较大者），Gitee 另检每个附件上限。 [GitHub Actions](https://docs.github.com/actions)

@@ -8,6 +8,8 @@ import android.os.storage.StorageManager
 import java.io.File
 
 internal object AppStorage {
+    private data class PlatformStorage(val installed: Long, val data: Long, val cache: Long)
+
     private val workName = Regex("(?:snapshot|portable|restore|export|dav-sync|dav-backup|dav-restore)-[A-Za-z0-9]{6,}")
     private val documentName = Regex("document--?[0-9]+\\.tmp")
     private val updateName = Regex("[0-9a-f]{64}\\.(?:part\\.)?apk")
@@ -46,17 +48,18 @@ internal object AppStorage {
         val files = root.listFiles().orEmpty()
         val app = context.applicationInfo
         val packageBytes = File(app.sourceDir).length() + app.splitSourceDirs.orEmpty().sumOf { File(it).length() }
-        val system = if (Build.VERSION.SDK_INT >= 26) runCatching {
+        val system = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) runCatching {
             val volume = context.getSystemService(StorageManager::class.java).getUuidForPath(File(app.dataDir))
-            context.getSystemService(StorageStatsManager::class.java)
+            val stats = context.getSystemService(StorageStatsManager::class.java)
                 .queryStatsForPackage(volume, context.packageName, android.os.Process.myUserHandle())
+            PlatformStorage(stats.appBytes, (stats.dataBytes - stats.cacheBytes).coerceAtLeast(0L), stats.cacheBytes)
         }.getOrNull() else null
-        val cache = system?.cacheBytes ?: bytes(context.cacheDir.canonicalFile) + bytes(context.codeCacheDir.canonicalFile)
-        val data = system?.let { (it.dataBytes - cache).coerceAtLeast(0L) }
+        val cache = system?.cache ?: bytes(context.cacheDir.canonicalFile) + bytes(context.codeCacheDir.canonicalFile)
+        val data = system?.data
             ?: File(app.dataDir).canonicalFile.listFiles().orEmpty()
                 .filterNot { it.name == "cache" || it.name == "code_cache" }.sumOf(::bytes)
         return mapOf(
-            "installed" to (system?.appBytes ?: packageBytes + bytes(File(app.nativeLibraryDir))),
+            "installed" to (system?.installed ?: packageBytes + bytes(File(app.nativeLibraryDir))),
             "data" to data,
             "cache" to cache,
             "database" to files.filter { it.name in ledgerFiles }.sumOf(::bytes),

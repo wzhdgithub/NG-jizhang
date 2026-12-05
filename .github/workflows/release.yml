@@ -137,6 +137,7 @@ jobs:
           for abi in arm64-v8a armeabi-v7a x86_64; do
             cp "build/app/outputs/flutter-apk/app-$abi-release.apk" "$RELEASE_DIR/ng-jizhang-$abi.apk"
           done
+          (cd android; bash ./gradlew :app:lintRelease --no-daemon)
           (cd "$RELEASE_DIR"; for apk in ng-jizhang*.apk; do sha256sum "$apk" > "$apk.sha256"; done)
       - name: Recover complete draft assets
         if: steps.release.outputs.staged == 'true'

@@ -345,6 +345,33 @@ void main() {
     expect(await partial.exists(), isFalse);
   });
 
+  test(
+    'preserves the partial download when the first source ignores Range',
+    () async {
+      final manifest = (await fixture.source().fetch(package)).manifest;
+      final partial = File.fromUri(
+        directory.uri.resolve('${manifest.sha256}.part.apk'),
+      );
+      await partial.writeAsBytes(fixture.apk.sublist(0, 4096));
+      fixture.primarySupportsRange = false;
+      final download = UpdateDownload(
+        directory,
+        () async => 1024 * 1024 * 1024,
+        transport: fixture.transport,
+      );
+      final received = <int>[];
+      final file = await download.run(
+        manifest,
+        progress: (report) => received.add(report.received),
+        verifying: () {},
+        verifyPackage: (_) async {},
+      );
+      expect(await file.readAsBytes(), fixture.apk);
+      expect(fixture.ranges, ['bytes=4096-', 'bytes=4096-']);
+      expect(received.first, 4096);
+    },
+  );
+
   test('a denied automatic transfer opens no HTTP download', () async {
     final update = (await fixture.source().fetch(package)).manifest;
     final downloader = UpdateDownload(

@@ -124,21 +124,30 @@ class UpdateDownload {
               ...update.urls.where((url) => UpdateOrigin.of(url) == preferred),
               ...update.urls.where((url) => UpdateOrigin.of(url) != preferred),
             ];
-      for (final url in urls) {
+      final sources = [
+        for (final url in urls) (url: url, allowRestart: urls.length == 1),
+      ];
+      for (var index = 0; index < sources.length; index++) {
+        final (url: url, allowRestart: allowRestart) = sources[index];
         onSource?.call(url);
         // A corrupt retained prefix gets one clean attempt from this source.
         final hasPrefix = await partial.exists() && await partial.length() > 0;
         for (var attempt = 0; attempt < (hasPrefix ? 2 : 1); attempt++) {
           final client = _client = transport.client();
           try {
-            await _transfer(
+            final transferred = await _transfer(
               client,
               url,
               partial,
               update.bytes,
               progress,
               permitted,
+              allowRestart: allowRestart,
             );
+            if (!transferred) {
+              sources.add((url: url, allowRestart: true));
+              break;
+            }
             await _verify(partial, update, verifying, verifyPackage);
             return await partial.rename(target.path);
           } on UpdateException catch (error) {
@@ -219,14 +228,15 @@ class UpdateDownload {
     }
   }
 
-  Future<void> _transfer(
+  Future<bool> _transfer(
     HttpClient client,
     Uri url,
     File partial,
     int? expectedSize,
     void Function(DownloadProgress) progress,
-    Future<bool> Function()? permitted,
-  ) async {
+    Future<bool> Function()? permitted, {
+    required bool allowRestart,
+  }) async {
     Future<void> checkNetwork() async {
       if (permitted != null && !await permitted()) {
         throw const UpdateException(UpdateIssue.cancelled);
@@ -261,6 +271,8 @@ class UpdateDownload {
         throw const UpdateException(UpdateIssue.integrity);
       }
     } else if (response.statusCode == HttpStatus.ok) {
+      // Preserve the prefix until other mirrors have had a chance to resume it.
+      if (received > 0 && !allowRestart) return false;
       received = 0;
       total = length;
     } else if (response.statusCode == HttpStatus.requestedRangeNotSatisfiable &&
@@ -321,5 +333,6 @@ class UpdateDownload {
     } finally {
       await output.close();
     }
+    return true;
   }
 }
